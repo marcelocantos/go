@@ -605,7 +605,7 @@ func TestUBDWidenNarrow(t *testing.T) {
 	}
 }
 
-// TestUBDFMAGaps checks UBDFMA128 against FMA128 on random finite
+// TestUBDFMAGaps checks UBDFMA128 against the math/big reference on random finite
 // operands of every length, with z at every distance from the product,
 // above and below it, near the ends of the exponent range, and with z
 // close to -x × y, where the paths of ubdFMASlow128 and ubdFMAWide128
@@ -627,8 +627,12 @@ func TestUBDFMAGaps(t *testing.T) {
 		return new(big.Int).Rsh(c, 64).Uint64(), new(big.Int).And(c, new(big.Int).SetUint64(math.MaxUint64)).Uint64()
 	}
 	modes := []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.TowardNegative, bid.TowardPositive}
+	n := 400000
+	if testing.Short() {
+		n = 40000
+	}
 	errs := 0
-	for i := range 400000 {
+	for i := range n {
 		var base int
 		switch i % 4 {
 		case 0:
@@ -693,7 +697,7 @@ func TestUBDFMAGaps(t *testing.T) {
 		bx, by, bz := bid.BIDFromUBD128(x), bid.BIDFromUBD128(y), bid.BIDFromUBD128(z)
 		for _, m := range modes {
 			got := bid.UBDFMA128(bid.UBD128{Lo: x.Lo, Hi: x.Hi}, bid.UBD128{Lo: y.Lo, Hi: y.Hi}, bid.UBD128{Lo: z.Lo, Hi: z.Hi}, m)
-			want := bid.UBDFromBID128(bid.FMA128(bx, by, bz, m))
+			want := bid.UBDFromBID128(ubdRef.fma(dec128, bx, by, bz, m))
 			if g := (bid.Uint128{Hi: got.Hi, Lo: got.Lo}); g != want {
 				if errs++; errs <= 20 {
 					t.Errorf("UBDFMA128(%#x, %#x, %#x, %v) = %#x, want %#x", x, y, z, m, g, want)
