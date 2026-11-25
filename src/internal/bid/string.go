@@ -25,8 +25,8 @@ import "math/bits"
 //     adopts and in which the published conformance suites are written;
 //     it is defined in "Values, cohorts and the character form" in the
 //     package documentation. It differs in its thresholds (-6, and none
-//     above), its uppercase "E" with no exponent padding ("1E+2"), and
-//     "Infinity".
+//     above), its uppercase "E" with no exponent padding ("1E+2"),
+//     "Infinity", and a NaN's sign, "sNaN" and payload ("-sNaN42").
 //
 // The exponent and Status rules of Parse are in "Character conversions".
 // Both forms preserve the quantum, so a string converts back to the same
@@ -279,10 +279,13 @@ func putFour(buf *[ShortLen128]byte, i uint, w uint32) {
 // The accepted grammar is that of clause 5.12: an optional sign, then
 // either a decimal numeral (digits with an optional point among them, at
 // least one digit, followed by an optional exponent part "e" or "E", an
-// optional sign and at least one digit) or one of the words "inf",
-// "infinity", "nan" and "snan", all case-insensitive. Nothing else is
-// accepted: no surrounding space, no underscores, no hexadecimal forms, no
-// NaN payload, and no characters after a special word. Callers that
+// optional sign and at least one digit), one of the words "inf" and
+// "infinity", or the word "nan" or "snan" followed by an optional payload
+// of decimal digits, the words case-insensitive. Nothing else is accepted:
+// no surrounding space, no underscores, no hexadecimal forms, and no other
+// characters after a special word. A NaN keeps the sign, the signaling bit
+// of "snan" and the payload, or payload zero when the payload has
+// Precision64 digits or more. Callers that
 // accept Go literal syntax normalize it before calling.
 //
 // The numeral may have any number of digits and an exponent part of any
@@ -553,20 +556,25 @@ type scanKind uint8
 const (
 	scanSyntax  scanKind = iota // not in the grammar of Parse64
 	scanInf                     // an infinity, of sign numeral.neg
-	scanNaN                     // a NaN, quiet or signaling
+	scanNaN                     // a NaN, of sign numeral.neg, with a payload
 	scanNumeral                 // a decimal numeral
 )
 
 // A numeral is the outcome of scanDecimal. For kind scanNumeral the exact
 // value of the string is (-1)^neg × (mant + f) × 10^exp, with f = 0 unless
 // sticky and otherwise 0 < f < 1, in the form that the rounding routine
-// takes. Only neg is meaningful for scanInf.
+// takes. Only neg is meaningful for scanInf. For scanNaN, signaling is set
+// for "snan", exp is the number of significant digits of the payload (its
+// digits less its leading zeros), and mant is the payload when exp is at
+// most maxScanDigits; a format holds the payload when exp is below its
+// precision (IEEE 754-2019 clause 3.5.2).
 type numeral struct {
-	kind   scanKind
-	neg    bool
-	mant   Uint128
-	exp    int
-	sticky bool
+	kind      scanKind
+	neg       bool
+	signaling bool
+	mant      Uint128
+	exp       int
+	sticky    bool
 }
 
 // scanDecimal parses s in the grammar documented at Parse64, whatever its
@@ -597,11 +605,10 @@ func scanDecimal(s string, keep int) numeral {
 	}
 	if i < len(s) && s[i] != '.' && s[i]-'0' > 9 {
 		// A word, if anything.
-		switch rest := s[i:]; {
-		case foldEqual(rest, "inf"), foldEqual(rest, "infinity"):
+		if rest := s[i:]; foldEqual(rest, "inf") || foldEqual(rest, "infinity") {
 			r.kind = scanInf
-		case foldEqual(rest, "nan"), foldEqual(rest, "snan"):
-			r.kind = scanNaN
+		} else {
+			r.readNaN(rest)
 		}
 		return r
 	}
@@ -795,6 +802,35 @@ func eightDigitsValue(u uint64) uint64 {
 	u = (u & 0x0F0F0F0F0F0F0F0F) * (10<<8 + 1) >> 8
 	u = (u & 0x00FF00FF00FF00FF) * (100<<16 + 1) >> 16
 	return uint64(uint32((u & 0x0000FFFF0000FFFF) * (10000<<32 + 1) >> 32))
+}
+
+// readNaN reads w, the string after any sign, as a NaN word: "nan" or
+// "snan" in any case, then a payload of any number of decimal digits,
+// possibly none. It leaves r.kind scanSyntax for anything else.
+func (r *numeral) readNaN(w string) {
+	signaling := len(w) > 0 && w[0]|0x20 == 's'
+	if signaling {
+		w = w[1:]
+	}
+	if len(w) < 3 || !foldEqual(w[:3], "nan") {
+		return
+	}
+	var p Uint128
+	n := 0
+	for i := 3; i < len(w); i++ {
+		d := uint64(w[i] - '0')
+		if d > 9 {
+			return
+		}
+		if n == 0 && d == 0 {
+			continue // a leading zero
+		}
+		if n++; n <= maxScanDigits {
+			p, _ = u128Mul64(p, 10)
+			p, _ = u128Add(p, Uint128{Lo: d})
+		}
+	}
+	r.kind, r.signaling, r.mant, r.exp = scanNaN, signaling, p, n
 }
 
 // foldEqual reports whether s is word with each letter in either case.

@@ -4,8 +4,10 @@
 
 # Character conversions ("Values, cohorts and the character form",
 # "Character conversions"). Parse operands and Append results are Go
-# quoted strings. Append is exact and writes every NaN as "NaN"; the
-# grammar class holds the strings Parse must reject (Status Syntax, result
+# quoted strings. Append is exact and writes every NaN as "NaN"; AppendSci
+# writes a NaN's sign, "sNaN" for a signaling NaN, and a non-zero payload,
+# which Parse reads back (a payload of Precision digits or more reads as
+# zero, keeping the sign and the signaling bit); the grammar class holds the strings Parse must reject (Status Syntax, result
 # NaN) and the accepted spellings at the edge of the grammar.
 
 # --- AppendSci64 ---
@@ -56,11 +58,12 @@ AppendSci64 - inf -Infinity -> "-Infinity"
 AppendSci64 - inf 0x7800000000000001 -> "Infinity"
 
 AppendSci64 - nan NaN -> "NaN"
-AppendSci64 - nan -NaN -> "NaN"
-AppendSci64 - nan sNaN -> "NaN"
-AppendSci64 - nan -sNaN -> "NaN"
-AppendSci64 - nan 0x7c00000000000001 -> "NaN"
-AppendSci64 - nan 0xfe0000000001e240 -> "NaN"
+AppendSci64 - nan -NaN -> "-NaN"
+AppendSci64 - nan sNaN -> "sNaN"
+AppendSci64 - nan -sNaN -> "-sNaN"
+AppendSci64 - nan 0x7c00000000000001 -> "NaN1"
+AppendSci64 - nan 0xfe0000000001e240 -> "-sNaN123456"
+AppendSci64 - nan 0x7c038d7ea4c67fff -> "NaN999999999999999"
 AppendSci64 - nan 0x7c038d7ea4c68000 -> "NaN"
 
 AppendSci64 - noncanon 0x6c77ffffffffffff -> "0"
@@ -101,10 +104,12 @@ AppendSci128 - inf Infinity -> "Infinity"
 AppendSci128 - inf -Infinity -> "-Infinity"
 
 AppendSci128 - nan NaN -> "NaN"
-AppendSci128 - nan -NaN -> "NaN"
-AppendSci128 - nan sNaN -> "NaN"
-AppendSci128 - nan 0x7c000000000000010000000000000000 -> "NaN"
-AppendSci128 - nan 0xfe000000000000000000000000000005 -> "NaN"
+AppendSci128 - nan -NaN -> "-NaN"
+AppendSci128 - nan sNaN -> "sNaN"
+AppendSci128 - nan 0x7c000000000000010000000000000000 -> "NaN18446744073709551616"
+AppendSci128 - nan 0xfe000000000000000000000000000005 -> "-sNaN5"
+AppendSci128 - nan 0x7c00314dc6448d9338c15b09ffffffff -> "NaN999999999999999999999999999999999"
+AppendSci128 - nan 0x7c00314dc6448d9338c15b0a00000000 -> "NaN"
 
 AppendSci128 - noncanon 0x3041ed09bead87c0378d8e6400000000 -> "0"
 AppendSci128 - noncanon 0xb047ed09bead87c0378d8e6400000000 -> "-0E+3"
@@ -266,14 +271,22 @@ Parse64 even inf "Inf" -> Infinity Exact
 Parse64 zero inf "infinity" -> Infinity Exact
 
 Parse64 even nan "nan" -> NaN Exact
-Parse64 even nan "-NaN" -> NaN Exact
-Parse64 even nan "snan" -> NaN Exact
-Parse64 even nan "sNaN" -> NaN Exact
+Parse64 even nan "-NaN" -> -NaN Exact
+Parse64 even nan "snan" -> sNaN Exact
+Parse64 even nan "sNaN" -> sNaN Exact
 Parse64 even nan "NaN" -> NaN Exact
 Parse64 even nan "NAN" -> NaN Exact
 Parse64 even nan "+nan" -> NaN Exact
-Parse64 even nan "-sNaN" -> NaN Exact
-Parse64 even nan "SNAN" -> NaN Exact
+Parse64 even nan "-sNaN" -> -sNaN Exact
+Parse64 even nan "SNAN" -> sNaN Exact
+Parse64 even nan "nan123" -> 0x7c0000000000007b Exact
+Parse64 even nan "snan1" -> 0x7e00000000000001 Exact
+Parse64 even nan "-sNaN007" -> 0xfe00000000000007 Exact
+Parse64 even nan "NaN0" -> NaN Exact
+Parse64 even nan "-NaN000" -> -NaN Exact
+Parse64 even nan "NaN999999999999999" -> 0x7c038d7ea4c67fff Exact
+Parse64 even nan "NaN1000000000000000" -> NaN Exact
+Parse64 even nan "-sNaN1234567890123456789012345678901234567890" -> -sNaN Exact
 
 Parse64 even grammar "" -> NaN Syntax
 Parse64 even grammar "-" -> NaN Syntax
@@ -289,7 +302,12 @@ Parse64 even grammar "1 " -> NaN Syntax
 Parse64 even grammar "1_000" -> NaN Syntax
 Parse64 even grammar "0x10" -> NaN Syntax
 Parse64 even grammar "1.2.3" -> NaN Syntax
-Parse64 even grammar "nan123" -> NaN Syntax
+Parse64 even grammar "nan1.5" -> NaN Syntax
+Parse64 even grammar "nan-1" -> NaN Syntax
+Parse64 even grammar "nan 1" -> NaN Syntax
+Parse64 even grammar "nan1e2" -> NaN Syntax
+Parse64 even grammar "nana" -> NaN Syntax
+Parse64 even grammar "ssnan" -> NaN Syntax
 Parse64 even grammar "infinit" -> NaN Syntax
 Parse64 even grammar "Infinity1" -> NaN Syntax
 Parse64 even grammar "+-1" -> NaN Syntax
@@ -301,7 +319,6 @@ Parse64 even grammar "1.." -> NaN Syntax
 Parse64 even grammar "in" -> NaN Syntax
 Parse64 even grammar "n" -> NaN Syntax
 Parse64 even grammar "s" -> NaN Syntax
-Parse64 even grammar "snan1" -> NaN Syntax
 Parse64 even grammar "NaN(123)" -> NaN Syntax
 Parse64 even grammar "1,000" -> NaN Syntax
 Parse64 even grammar "١" -> NaN Syntax
@@ -425,9 +442,15 @@ Parse128 even inf "-Infinity" -> -Infinity Exact
 Parse128 even inf "+INF" -> Infinity Exact
 
 Parse128 even nan "nan" -> NaN Exact
-Parse128 even nan "-NaN" -> NaN Exact
-Parse128 even nan "snan" -> NaN Exact
-Parse128 even nan "sNaN" -> NaN Exact
+Parse128 even nan "-NaN" -> -NaN Exact
+Parse128 even nan "snan" -> sNaN Exact
+Parse128 even nan "sNaN" -> sNaN Exact
+Parse128 even nan "nan123" -> 0x7c00000000000000000000000000007b Exact
+Parse128 even nan "-sNaN5" -> 0xfe000000000000000000000000000005 Exact
+Parse128 even nan "NaN18446744073709551616" -> 0x7c000000000000010000000000000000 Exact
+Parse128 even nan "NaN999999999999999999999999999999999" -> 0x7c00314dc6448d9338c15b09ffffffff Exact
+Parse128 even nan "NaN1000000000000000000000000000000000" -> NaN Exact
+Parse128 even nan "-sNaN1234567890123456789012345678901234567890" -> -sNaN Exact
 
 Parse128 even grammar "" -> NaN Syntax
 Parse128 even grammar "-" -> NaN Syntax
@@ -440,7 +463,8 @@ Parse128 even grammar "1 " -> NaN Syntax
 Parse128 even grammar "1_000" -> NaN Syntax
 Parse128 even grammar "0x10" -> NaN Syntax
 Parse128 even grammar "1.2.3" -> NaN Syntax
-Parse128 even grammar "nan123" -> NaN Syntax
+Parse128 even grammar "nan1.5" -> NaN Syntax
+Parse128 even grammar "snan-1" -> NaN Syntax
 Parse128 even grammar "infinit" -> NaN Syntax
 Parse128 even grammar "Infinity1" -> NaN Syntax
 Parse128 even grammar "NaN(123)" -> NaN Syntax

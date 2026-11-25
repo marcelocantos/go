@@ -126,7 +126,7 @@ var addTests = []struct {
 	{"inf/second", dec128, "1E+300", "-Infinity", bid.RoundTiesToEven, "-Infinity"},
 	{"nan/first", dec64, "NaN", "1", bid.RoundTiesToEven, "NaN"},
 	{"nan/second", dec128, "1", "sNaN", bid.RoundTiesToEven, "NaN"},
-	{"nan/with inf", dec64, "Infinity", "-NaN", bid.RoundTiesToEven, "NaN"},
+	{"nan/with inf", dec64, "Infinity", "-NaN", bid.RoundTiesToEven, "-NaN"},
 }
 
 func addOperand(t *testing.T, f *format, s string) bits {
