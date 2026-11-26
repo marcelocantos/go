@@ -1638,7 +1638,9 @@
 //	Parse64("e5", RoundTiesToEven) = NaN, Syntax
 //	Parse64(" 1", RoundTiesToEven) = NaN, Syntax
 //	Parse64("1 ", RoundTiesToEven) = NaN, Syntax
-//	Parse64("1_000", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1_000", RoundTiesToEven) = 1000, Exact
+//	Parse64("1__000", RoundTiesToEven) = NaN, Syntax
+//	Parse64("_1", RoundTiesToEven) = NaN, Syntax
 //	Parse64("0x10", RoundTiesToEven) = NaN, Syntax
 //	Parse64("1.2.3", RoundTiesToEven) = NaN, Syntax
 //	Parse64("nan1.5", RoundTiesToEven) = NaN, Syntax

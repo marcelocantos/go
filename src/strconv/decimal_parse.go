@@ -7,7 +7,6 @@ package strconv
 import (
 	"internal/bid"
 	"internal/decimal"
-	"internal/stringslite"
 	"math/bits"
 	_ "unsafe"
 )
@@ -16,10 +15,10 @@ import (
 // floating-point literals, with underscores between digits, hexadecimal
 // mantissas with a binary exponent, and the words of IEEE 754-2019 clause
 // 5.12.1, "inf", "infinity" and "nan". The kernel's Parse reads the
-// character form of clause 5.12, which has none of the Go syntax; a decimal
-// numeral is passed to it with its underscores removed, and the value of a
-// hexadecimal one is worked out here, exactly, and passed as a decimal
-// numeral that rounds the same way.
+// character form of clause 5.12, with Go's underscores between digits; a
+// decimal numeral is passed to it as it is, and the value of a hexadecimal
+// one is worked out here, exactly, and passed as a decimal numeral that
+// rounds the same way.
 
 // readDecimal converts s, in ParseDecimal's syntax, to a decimal value of
 // the given bitSize, rounded once with roundTiesToEven. The status is the
@@ -46,12 +45,7 @@ func readDecimal(s string, bitSize int) (decimal128, bid.Status) {
 		}
 		return readHexDecimal(i > 0 && s[0] == '-', removeUnderscores(rest[2:]), bitSize)
 	}
-	if stringslite.IndexByte(s, '_') >= 0 {
-		if !underscoreOK(s) {
-			return 0, bid.Syntax
-		}
-		s = removeUnderscores(s)
-	}
+	// The kernel reads Go's underscores in a decimal numeral itself.
 	return kernelParse(s, bitSize)
 }
 

@@ -299,7 +299,24 @@ Parse64 even grammar "e5" -> NaN Syntax
 Parse64 even grammar "E5" -> NaN Syntax
 Parse64 even grammar " 1" -> NaN Syntax
 Parse64 even grammar "1 " -> NaN Syntax
-Parse64 even grammar "1_000" -> NaN Syntax
+Parse64 even grammar "1_000" -> 1000 Exact
+Parse64 even grammar "-1_000.000_5" -> -1000.0005 Exact
+Parse64 even grammar "1_0e1_0" -> 1.0E+11 Exact
+Parse64 even grammar "nan1_2" -> 0x7c0000000000000c Exact
+Parse64 even grammar "_1" -> NaN Syntax
+Parse64 even grammar "1_" -> NaN Syntax
+Parse64 even grammar "-_1" -> NaN Syntax
+Parse64 even grammar "1__000" -> NaN Syntax
+Parse64 even grammar "1_.5" -> NaN Syntax
+Parse64 even grammar "1._5" -> NaN Syntax
+Parse64 even grammar "_.5" -> NaN Syntax
+Parse64 even grammar "1_e5" -> NaN Syntax
+Parse64 even grammar "1e_5" -> NaN Syntax
+Parse64 even grammar "1e+_5" -> NaN Syntax
+Parse64 even grammar "1e5_" -> NaN Syntax
+Parse64 even grammar "nan_1" -> NaN Syntax
+Parse64 even grammar "nan1_" -> NaN Syntax
+Parse64 even grammar "in_f" -> NaN Syntax
 Parse64 even grammar "0x10" -> NaN Syntax
 Parse64 even grammar "1.2.3" -> NaN Syntax
 Parse64 even grammar "nan1.5" -> NaN Syntax
@@ -460,7 +477,10 @@ Parse128 even grammar "1e+" -> NaN Syntax
 Parse128 even grammar "e5" -> NaN Syntax
 Parse128 even grammar " 1" -> NaN Syntax
 Parse128 even grammar "1 " -> NaN Syntax
-Parse128 even grammar "1_000" -> NaN Syntax
+Parse128 even grammar "1_000" -> 1000 Exact
+Parse128 even grammar "1_234_567_890_123_456_789_012_345_678_901_234" -> 1.234567890123456789012345678901234E+33 Exact
+Parse128 even grammar "1__000" -> NaN Syntax
+Parse128 even grammar "1_.5" -> NaN Syntax
 Parse128 even grammar "0x10" -> NaN Syntax
 Parse128 even grammar "1.2.3" -> NaN Syntax
 Parse128 even grammar "nan1.5" -> NaN Syntax

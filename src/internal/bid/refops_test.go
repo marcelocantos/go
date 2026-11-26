@@ -14,6 +14,7 @@ import (
 	"internal/bid"
 	"math"
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -745,9 +746,27 @@ func (f *format) toFloat(x bits, mode bid.RoundingDirection, b binary) uint64 {
 	return signBit | biased<<(b.prec-1) | mant&(1<<(b.prec-1)-1)
 }
 
+// refUnderscored matches the strings of Parse's grammar written with Go's
+// underscores: a numeral or a NaN word whose digit sequences (the integer
+// and fraction digits, the exponent digits and the payload) are each a run
+// of digits with single underscores between digits.
+var refUnderscored = regexp.MustCompile(`(?i)^[+-]?(` +
+	`(` + refDigits + `(\.(` + refDigits + `)?)?|\.` + refDigits + `)(e[+-]?` + refDigits + `)?` +
+	`|s?nan(` + refDigits + `)?)$`)
+
+const refDigits = `[0-9](_?[0-9])*`
+
 // parse is Parse64 and Parse128; see "Character conversions" and the
 // grammar documented at Parse64.
 func (f *format) parse(s string, mode bid.RoundingDirection) (bits, bid.Status) {
+	if strings.Contains(s, "_") {
+		// Go's underscores: in the grammar of refUnderscored, each digit
+		// sequence a run of digits with single underscores inside it.
+		if !refUnderscored.MatchString(s) {
+			return f.encode(nan), bid.Syntax
+		}
+		s = strings.ReplaceAll(s, "_", "")
+	}
 	neg := false
 	t := s
 	if t != "" && (t[0] == '+' || t[0] == '-') {

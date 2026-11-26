@@ -18,7 +18,7 @@ import (
 // boundaries of the form. It also checks that the path, not the scanner,
 // decides every short numeral of digits and one point, by counting them.
 func TestParseShort(t *testing.T) {
-	alphabet := []byte("019.-+")
+	alphabet := []byte("019.-+_")
 	var corpus []string
 	var gen func(prefix []byte, n int)
 	gen = func(prefix []byte, n int) {
@@ -33,7 +33,7 @@ func TestParseShort(t *testing.T) {
 	for n := 1; n <= 6; n++ {
 		gen(nil, n)
 	}
-	wide := []byte("0123456789.-+eExIn ")
+	wide := []byte("0123456789.-+eExIn _")
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 200_000 {
 		n := 1 + r.IntN(10)
