@@ -153,16 +153,15 @@ func Signbit[D Decimal](x D) bool { return impl.Signbit[D](x) }
 //     ascending for a positive sign and descending for a negative one.
 //
 // Where decimal128 is stored as UBD, on every target but ppc64le,
-// TotalOrder of two different decimal128 values is never true both ways.
-// For decimal64, and for decimal128 on ppc64le, NaNs are so far ordered by
-// sign alone, so two NaNs of one sign precede each other.
+// TotalOrder of two different values is never true both ways: it is
+// antisymmetric across finite cohorts, zeros, infinities, and NaN kinds and
+// canonical payloads on every target.
 func TotalOrder[D Decimal](x, y D) bool { return impl.TotalOrder[D](x, y) }
 
 // TotalCompare is [TotalOrder] as a three-way comparison, for
 // [slices.SortFunc] and the like: -1, 0 or +1 as x precedes, is, or follows
-// y. Where decimal128 is stored as UBD, it is 0 for two decimal128 values
-// only when they are the same value with the same exponent, sign and, for
-// a NaN, kind and payload.
+// y. It is 0 only when x and y are the same value with the same exponent,
+// sign and, for a NaN, kind and canonical payload.
 func TotalCompare[D Decimal](x, y D) int { return impl.TotalCompare[D](x, y) }
 
 // TotalOrderMag reports whether the magnitude of x precedes or is the
@@ -173,8 +172,8 @@ func TotalOrderMag[D Decimal](x, y D) bool { return impl.TotalOrderMag[D](x, y) 
 // TotalCompareMag is [TotalOrderMag] as a three-way comparison, for sorting
 // by magnitude with [slices.SortFunc] and the like: -1, 0 or +1 as the
 // magnitude of x precedes, is, or follows the magnitude of y in the total
-// order, TotalCompare(Abs(x), Abs(y)). Where decimal128 is stored as UBD,
-// it is 0 for two decimal128 values only when they differ at most in sign.
+// order, TotalCompare(Abs(x), Abs(y)). It is 0 only when x and y differ at
+// most in sign.
 func TotalCompareMag[D Decimal](x, y D) int { return impl.TotalCompareMag[D](x, y) }
 
 // IsFinite reports whether x is neither an infinity nor a NaN (the isFinite

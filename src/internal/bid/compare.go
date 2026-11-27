@@ -87,10 +87,14 @@ func TotalOrder64(x, y uint64) bool {
 }
 
 // TotalOrder128 is TotalOrder64 for decimal128, except that its legacy BID
-// NaN order remains by sign alone. UBDTotalOrder128 supplies the full NaN
-// order for decimal128.
+// NaN order keeps NaNs of one sign equal. Apart from that it delegates to
+// UBDTotalOrder128, which orders NaNs by signaling bit and payload, on the
+// operands converted to UBD.
 func TotalOrder128(x, y Uint128) bool {
-	return ubdTotalOrder128(toUBD(x), toUBD(y))
+	if IsNaN128(x) && IsNaN128(y) && x.Hi>>63 == y.Hi>>63 {
+		return true
+	}
+	return UBDTotalOrder128(toUBD(x), toUBD(y))
 }
 
 // Key is the canonical hash key of a decimal value. Two values have equal
