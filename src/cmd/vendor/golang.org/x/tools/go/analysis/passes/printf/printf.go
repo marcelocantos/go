@@ -823,7 +823,7 @@ const (
 	argComplex
 	argPointer
 	argError
-	argDecimal               // decimal64 and decimal128
+	argDecimal               // decimal64 and decimal128, which have no %x or %X
 	anyType    printfArgType = ^0
 )
 
@@ -868,8 +868,8 @@ var printVerbs = []printVerb{
 	{'U', "-#", argRune | argInt},
 	{'v', allFlags, anyType},
 	{'w', allFlags, argError},
-	{'x', sharpNumFlag, argRune | argInt | argString | argPointer | argFloat | argComplex | argDecimal},
-	{'X', sharpNumFlag, argRune | argInt | argString | argPointer | argFloat | argComplex | argDecimal},
+	{'x', sharpNumFlag, argRune | argInt | argString | argPointer | argFloat | argComplex},
+	{'X', sharpNumFlag, argRune | argInt | argString | argPointer | argFloat | argComplex},
 }
 
 // okPrintfArg compares the operation to the arguments actually present,
