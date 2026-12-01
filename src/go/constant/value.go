@@ -1476,13 +1476,22 @@ const maxQuantum = 1 << 40
 // preferred exponents of IEEE 754-2019 decimal arithmetic: the smaller quantum
 // for addition and subtraction, the sum for multiplication, and for division
 // the largest exponent no greater than the difference at which the quotient
-// is exact. Other values, including complex values and the results of
-// inexact division, have none.
+// is exact, or the difference itself when the quotient has no finite decimal
+// expansion. Other values, including complex values, have none.
 //
 //go:linkname decimalQuantum
 func decimalQuantum(x Value) (exp int, ok bool) {
 	q := quantumOf(x)
 	return int(q.exp), q.ok
+}
+
+// decimalWithQuantum returns the [Float] value x with quantum exp, for a
+// reader of export data, which records a constant's value and quantum
+// separately. Other values are returned unchanged.
+//
+//go:linkname decimalWithQuantum
+func decimalWithQuantum(x Value, exp int) Value {
+	return withQuantum(x, quantum{exp: clampQuantum(int64(exp)), ok: true})
 }
 
 func quantumOf(x Value) quantum {
@@ -1558,7 +1567,9 @@ func binaryQuantum(x Value, op token.Token, y Value, z Value) quantum {
 		}
 		e, finite := largestExponent(r.val)
 		if !finite {
-			return quantum{}
+			// No exponent holds the quotient exactly, so it keeps the
+			// preferred one: (1.00/3)*3 is 1.00.
+			return quantum{exp: ideal, ok: true}
 		}
 		return quantum{exp: min(ideal, e), ok: true}
 	}

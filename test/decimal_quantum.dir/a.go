@@ -7,6 +7,10 @@ package a
 const Base, Other = 1.50, 2.00
 const Twice = Base * 2
 const Third = 1.0 / 3.0
+
+// A quotient with no finite expansion carries the difference of the quanta
+// across packages: ThirdPrice * 3 is 1.00.
+const ThirdPrice = 1.00 / 3
 const Rate = 0.0825
 const Neg = -Base
 

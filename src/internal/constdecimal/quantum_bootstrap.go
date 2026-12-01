@@ -9,3 +9,5 @@ package constdecimal
 import "go/constant"
 
 func Quantum(v constant.Value) (int, bool) { return constant.Quantum(v) }
+
+func WithQuantum(v constant.Value, exp int) constant.Value { return constant.WithQuantum(v, exp) }

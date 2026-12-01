@@ -682,10 +682,12 @@ last digit, which distinguishes <code>1.50</code> from <code>1.5</code>.
 A decimal floating-point literal with <i>n</i> digits after its decimal point has
 quantum &minus;<i>n</i>, plus the value of its exponent part, if any;
 an integer constant has quantum 0; a hexadecimal floating-point literal has none.
-Arithmetic on constants that all have a quantum propagates it as IEEE 754 decimal
-arithmetic does: the smaller quantum for addition and subtraction, their sum for
-multiplication, and for a quotient with a finite decimal expansion the largest exponent,
-no greater than their difference, at which its digits form an integer.
+Arithmetic on constants that all have a quantum propagates it: the smaller quantum
+for addition and subtraction, their sum for multiplication, and their difference for
+division, which are the preferred exponents of IEEE 754 decimal arithmetic.
+As in IEEE 754 division, a quotient with a finite decimal expansion that needs a
+smaller exponent takes the largest exponent at which its digits form an integer.
+A quotient with no finite decimal expansion keeps the difference.
 Negation preserves the quantum. Any other result, including an operation with an
 operand that has no quantum and a complex constant, has none.
 The quantum does not affect a constant's value, its comparisons, its default type,

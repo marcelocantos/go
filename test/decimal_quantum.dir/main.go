@@ -42,13 +42,17 @@ func main() {
 	check("a.Third", r, "0.3333333333333333")
 	check("a.Other", o, "2.00")
 	check("a.Neg", m, "-1.50")
+	var tp decimal64 = a.ThirdPrice
+	var tr decimal64 = a.ThirdPrice * 3
+	check("a.ThirdPrice", tp, "0.3333333333333333")
+	check("a.ThirdPrice * 3", tr, "1.00")
 	check("a.Price", a.Price, "19.99")
 	check("a.Tax", a.Tax, "1.649175")
 	check("a.Total", a.Total, "3.00")
 	check("decimal128(a.Rate) * 100", decimal128(a.Rate)*100, "8.2500")
 
 	check("one / 3 * 3", roundTrip, "0.9999999999999999")
-	check("1.0 / 3 * 3", exact, "1")
+	check("1.0 / 3 * 3", exact, "1.0")
 	check("decimal64(1.50) * 2", product, "3.00")
 	check("1.00000000000000001", nearOne, "1.000000000000000")
 	check("decimal64(1.00) / 4", quarter, "0.25")

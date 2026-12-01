@@ -110,6 +110,10 @@ const (
 	gone       = 1.5 - 1.5
 	tieTail64  = 1.0000000000000005 + 1.0/3.0*1e-30 // just above a tie at 16 digits
 	tieTail128 = 1.0000000000000000000000000000000005 + 1.0/3.0*1e-40
+
+	unitPrice   = 1.00
+	thirdPrice  = unitPrice / 3 // no finite expansion: quantum -2 - 0
+	eighthPrice = unitPrice / 8 // exact: quantum -3, as at run time
 )
 
 // Named constants carry the literal they are declared with.
@@ -171,6 +175,12 @@ var (
 	tieTail64w   decimal128 = tieTail64
 	tieTail128v  decimal64  = tieTail128
 	tieTail128w  decimal128 = tieTail128
+
+	thirdPrice128     decimal128 = thirdPrice
+	restored64        decimal64  = thirdPrice * 3
+	restored128       decimal128 = thirdPrice * 3
+	eighthPrice128    decimal128 = eighthPrice
+	eighthRestored128 decimal128 = eighthPrice * 8
 
 	sum64   decimal64  = sum
 	sum128  decimal128 = sum
@@ -334,6 +344,15 @@ func main() {
 	// An inexact typed constant keeps every digit of its rounded coefficient.
 	check64("tie tail 128", tieTail128v, tieTail128, want64(false, 1000000000000000, -15))
 	check128("tie tail 128", tieTail128w, tieTail128, want128(false, "1000000000000000000000000000000001", -33))
+
+	// A quotient with no finite expansion keeps the difference of its
+	// operands' quanta, which an exact result recovers; an exact quotient
+	// takes the exponent IEEE division gives it, as at run time.
+	check128("third of a price", thirdPrice128, thirdPrice, want128(false, "3333333333333333333333333333333333", -34))
+	check64("third restored", restored64, thirdPrice*3, want64(false, 100, -2))
+	check128("third restored", restored128, thirdPrice*3, want128(false, "100", -2))
+	check128("eighth of a price", eighthPrice128, eighthPrice, want128(false, "125", -3))
+	check128("eighth restored", eighthRestored128, eighthPrice*8, want128(false, "1000", -3))
 
 	// Computed constants with an exact value carry the quantum of their
 	// operands: the smaller one for a sum or difference.
