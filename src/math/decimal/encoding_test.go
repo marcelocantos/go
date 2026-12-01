@@ -11,16 +11,10 @@ import (
 	"math/rand/v2"
 	"runtime"
 	"testing"
+	"unsafe"
 )
 
 func TestDecimalEncoding(t *testing.T) {
-	want := decimal.BIDXOR
-	if runtime.GOARCH == "ppc64le" {
-		want = decimal.DPDXOR
-	}
-	if decimal.NativeRepresentation != want {
-		t.Fatalf("native representation %v, want %v", decimal.NativeRepresentation, want)
-	}
 	// Encodings written independently of the conversion routines. Integer 750
 	// is declet 0x3d0 in IEEE's DPD table; the exponent here is zero.
 	for _, c := range []struct {
@@ -38,7 +32,7 @@ func TestDecimalEncoding(t *testing.T) {
 		if got := decimal.DPD64bits(c.x); got != c.dpd {
 			t.Errorf("DPD64bits(%v) = %#x, want %#x", c.x, got, c.dpd)
 		}
-		if a, b := decimal.BID64frombits(c.bid), decimal.DPD64frombits(c.dpd); decimal.Native64bits(a) != decimal.Native64bits(c.x) || decimal.Native64bits(b) != decimal.Native64bits(c.x) {
+		if a, b := decimal.BID64frombits(c.bid), decimal.DPD64frombits(c.dpd); *(*uint64)(unsafe.Pointer(&a)) != *(*uint64)(unsafe.Pointer(&c.x)) || *(*uint64)(unsafe.Pointer(&b)) != *(*uint64)(unsafe.Pointer(&c.x)) {
 			t.Errorf("decimal64 codecs disagree for %v", c.x)
 		}
 		q := decimal128(c.x)
@@ -74,7 +68,7 @@ func TestNativeEncodingPreservesEveryBit(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 10000 {
 		hi, lo := r.Uint64(), r.Uint64()
-		if decimal.NativeRepresentation == decimal.BIDXOR {
+		if runtime.GOARCH != "ppc64le" {
 			if b := decimal.BID64bits(decimal.BID64frombits(lo)); b != lo {
 				t.Fatal("native BID64 encoding changed")
 			}

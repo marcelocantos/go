@@ -69,7 +69,7 @@ func UBDIsSpecial128(x Uint128) bool { return x.Hi>>60 == UBDSpecialTag }
 // UBD only through this package's conversions and operations, which produce
 // well-formed patterns, so a malformed one is a bug (or unsafe code). The
 // inline paths and the kernel need not agree on one (see "The UBD kernel
-// contract"), and math/decimal.Native128frombits stores one as a quiet NaN.
+// contract"). Only unsafe code can store one in a decimal128.
 func UBDWellFormed128(x Uint128) bool {
 	hi := x.Hi
 	if hi>>60 != UBDSpecialTag {

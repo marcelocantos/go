@@ -8,8 +8,8 @@
 package main
 
 import (
-	"math/decimal"
 	"runtime"
+	"unsafe"
 )
 
 var calls int
@@ -60,9 +60,7 @@ func pressure(a, b [5]named, live *[5]int) ([5]named, *[5]int) {
 }
 
 func check(x, y decimal128) {
-	xh, xl := decimal.Native128bits(x)
-	yh, yl := decimal.Native128bits(y)
-	if xh != yh || xl != yl {
+	if *(*[2]uint64)(unsafe.Pointer(&x)) != *(*[2]uint64)(unsafe.Pointer(&y)) {
 		panic("decimal result bits")
 	}
 }

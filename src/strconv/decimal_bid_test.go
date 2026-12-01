@@ -15,6 +15,7 @@ import (
 	. "strconv"
 	"strings"
 	"testing"
+	"unsafe"
 )
 
 // --- FormatDecimal / AppendDecimal tests ---
@@ -1650,7 +1651,7 @@ func TestFormatDecimalFormatsLikeFloat(t *testing.T) {
 // not accepted.
 func TestParseDecimalSignedNaN(t *testing.T) {
 	quiet := decimal.NaN[decimal128]()
-	wantHi, wantLo := decimal.Native128bits(quiet)
+	want := *(*[2]uint64)(unsafe.Pointer(&quiet))
 	for _, bits := range []int{64, 128} {
 		for _, s := range []string{"nan", "NaN", "+nan", "-nan", "+NaN", "-NaN", "-NAN"} {
 			got, err := ParseDecimal(s, bits)
@@ -1658,8 +1659,8 @@ func TestParseDecimalSignedNaN(t *testing.T) {
 				t.Errorf("ParseDecimal(%q, %d): %v", s, bits, err)
 				continue
 			}
-			if hi, lo := decimal.Native128bits(got); hi != wantHi || lo != wantLo {
-				t.Errorf("ParseDecimal(%q, %d) = %#x %#x, want %#x %#x", s, bits, hi, lo, wantHi, wantLo)
+			if w := *(*[2]uint64)(unsafe.Pointer(&got)); w != want {
+				t.Errorf("ParseDecimal(%q, %d) stored as %#x, want %#x", s, bits, w, want)
 			}
 		}
 		for _, s := range []string{"--nan", "-nan1", "- nan", "snan", "-sNaN", "nans"} {

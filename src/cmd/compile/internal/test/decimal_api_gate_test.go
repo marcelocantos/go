@@ -26,7 +26,7 @@ func TestDecimalPublicAPIGate(t *testing.T) {
 		{"go/types", "p.IsDecimal"},
 		{"debug/dwarf", "p.DecimalFloatType{}"},
 		{"math/decimal", "p.ToZero"},
-		{"math/decimal", "p.Native64bits"},
+		{"math/decimal", "p.BID64bits"},
 	} {
 		t.Run(tc.pkg+"/"+tc.use, func(t *testing.T) {
 			dir := t.TempDir()
