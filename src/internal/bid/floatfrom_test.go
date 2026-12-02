@@ -18,13 +18,13 @@ import (
 	"testing"
 )
 
-var floatFromModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
+var floatFromModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up}
 
 func floatFromBigMode(m bid.RoundingDirection) big.RoundingMode {
 	switch m {
 	case bid.RoundTiesToAway:
 		return big.ToNearestAway
-	case bid.RoundTowardZero:
+	case bid.RoundTowardZero, bid.Round05Up:
 		return big.ToZero
 	case bid.RoundAwayFromZero:
 		return big.AwayFromZero
@@ -93,7 +93,7 @@ func floatFromOracle(neg bool, c *big.Int, q int, m bid.RoundingDirection, b bin
 	if e > b.emax {
 		toInf := true
 		switch m {
-		case bid.RoundTowardZero:
+		case bid.RoundTowardZero, bid.Round05Up:
 			toInf = false
 		case bid.RoundTowardPositive:
 			toInf = !neg
@@ -163,7 +163,7 @@ func floatFromExpect(t *testing.T, f *format, c *big.Int, q int, b binary, neare
 		for _, m := range floatFromModes {
 			want := nearest
 			switch {
-			case m == bid.RoundTowardZero, m == bid.RoundTowardPositive && neg, m == bid.RoundTowardNegative && !neg:
+			case m == bid.RoundTowardZero, m == bid.Round05Up, m == bid.RoundTowardPositive && neg, m == bid.RoundTowardNegative && !neg:
 				want = toward
 			case m == bid.RoundTowardPositive || m == bid.RoundTowardNegative || m == bid.RoundAwayFromZero:
 				want = away
@@ -572,7 +572,7 @@ func TestFloatFromSpecials(t *testing.T) {
 			check("Float32From128(non-canonical, first form)", f32(nc), b2u(neg)<<31)
 		}
 	}
-	// A RoundingDirection outside the six behaves as RoundTiesToEven.
+	// A RoundingDirection outside the seven behaves as RoundTiesToEven.
 	tie, _ := bid.Pack64(false, 9007199254740993, 0)
 	if got, want := bid.Float64From64(tie, 7), bid.Float64From64(tie, bid.RoundTiesToEven); got != want {
 		t.Errorf("mode 7 = %v, want %v", got, want)

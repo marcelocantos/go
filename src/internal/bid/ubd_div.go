@@ -477,7 +477,7 @@ func ubdDivLong128(x, y UBD128, mode RoundingDirection) UBD128 {
 		exp := xe - ye - k
 		face := MinExp128 < exp && exp <= MaxExp128 && exp+Precision128-1 >= Emin128
 		var rem coef128
-		if face && (mode <= RoundTiesToAway || mode > RoundTowardPositive) {
+		if face && (mode <= RoundTiesToAway || mode > Round05Up) {
 			// To nearest, inside the exponent range of roundFace64's proof:
 			// the dividend is biased by half the divisor, and the quotient
 			// of n + ⌊yc/2⌋ by yc is the quotient of n by yc rounded to

@@ -295,10 +295,10 @@ func (f *format) largest(neg bool) value {
 	return value{kind: finite, neg: neg, coeff: new(big.Int).Set(f.maxCoeff), exp: f.maxExp}
 }
 
-// normMode maps a RoundingDirection outside the six to RoundTiesToEven, as the contract
-// requires.
+// normMode maps a RoundingDirection outside the seven to RoundTiesToEven,
+// as the contract requires.
 func normMode(m bid.RoundingDirection) bid.RoundingDirection {
-	if m > bid.RoundTowardPositive {
+	if m > bid.Round05Up {
 		return bid.RoundTiesToEven
 	}
 	return m
@@ -326,6 +326,8 @@ func roundQuo(num, den *big.Int, neg bool, mode bid.RoundingDirection) (*big.Int
 		up = !neg
 	case bid.RoundTowardNegative:
 		up = neg
+	case bid.Round05Up:
+		up = new(big.Int).Mod(q, big.NewInt(5)).Sign() == 0
 	}
 	if up {
 		q.Add(q, bigOne)
@@ -338,7 +340,7 @@ func roundQuo(num, den *big.Int, neg bool, mode bid.RoundingDirection) (*big.Int
 // the direction of the overflow, the largest finite value otherwise.
 func (f *format) overflowed(neg bool, mode bid.RoundingDirection) value {
 	switch normMode(mode) {
-	case bid.RoundTowardZero:
+	case bid.RoundTowardZero, bid.Round05Up:
 		return f.largest(neg)
 	case bid.RoundTowardPositive:
 		if neg {

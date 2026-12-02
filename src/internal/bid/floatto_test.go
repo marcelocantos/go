@@ -20,7 +20,7 @@ import (
 	"testing"
 )
 
-var floatToModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
+var floatToModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up}
 
 // floatToOracle returns the parts of the finite v rounded to f in mode m
 // with preferred exponent 0: the sign, the coefficient and the exponent. The
@@ -81,6 +81,8 @@ func floatToOracle(f *format, v float64, m bid.RoundingDirection) (neg bool, c *
 		up = !neg
 	case bid.RoundTowardNegative:
 		up = neg
+	case bid.Round05Up:
+		up = new(big.Int).Mod(q, big.NewInt(5)).Sign() == 0
 	default:
 		up = half > 0 || half == 0 && q.Bit(0) == 1
 	}

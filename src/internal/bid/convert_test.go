@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-var convertModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
+var convertModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up}
 
 // TestNarrowAudit is the case found by audit: the 31-digit coefficient
 // 1769609755703054503235303742165 at exponent 167 keeps its first 16 digits,

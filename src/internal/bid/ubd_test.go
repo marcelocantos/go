@@ -267,10 +267,11 @@ func TestUBDConversion(t *testing.T) {
 // this checks the TTE entries' word paths against the general paths.
 func TestUBDKernel(t *testing.T) {
 	pool := ubdPool128(t)
-	// The six modes and two outside them, which behave as RoundTiesToEven.
-	modes := append(append([]bid.RoundingDirection{}, inlineModes...), 6, 255)
+	// The seven directions and two outside them, which behave as
+	// RoundTiesToEven.
+	modes := append(append([]bid.RoundingDirection{}, inlineModes...), 7, 255)
 	if testing.Short() {
-		modes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardNegative, 6}
+		modes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardNegative, bid.Round05Up, 7}
 	}
 
 	// Each rounding operation has a TTE entry, checked at RoundTiesToEven,

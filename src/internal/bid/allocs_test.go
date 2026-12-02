@@ -10,7 +10,7 @@ package bid_test
 // TestAllocs holds one entry per exported function, keyed by its name. Each
 // entry is a closure that calls the function over a set of operands chosen
 // to reach the slow paths as well as the common ones, in every rounding
-// mode (and in a mode outside the six, which behaves as RoundTiesToEven).
+// mode (and in a mode outside the seven, which behaves as RoundTiesToEven).
 // The operand sets are in allocOperands and the notes there say which slow
 // path each member is for.
 //

@@ -4,15 +4,18 @@
 
 package bid
 
-// RoundingDirection is a rounding direction. Five of the six values are the
-// rounding-direction attributes of IEEE 754-2019 (clause 4.3), with its
-// names; RoundAwayFromZero is the round-up direction of the General Decimal
-// Arithmetic specification, which rounds every inexact magnitude up. A
-// RoundingDirection outside the six behaves as RoundTiesToEven. The values
-// and their order are those of math/big's RoundingMode, and math/decimal's
-// RoundingMode shares them, which the compiler relies on when it passes a
-// direction through unchanged. The language operators use RoundTiesToEven
-// only. See "Rounding directions" in the package documentation.
+// RoundingDirection is a rounding direction. Five of the seven values are
+// the rounding-direction attributes of IEEE 754-2019 (clause 4.3), with its
+// names. The other two are rounding directions of the General Decimal
+// Arithmetic specification: RoundAwayFromZero is its round-up, which rounds
+// every inexact magnitude up, and Round05Up its round-05up. A
+// RoundingDirection outside the seven behaves as RoundTiesToEven. The first
+// six values and their order are those of math/big's RoundingMode, and
+// the rounding directions of internal/decimal and math/decimal share them,
+// which the compiler relies on when it passes a direction through
+// unchanged. The language
+// operators use RoundTiesToEven only. See "Rounding directions" in the
+// package documentation.
 type RoundingDirection uint8
 
 const (
@@ -22,6 +25,7 @@ const (
 	RoundAwayFromZero                            // round-up of the General Decimal Arithmetic
 	RoundTowardNegative                          // roundTowardNegative (clause 4.3.2)
 	RoundTowardPositive                          // roundTowardPositive (clause 4.3.2)
+	Round05Up                                    // round-05up of the General Decimal Arithmetic
 )
 
 // Status reports the conditions met by a conversion: from a character
@@ -116,9 +120,13 @@ func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirect
 // rounded up by one unit in its last place and 0 if not: class is the
 // class of the discarded part (never classZero; an exact value is not
 // rounded), odd the parity of the truncated coefficient and neg the sign of
-// the value (IEEE 754-2019 clause 4.3). A RoundingDirection outside the six behaves as
-// RoundTiesToEven, as the contract says, which is why that mode is the
-// default case and not a named one.
+// the value (IEEE 754-2019 clause 4.3), and zeroOrFive whether the last digit
+// of the truncated coefficient is 0 or 5, which only Round05Up reads: it
+// increments exactly then, so that an inexact result never ends in 0 or 5.
+// A RoundingDirection outside the seven behaves as RoundTiesToEven, as the
+// contract says, which is why that direction is the default case and not a
+// named one. Callers use roundInc64 and roundInc128, which work out
+// zeroOrFive only in Round05Up.
 //
 // The result is a number to add, not a condition to branch on: whether a
 // value rounds up is in its discarded digits, as good as random, and a
@@ -127,7 +135,7 @@ func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirect
 // even, increments for a class above the half, and for the half when the
 // coefficient is odd: class + odd reaches 3 in exactly those cases. Ties
 // away increments from the half up, the classes with the high bit set.
-func roundInc(class digitClass, mode RoundingDirection, neg, odd bool) uint64 {
+func roundInc(class digitClass, mode RoundingDirection, neg, odd, zeroOrFive bool) uint64 {
 	switch mode {
 	case RoundTiesToAway:
 		return uint64(class >> 1)
@@ -139,8 +147,22 @@ func roundInc(class digitClass, mode RoundingDirection, neg, odd bool) uint64 {
 		return b2u(!neg)
 	case RoundTowardNegative:
 		return b2u(neg)
+	case Round05Up:
+		return b2u(zeroOrFive)
 	}
 	return (uint64(class) + b2u(odd) + 1) >> 2
+}
+
+// roundInc64 is roundInc for the truncated coefficient q of a decimal64.
+func roundInc64(class digitClass, mode RoundingDirection, neg bool, q coef64) uint64 {
+	return roundInc(class, mode, neg, cOdd64(q), mode == Round05Up && q%5 == 0)
+}
+
+// roundInc128 is roundInc for the truncated coefficient q of a decimal128.
+// As 2^64 leaves 1 modulo 5, q is a multiple of 5 exactly when the sum of
+// its words' residues is.
+func roundInc128(class digitClass, mode RoundingDirection, neg bool, q coef128) uint64 {
+	return roundInc(class, mode, neg, cOdd128(q), mode == Round05Up && (q.Hi%5+q.Lo%5)%5 == 0)
 }
 
 // b2u returns 1 for true and 0 for false; the compiler emits no branch.
@@ -155,10 +177,11 @@ func b2u(b bool) uint64 {
 // overflowsToInf reports whether an overflow of sign neg delivers the
 // infinity of that sign in mode; otherwise it delivers the largest finite
 // value of that sign (IEEE 754-2019 clause 7.4; the table under "Overflow"
-// in the package documentation).
+// in the package documentation). Round05Up overflows as round-down does,
+// as the General Decimal Arithmetic specifies.
 func overflowsToInf(mode RoundingDirection, neg bool) bool {
 	switch mode {
-	case RoundTowardZero:
+	case RoundTowardZero, Round05Up:
 		return false
 	case RoundTowardPositive:
 		return !neg

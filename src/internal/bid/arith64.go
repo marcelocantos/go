@@ -232,7 +232,7 @@ func roundFinite64(neg bool, c coef64, exp int, mode RoundingDirection, floor in
 		c, class = cShift64(c, shift)
 		// The increment is added, not branched on (roundInc), and an
 		// exact shift, for which roundInc is not defined, adds zero.
-		inc := roundInc(class, mode, neg, cOdd64(c))
+		inc := roundInc64(class, mode, neg, c)
 		if class == classZero {
 			inc = 0
 		}
@@ -244,7 +244,7 @@ func roundFinite64(neg bool, c coef64, exp int, mode RoundingDirection, floor in
 
 // round64 is the general rounding routine of the package. Together with
 // its bounded-coefficient helper roundFinite64, it is the only way an
-// operation produces a rounded result under each of the six modes, but
+// operation produces a rounded result under each of the directions, but
 // for the face-value rounding of add64's swamped addend, roundFace64 in
 // add64.go (see "Face-value rounding" in the package documentation),
 // which takes the one step of this routine that such an input reaches.
@@ -439,7 +439,7 @@ func round64(neg bool, p wide64, exp int, class digitClass, mode RoundingDirecti
 	if s > 0 {
 		q = cMulPow1064(q, s)
 	}
-	q = cAddU6464(q, roundInc(class, mode, neg, cOdd64(q)))
+	q = cAddU6464(q, roundInc64(class, mode, neg, q))
 	if cGtMax64(q) {
 		q, x = cPow1064(Precision64-1), x+1
 	}

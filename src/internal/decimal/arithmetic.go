@@ -39,6 +39,7 @@ const (
 	RoundAwayFromZero                            // away from zero
 	RoundTowardNegative                          // toward -Inf
 	RoundTowardPositive                          // toward +Inf
+	Round05Up                                    // toward zero, or away when the last digit would be 0 or 5
 )
 
 func (m RoundingDirection) direction() bid.RoundingDirection {
@@ -53,6 +54,8 @@ func (m RoundingDirection) direction() bid.RoundingDirection {
 		return bid.RoundTowardPositive
 	case RoundTowardNegative:
 		return bid.RoundTowardNegative
+	case Round05Up:
+		return bid.Round05Up
 	}
 	return bid.RoundTiesToEven
 }

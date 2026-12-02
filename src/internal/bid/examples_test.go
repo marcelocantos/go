@@ -136,9 +136,10 @@ var modes = map[string]bid.RoundingDirection{
 	"RoundAwayFromZero":   bid.RoundAwayFromZero,
 	"RoundTowardPositive": bid.RoundTowardPositive,
 	"RoundTowardNegative": bid.RoundTowardNegative,
+	"Round05Up":           bid.Round05Up,
 }
 
-var modeNames = []string{"RoundTiesToEven", "RoundTiesToAway", "RoundTowardZero", "RoundAwayFromZero", "RoundTowardNegative", "RoundTowardPositive"}
+var modeNames = []string{"RoundTiesToEven", "RoundTiesToAway", "RoundTowardZero", "RoundAwayFromZero", "RoundTowardNegative", "RoundTowardPositive", "Round05Up"}
 
 func modeName(m bid.RoundingDirection) string {
 	if int(m) < len(modeNames) {

@@ -205,7 +205,7 @@ var conformanceClasses = []string{
 
 // conformanceModes maps the mode token of a vector to a RoundingDirection. A token of
 // one or more digits is the RoundingDirection with that numeric value, so the suite can
-// name a RoundingDirection outside the six defined ones; "-" is for operations that
+// name a RoundingDirection outside the seven defined ones; "-" is for operations that
 // take no mode.
 var conformanceModes = map[string]bid.RoundingDirection{
 	"even":     bid.RoundTiesToEven,
@@ -214,6 +214,7 @@ var conformanceModes = map[string]bid.RoundingDirection{
 	"awayzero": bid.RoundAwayFromZero,
 	"up":       bid.RoundTowardPositive,
 	"down":     bid.RoundTowardNegative,
+	"05up":     bid.Round05Up,
 }
 
 // A vector is one line of the suite: an operation, a mode, a boundary

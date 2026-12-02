@@ -102,7 +102,7 @@ func ubdIntParts128(x UBD128, mode RoundingDirection) (kind Kind, neg bool, m ui
 	q, class := cShift128(c, -exp)
 	if class != classZero {
 		inexact = true
-		q = cAddU64128(q, roundInc(class, mode, neg, cOdd128(q)))
+		q = cAddU64128(q, roundInc128(class, mode, neg, q))
 	}
 	m, fits := cToU64128(q)
 	if !fits {

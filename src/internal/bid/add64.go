@@ -222,7 +222,7 @@ func addLong64(x, y coef64, mode RoundingDirection) coef64 {
 				// To nearest there is nothing to decide: X + f rounds
 				// down to X and (X - 1) + (1 - f) up to X, whatever the
 				// parity, and 10^Precision64 is roundFace64's carry.
-				if mode <= RoundTiesToAway || mode > RoundTowardPositive {
+				if mode <= RoundTiesToAway || mode > Round05Up {
 					return roundFace64(xneg, near, xe-m, classZero, mode)
 				}
 				return roundFace64(xneg, p, xe-m, class, mode)
@@ -313,8 +313,8 @@ func addLong64(x, y coef64, mode RoundingDirection) coef64 {
 // floor MinExp64 and the value is not tiny: nothing underflows.
 // q has Precision64 digits, so round64's place of the result is exp itself:
 // it pads nothing, discards no digit of q, and its class is the caller's.
-// Its decision is then roundInc(class, mode, neg, odd(q)), the one row of
-// the six-mode table this function takes, ties included: a swamped
+// Its decision is then roundInc64(class, mode, neg, q), the one row of
+// the table of directions this function takes, ties included: a swamped
 // addend's class is never classHalf, the others' may be, and roundInc
 // decides a tie as round64 would. The class is never classZero: roundInc
 // takes an inexact value, and an exact one goes to round64. An increment of
@@ -336,7 +336,7 @@ func addLong64(x, y coef64, mode RoundingDirection) coef64 {
 func roundFace64(neg bool, q coef64, exp int, class digitClass, mode RoundingDirection) coef64 {
 	// The increment is added, not branched on (roundInc); the carry out
 	// of the largest coefficient is the branch, and it is rare.
-	q = cAddU6464(q, roundInc(class, mode, neg, cOdd64(q)))
+	q = cAddU6464(q, roundInc64(class, mode, neg, q))
 	if cGtMax64(q) {
 		q, exp = cPow1064(Precision64-1), exp+1
 		if exp > MaxExp64 {

@@ -20,7 +20,7 @@ import (
 )
 
 // parseModes is every mode, with one out of range.
-var parseModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative, 9}
+var parseModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up, 9}
 
 // TestAppendDigitPairs covers every pair at every interior decimal position,
 // including zeros in the low word, and the boundaries between digit lengths.

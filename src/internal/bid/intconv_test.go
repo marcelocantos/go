@@ -19,7 +19,7 @@ import (
 // conversions") and is checked, in addition, against the reference model
 // in every mode. The differential test TestKernel covers the bulk.
 
-var allModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
+var allModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up}
 
 // decimalOf returns the encoding of (-1)^neg × coeff × 10^exp in f.
 func decimalOf(f *format, neg bool, coeff string, exp int) bits {

@@ -314,8 +314,8 @@ func UBDNarrow128(x UBD128, mode RoundingDirection) uint64 { return ubdNarrow128
 //   - Modes. Each rounding operation has two entries: TTE rounds to
 //     nearest, ties to even, and takes no mode; Rnd takes the caller's.
 //     The language's operators and the functions whose rounding is fixed
-//     at ties to even call TTE. Rnd accepts every RoundingDirection; one outside the six
-//     behaves as RoundTiesToEven.
+//     at ties to even call TTE. Rnd accepts every RoundingDirection; one
+//     outside the seven behaves as RoundTiesToEven.
 //   - Values. The result is that of the exported BID function's operation,
 //     as the package documentation fixes it, on the operands' values:
 //
@@ -478,7 +478,7 @@ func ubdQuantizeRnd128(x, y UBD128, mode RoundingDirection) UBD128 { // ubdQuant
 // ubdQuantizeSlow128 (also on UBD itself). A finer quantum multiplies by 10^gap (gap up to 19) unless
 // the product would exceed MaxCoeff128, which is invalid; a coarser one
 // divides by 10^d (d up to 19) and rounds by the mode. The result keeps
-// x's sign, also when it is zero. A mode outside the six rounds to
+// x's sign, also when it is zero. A mode outside the seven rounds to
 // nearest, ties to even.
 func ubdQuantizeWord(x, y UBD128, mode RoundingDirection) (UBD128, bool) {
 	// A special x has the 0x1F prefix in its coefficient's high word, so the
@@ -533,6 +533,8 @@ func ubdQuantizeWord(x, y UBD128, mode RoundingDirection) (UBD128, bool) {
 			up = nz & neg
 		case RoundTowardPositive:
 			up = nz &^ neg
+		case Round05Up:
+			up = nz & b2u(q%5 == 0)
 		default:
 			up = b2u(rem > half) | b2u(rem == half)&q
 		}

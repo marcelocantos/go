@@ -700,6 +700,9 @@ func (f *format) toFloat(x bits, mode bid.RoundingDirection, b binary) uint64 {
 	} else {
 		num.Lsh(num, uint(-t))
 	}
+	if mode == bid.Round05Up {
+		mode = bid.RoundTowardZero // a binary destination has no decimal last digit
+	}
 	m, _ := roundQuo(num, den, a.neg, mode)
 	if m.BitLen() > b.prec {
 		m.Rsh(m, 1)

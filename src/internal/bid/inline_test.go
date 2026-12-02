@@ -37,7 +37,7 @@ func enc128(neg bool, hi, lo uint64, biased uint64) bid.Uint128 {
 	return x
 }
 
-var inlineModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
+var inlineModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up}
 
 func inlinePool64() []uint64 {
 	coeffs := []uint64{0, 1, 2, 9, 1 << 26, 1<<27 - 1, 1 << 27, 1 << 52, 1<<53 - 2, 1<<53 - 1}

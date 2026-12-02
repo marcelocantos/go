@@ -81,8 +81,8 @@
 //   - No panic on any input. Every bit pattern of a uint64 or a Uint128
 //     is a valid operand, including non-canonical encodings, signaling
 //     NaNs and NaNs with payloads, and every function returns a result for
-//     it. A [RoundingDirection] value outside the six defined modes behaves as
-//     [RoundTiesToEven].
+//     it. A [RoundingDirection] value outside the seven defined directions
+//     behaves as [RoundTiesToEven].
 //   - No mutable global state. The package has no variables that are
 //     written after initialization. Static tables are permitted.
 //   - Exactly one rounding per operation. Every operation computes its
@@ -131,9 +131,10 @@
 //
 // # Rounding directions
 //
-// Every operation that can be inexact takes a [RoundingDirection] parameter, one of the
-// five rounding-direction attributes of IEEE 754-2019 clause 4.3 or the
-// round-up direction of the General Decimal Arithmetic specification:
+// Every operation that can be inexact takes a [RoundingDirection]
+// parameter, one of the five rounding-direction attributes of IEEE 754-2019
+// clause 4.3 or the round-up and round-05up directions of the General
+// Decimal Arithmetic specification:
 //
 //	Direction            IEEE 754-2019 attribute   Clause   Rounds to
 //	RoundTiesToEven      roundTiesToEven           4.3.1    nearest; ties to the even coefficient
@@ -142,14 +143,27 @@
 //	RoundAwayFromZero    (none; GDA round-up)      -        the representable value nearest to and no less in magnitude
 //	RoundTowardNegative  roundTowardNegative       4.3.2    the representable value nearest to and no greater than the exact value
 //	RoundTowardPositive  roundTowardPositive       4.3.2    the representable value nearest to and no less than the exact value
+//	Round05Up            (none; GDA round-05up)    -        as RoundTowardZero, but away from zero when that value's last digit is 0 or 5
 //
-// RoundAwayFromZero is RoundTowardZero's mirror: it rounds every inexact magnitude
-// up, which is how fees and taxes are often specified ("round up to the
-// next cent"). IEEE 754-2019 does not define it, but math/big's
+// RoundAwayFromZero is RoundTowardZero's mirror: it rounds every inexact
+// magnitude up, which is how fees and taxes are often specified ("round up
+// to the next cent"). IEEE 754-2019 does not define it, but math/big's
 // RoundingMode, the General Decimal Arithmetic specification, Java, Python
 // and SQL do, and an overflow in it delivers the infinity, as in the
-// nearest modes. The values and their order are math/big's. A RoundingDirection outside
-// these six behaves as RoundTiesToEven; it is not an error.
+// nearest modes.
+//
+// Round05Up rounds so that a second rounding is safe: an inexact result
+// never ends in 0 or 5, so a value rounded in it to at least one more digit
+// than a later rounding keeps, in any direction, rounds there as the exact
+// value would have, once. IEEE 754-2019 does not define it; GDA, Python's
+// decimal (ROUND_05UP) and IBM's decimal hardware ("round to prepare for
+// shorter precision") do. Its overflow delivers the largest finite value,
+// as round-down's does, and its value is 6. A conversion to a binary
+// floating-point format, which has no decimal last digit, rounds toward
+// zero in it.
+//
+// The first six values and their order are math/big's. A RoundingDirection
+// outside the seven behaves as RoundTiesToEven; it is not an error.
 // The language operators round to nearest, ties to even, and nothing else
 // (language proposal design decision 4); the runtime passes the constant
 // [RoundTiesToEven]. The mode is a parameter rather than a global attribute
@@ -364,11 +378,14 @@
 //	RoundTowardZero      largest finite value               negative of the largest finite value
 //	RoundTowardPositive  +Infinity                          negative of the largest finite value
 //	RoundTowardNegative  largest finite value               -Infinity
+//	RoundAwayFromZero    +Infinity                          -Infinity
+//	Round05Up            largest finite value               negative of the largest finite value
 //
 // Status-returning functions report Inexact|Overflow. Arithmetic returns
 // the result and reports nothing. GDA's overflow table (its Overflow
 // condition, under round-half-even, round-half-up, round-down,
-// round-ceiling and round-floor) is the same.
+// round-ceiling and round-floor, with round-up as the infinity and
+// round-05up as round-down) is the same.
 //
 // # Underflow and subnormal results
 //
@@ -1980,8 +1997,8 @@
 // aligned addend, from the digits its one shift discards, and for a
 // quotient, from the remainder against the divisor, a half as well. On such
 // an input round64 pads nothing, discards no digit and keeps the exponent,
-// so its whole decision is one row of the six-mode table, roundInc(class,
-// mode, sign, odd(q)), and an increment of the largest coefficient carries
+// so its whole decision is one row of the table of directions,
+// roundInc64(class, mode, sign, q), and an increment of the largest coefficient carries
 // to 10^(Precision64-1) one place up, overflowing above MaxExp64.
 // roundFace64 is those steps and nothing else; it adds roundInc and calls
 // pack64 and overflow64 as round64 does, so the table, the encoding and the

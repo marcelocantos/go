@@ -154,7 +154,7 @@ package bid_test
 // operands or results that cannot be represented or are outside the
 // contract (hex encodings, Division impossible, NaN payloads in the
 // character form), and rounding directions the contract does not have
-// (half_down, up, 05up).
+// (half_down).
 //
 // Intel readtest.in. A line is
 //
@@ -850,6 +850,8 @@ func vecDirection(name string) (bid.RoundingDirection, bool) {
 		return bid.RoundTowardPositive, true
 	case "floor":
 		return bid.RoundTowardNegative, true
+	case "05up":
+		return bid.Round05Up, true
 	}
 	return 0, false
 }
@@ -3369,6 +3371,8 @@ rounding: up
 t011 divide 1 3 -> 0.3333333333333334 Inexact Rounded
 rounding: 05up
 t016 divide 1 3 -> 0.3333333333333333 Inexact Rounded
+rounding: half_down
+t019 divide 1 3 -> 0.3333333333333333 Inexact Rounded
 rounding: half_even
 t013 add 1 2 -> 4
 t014 comparetotal -NaN NaN -> -1
@@ -3382,8 +3386,8 @@ t012 add 1 2 -> 3
 	if err := parseDecTest(strings.NewReader(src), "self.decTest", func(v *decVector) { got = append(got, v) }); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 18 {
-		t.Fatalf("parsed %d vectors, want 18", len(got))
+	if len(got) != 19 {
+		t.Fatalf("parsed %d vectors, want 19", len(got))
 	}
 	if v := got[1]; v.id != "t002" || v.op != "add" || len(v.args) != 2 || v.args[0] != "1.50" || v.args[1] != "2.5" || v.result != "4.00" {
 		t.Errorf("t002 parsed as %+v", v)
@@ -3411,7 +3415,8 @@ t012 add 1 2 -> 3
 		"t009": "operand: outside the contract's numeral grammar",
 		"t010": "pass",
 		"t011": "pass", // decTest's up is RoundAwayFromZero
-		"t016": "context: rounding direction outside the contract",
+		"t016": "pass", // decTest's 05up is Round05Up
+		"t019": "context: rounding direction outside the contract",
 		"t012": "context: precision not 16 or 34",
 		"t013": "fail", // a wrong expectation must fail, not skip
 		"t014": "pass", "t015": "pass",

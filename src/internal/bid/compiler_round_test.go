@@ -47,7 +47,7 @@ func compiledAway128(x roundingNamed128) roundingNamed128 {
 
 // integralModes are the modes of the five integral functions, in the order
 // compiledIntegral64 and compiledIntegral128 return them.
-var integralModes = [5]bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
+var integralModes = [6]bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.Round05Up}
 
 //go:noinline
 func compiledIntegral64(x decimal64) [5]decimal64 {
@@ -133,7 +133,7 @@ func TestCompiledRounding(t *testing.T) {
 								continue
 							}
 							y := f.encode(value{kind: finite, coeff: big.NewInt(1), exp: target})
-							for _, m := range []bid.RoundingDirection{0, 1, 2, 3, 4, 5, 255} {
+							for _, m := range []bid.RoundingDirection{0, 1, 2, 3, 4, 5, 6, 255} {
 								check(x, y, m)
 							}
 						}

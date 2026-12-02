@@ -59,7 +59,7 @@ func intParts64(x coef64, mode RoundingDirection) (kind Kind, neg bool, m uint64
 	q, class := cShift64(c, -exp)
 	if class != classZero {
 		inexact = true
-		q = cAddU6464(q, roundInc(class, mode, neg, cOdd64(q)))
+		q = cAddU6464(q, roundInc64(class, mode, neg, q))
 	}
 	m, fits := cToU6464(q)
 	if !fits {

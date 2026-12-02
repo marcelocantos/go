@@ -238,6 +238,11 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	selectMode(bid.RoundAwayFromZero, nonzero)
 	selectMode(bid.RoundTowardPositive, s.newValue2(ssaop.OpAndB, boolT, nonzero, s.newValue1(ssaop.OpNot, boolT, negative)))
 	selectMode(bid.RoundTowardNegative, s.newValue2(ssaop.OpAndB, boolT, nonzero, negative))
+	// Round05Up increments an inexact quotient whose last digit is 0 or 5,
+	// a multiple of 5. A constant direction folds the selects, so the
+	// division by 5 is left only where the direction is not known.
+	fives := s.newValue2(ssaop.OpEq64, boolT, s.newValue2(ssaop.OpMod64u, u64, q, s.constInt64(u64, 5)), zero)
+	selectMode(bid.Round05Up, s.newValue2(ssaop.OpAndB, boolT, nonzero, fives))
 	q = s.newValue2(ssaop.OpAdd64, u64, q, increment)
 	if is64 {
 		s.vars[result] = s.newValue1(ssaop.OpCopy, n.Type(), s.newValue2(ssaop.OpOr64, u64, header(), q))

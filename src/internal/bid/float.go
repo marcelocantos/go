@@ -178,12 +178,15 @@ func float32Parts(f float32) (kind Kind, neg bool, m uint64, e int) {
 }
 
 // binaryRounding returns the direction of the magnitude of a value of sign
-// neg that mode selects. A RoundingDirection outside the six behaves as RoundTiesToEven.
+// neg that mode selects. Round05Up's rule is about a decimal digit, and a
+// binary destination has none: it rounds toward zero, round-05up's rounding
+// whenever the last digit is not 0 or 5. A RoundingDirection outside the
+// seven behaves as RoundTiesToEven.
 func binaryRounding(mode RoundingDirection, neg bool) strconv.Rounding {
 	switch mode {
 	case RoundTiesToAway:
 		return strconv.RoundNearestAway
-	case RoundTowardZero:
+	case RoundTowardZero, Round05Up:
 		return strconv.RoundTowardZero
 	case RoundAwayFromZero:
 		return strconv.RoundAwayFromZero
