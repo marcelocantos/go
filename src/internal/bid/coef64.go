@@ -98,6 +98,12 @@ func cOdd64(c coef64) bool {
 	return c&1 != 0
 }
 
+// cZeroOrFive64 reports whether the last decimal digit of c is 0 or 5, the
+// digits after which Round05Up rounds away from zero.
+func cZeroOrFive64(c coef64) bool {
+	return c%5 == 0
+}
+
 // cDigits64 returns the number of decimal digits of c: 0 for zero.
 //
 // The bit length b of c gives t = ⌊b × 1233 / 4096⌋ ≈ ⌊b × log10 2⌋, and

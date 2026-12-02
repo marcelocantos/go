@@ -1998,8 +1998,9 @@
 // quotient, from the remainder against the divisor, a half as well. On such
 // an input round64 pads nothing, discards no digit and keeps the exponent,
 // so its whole decision is one row of the table of directions,
-// roundInc64(class, mode, sign, q), and an increment of the largest coefficient carries
-// to 10^(Precision64-1) one place up, overflowing above MaxExp64.
+// roundInc(class, mode, sign, odd(q), ...), and an increment of the largest
+// coefficient carries to 10^(Precision64-1) one place up, overflowing above
+// MaxExp64.
 // roundFace64 is those steps and nothing else; it adds roundInc and calls
 // pack64 and overflow64 as round64 does, so the table, the encoding and the
 // overflow results are shared, not copied. Its comment proves the bounds of

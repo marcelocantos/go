@@ -192,7 +192,7 @@ func ubdUnpackWord(x UBD128) (neg bool, coeff uint64, exp int, ok bool) {
 // face value, the carry out of the largest coefficient, and the result
 // packed into UBD.
 func ubdRoundFace128(neg bool, q coef128, exp int, class digitClass, mode RoundingDirection) UBD128 {
-	q = cAddU64128(q, roundInc128(class, mode, neg, q))
+	q = cAddU64128(q, roundInc(class, mode, neg, cOdd128(q), mode == Round05Up && cZeroOrFive128(q)))
 	if cGtMax128(q) {
 		q, exp = cPow10128(Precision128-1), exp+1
 		if exp > MaxExp128 {
@@ -227,7 +227,7 @@ func ubdRoundFinite128(neg bool, c coef128, exp int, mode RoundingDirection, flo
 	if exp < floor {
 		shift := floor - max(exp, floor-maxWideDigits)
 		c, class = cShift128(c, shift)
-		inc := roundInc128(class, mode, neg, c)
+		inc := roundInc(class, mode, neg, cOdd128(c), mode == Round05Up && cZeroOrFive128(c))
 		if class == classZero {
 			inc = 0
 		}
@@ -318,7 +318,7 @@ func ubdRoundFloor128(neg bool, p wide128, exp int, class digitClass, mode Round
 	if s > 0 {
 		q = cMulPow10128(q, s)
 	}
-	q = cAddU64128(q, roundInc128(class, mode, neg, q))
+	q = cAddU64128(q, roundInc(class, mode, neg, cOdd128(q), mode == Round05Up && cZeroOrFive128(q)))
 	if cGtMax128(q) {
 		q, x = cPow10128(Precision128-1), x+1
 	}

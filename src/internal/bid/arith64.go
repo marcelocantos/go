@@ -232,7 +232,7 @@ func roundFinite64(neg bool, c coef64, exp int, mode RoundingDirection, floor in
 		c, class = cShift64(c, shift)
 		// The increment is added, not branched on (roundInc), and an
 		// exact shift, for which roundInc is not defined, adds zero.
-		inc := roundInc64(class, mode, neg, c)
+		inc := roundInc(class, mode, neg, cOdd64(c), mode == Round05Up && cZeroOrFive64(c))
 		if class == classZero {
 			inc = 0
 		}
@@ -439,7 +439,7 @@ func round64(neg bool, p wide64, exp int, class digitClass, mode RoundingDirecti
 	if s > 0 {
 		q = cMulPow1064(q, s)
 	}
-	q = cAddU6464(q, roundInc64(class, mode, neg, q))
+	q = cAddU6464(q, roundInc(class, mode, neg, cOdd64(q), mode == Round05Up && cZeroOrFive64(q)))
 	if cGtMax64(q) {
 		q, x = cPow1064(Precision64-1), x+1
 	}

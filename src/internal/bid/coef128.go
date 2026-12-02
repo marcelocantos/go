@@ -149,6 +149,12 @@ func cOdd128(c coef128) bool {
 	return c.Lo&1 != 0
 }
 
+// cZeroOrFive128 is cZeroOrFive64 for coef128. As 2^64 leaves 1 modulo 5,
+// c is a multiple of 5 exactly when the sum of its words' residues is.
+func cZeroOrFive128(c coef128) bool {
+	return (c.Hi%5+c.Lo%5)%5 == 0
+}
+
 // cDigits128 returns the number of decimal digits of c: 0 for zero. See
 // cDigits64 for the method; here the table has 39 entries, 10^0 to 10^38,
 // the powers of ten below 2^128.

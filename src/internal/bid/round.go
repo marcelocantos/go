@@ -125,8 +125,9 @@ func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirect
 // increments exactly then, so that an inexact result never ends in 0 or 5.
 // A RoundingDirection outside the seven behaves as RoundTiesToEven, as the
 // contract says, which is why that direction is the default case and not a
-// named one. Callers use roundInc64 and roundInc128, which work out
-// zeroOrFive only in Round05Up.
+// named one. Callers work out zeroOrFive only in Round05Up, with
+// cZeroOrFive64 or cZeroOrFive128, so that the other directions pay one
+// comparison of the direction for it.
 //
 // The result is a number to add, not a condition to branch on: whether a
 // value rounds up is in its discarded digits, as good as random, and a
@@ -136,33 +137,26 @@ func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirect
 // coefficient is odd: class + odd reaches 3 in exactly those cases. Ties
 // away increments from the half up, the classes with the high bit set.
 func roundInc(class digitClass, mode RoundingDirection, neg, odd, zeroOrFive bool) uint64 {
+	// The directed directions decide a boolean and share one conversion,
+	// which keeps roundInc within the inlining budget: it is inlined into
+	// every rounding routine, and a call in its place costs them about 1 ns.
+	var up bool
 	switch mode {
 	case RoundTiesToAway:
 		return uint64(class >> 1)
 	case RoundTowardZero:
-		return 0
 	case RoundAwayFromZero:
-		return 1
+		up = true
 	case RoundTowardPositive:
-		return b2u(!neg)
+		up = !neg
 	case RoundTowardNegative:
-		return b2u(neg)
+		up = neg
 	case Round05Up:
-		return b2u(zeroOrFive)
+		up = zeroOrFive
+	default:
+		return (uint64(class) + b2u(odd) + 1) >> 2
 	}
-	return (uint64(class) + b2u(odd) + 1) >> 2
-}
-
-// roundInc64 is roundInc for the truncated coefficient q of a decimal64.
-func roundInc64(class digitClass, mode RoundingDirection, neg bool, q coef64) uint64 {
-	return roundInc(class, mode, neg, cOdd64(q), mode == Round05Up && q%5 == 0)
-}
-
-// roundInc128 is roundInc for the truncated coefficient q of a decimal128.
-// As 2^64 leaves 1 modulo 5, q is a multiple of 5 exactly when the sum of
-// its words' residues is.
-func roundInc128(class digitClass, mode RoundingDirection, neg bool, q coef128) uint64 {
-	return roundInc(class, mode, neg, cOdd128(q), mode == Round05Up && (q.Hi%5+q.Lo%5)%5 == 0)
+	return b2u(up)
 }
 
 // b2u returns 1 for true and 0 for false; the compiler emits no branch.
