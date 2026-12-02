@@ -155,11 +155,11 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	// predeclared types; ordinary non-decimal generics cannot match them.
 	for _, op := range []struct {
 		name string
-		mode bid.Mode
+		mode bid.RoundingDirection
 	}{
-		{"Trunc", bid.TowardZero}, {"Floor", bid.TowardNegative},
-		{"Ceil", bid.TowardPositive}, {"Round", bid.ToNearestAway},
-		{"RoundToEven", bid.ToNearestEven},
+		{"Trunc", bid.RoundTowardZero}, {"Floor", bid.RoundTowardNegative},
+		{"Ceil", bid.RoundTowardPositive}, {"Round", bid.RoundTiesToAway},
+		{"RoundToEven", bid.RoundTiesToEven},
 	} {
 		for _, width := range []string{"64", "128"} {
 			addF("math/decimal", op.name+"[go.shape.decimal"+width+"]",
@@ -180,7 +180,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		addF("math/decimal", "Quantize[go.shape.decimal"+width+"]",
 			func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 				// The dictionary, then x and y, all evaluated.
-				mode := s.constInt8(types.Types[types.TUINT8], int8(bid.ToNearestEven))
+				mode := s.constInt8(types.Types[types.TUINT8], int8(bid.RoundTiesToEven))
 				fallback := base.PkgLinksym("internal/decimal", "quantize"+width, s.f.ABIDefault.Which())
 				return s.bidRounding(n, []*ssa.Value{args[1], args[2], mode}, false, fallback)
 			}, sys.ARM64, sys.AMD64)

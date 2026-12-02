@@ -110,7 +110,7 @@ func append64(dst []byte, x coef64, sci bool) []byte {
 // the digit that decides the rounding and the sticky bit stands only for
 // what lies below it (the caller contract in round64's comment). The result
 // is rounded once, by round64, from that exact description.
-func parse64(s string, mode Mode) (coef64, Status) {
+func parse64(s string, mode RoundingDirection) (coef64, Status) {
 	if len(s) > 0 && len(s) <= 9 && s[0] <= '9' { // a sign, a point or a digit first
 		i := 0
 		if s[0] == '+' || s[0] == '-' {

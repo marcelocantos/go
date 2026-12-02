@@ -72,11 +72,11 @@ func Encode(x constant.Value, w Width) (bid.Uint128, bool) {
 	neg, coeff, exp, sticky := parts(x, w)
 	if w == Decimal128 {
 		words, low := new(big.Int).QuoRem(coeff, new(big.Int).Lsh(big.NewInt(1), 64), new(big.Int))
-		bits, _ := bid.Round128(neg, bid.Uint128{Hi: words.Uint64(), Lo: low.Uint64()}, exp, sticky, bid.ToNearestEven)
+		bits, _ := bid.Round128(neg, bid.Uint128{Hi: words.Uint64(), Lo: low.Uint64()}, exp, sticky, bid.RoundTiesToEven)
 		k, _, _, _ := bid.Unpack128(bits)
 		return bits, k == bid.KindFinite
 	}
-	bits, _ := bid.Round64(neg, coeff.Uint64(), exp, sticky, bid.ToNearestEven)
+	bits, _ := bid.Round64(neg, coeff.Uint64(), exp, sticky, bid.RoundTiesToEven)
 	k, _, _, _ := bid.Unpack64(bits)
 	return bid.Uint128{Lo: bits}, k == bid.KindFinite
 }
@@ -129,13 +129,13 @@ func BinaryOp(x constant.Value, op token.Token, y constant.Value, w Width) (cons
 	if w == Decimal128 {
 		switch op {
 		case token.ADD:
-			z = bid.Add128(a, b, bid.ToNearestEven)
+			z = bid.Add128(a, b, bid.RoundTiesToEven)
 		case token.SUB:
-			z = bid.Sub128(a, b, bid.ToNearestEven)
+			z = bid.Sub128(a, b, bid.RoundTiesToEven)
 		case token.MUL:
-			z = bid.Mul128(a, b, bid.ToNearestEven)
+			z = bid.Mul128(a, b, bid.RoundTiesToEven)
 		case token.QUO:
-			z = bid.Div128(a, b, bid.ToNearestEven)
+			z = bid.Div128(a, b, bid.RoundTiesToEven)
 		default:
 			panic("constdecimal: invalid operation " + op.String())
 		}
@@ -144,13 +144,13 @@ func BinaryOp(x constant.Value, op token.Token, y constant.Value, w Width) (cons
 		var r uint64
 		switch op {
 		case token.ADD:
-			r = bid.Add64(a.Lo, b.Lo, bid.ToNearestEven)
+			r = bid.Add64(a.Lo, b.Lo, bid.RoundTiesToEven)
 		case token.SUB:
-			r = bid.Sub64(a.Lo, b.Lo, bid.ToNearestEven)
+			r = bid.Sub64(a.Lo, b.Lo, bid.RoundTiesToEven)
 		case token.MUL:
-			r = bid.Mul64(a.Lo, b.Lo, bid.ToNearestEven)
+			r = bid.Mul64(a.Lo, b.Lo, bid.RoundTiesToEven)
 		case token.QUO:
-			r = bid.Div64(a.Lo, b.Lo, bid.ToNearestEven)
+			r = bid.Div64(a.Lo, b.Lo, bid.RoundTiesToEven)
 		default:
 			panic("constdecimal: invalid operation " + op.String())
 		}

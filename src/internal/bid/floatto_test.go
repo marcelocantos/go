@@ -20,7 +20,7 @@ import (
 	"testing"
 )
 
-var floatToModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.AwayFromZero, bid.TowardPositive, bid.TowardNegative}
+var floatToModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
 
 // floatToOracle returns the parts of the finite v rounded to f in mode m
 // with preferred exponent 0: the sign, the coefficient and the exponent. The
@@ -29,7 +29,7 @@ var floatToModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZe
 // exactly prec digits, and the remainder compared with half a unit decides
 // the rounding. An exact value is given the exponent closest to 0 among its
 // encodings, by removing trailing zeros while the exponent is negative.
-func floatToOracle(f *format, v float64, m bid.Mode) (neg bool, c *big.Int, exp int) {
+func floatToOracle(f *format, v float64, m bid.RoundingDirection) (neg bool, c *big.Int, exp int) {
 	neg = math.Signbit(v)
 	if v == 0 {
 		return neg, new(big.Int), 0
@@ -72,14 +72,14 @@ func floatToOracle(f *format, v float64, m bid.Mode) (neg bool, c *big.Int, exp 
 	half := new(big.Int).Lsh(rem, 1).Cmp(d)
 	up := false
 	switch m {
-	case bid.ToNearestAway:
+	case bid.RoundTiesToAway:
 		up = half >= 0
-	case bid.TowardZero:
-	case bid.AwayFromZero:
+	case bid.RoundTowardZero:
+	case bid.RoundAwayFromZero:
 		up = true
-	case bid.TowardPositive:
+	case bid.RoundTowardPositive:
 		up = !neg
-	case bid.TowardNegative:
+	case bid.RoundTowardNegative:
 		up = neg
 	default:
 		up = half > 0 || half == 0 && q.Bit(0) == 1
@@ -112,7 +112,7 @@ func bigOf128(c bid.Uint128) *big.Int {
 
 // floatToCheck converts the finite v to f in mode m with the kernel and
 // compares the parts with the oracle's.
-func floatToCheck(t *testing.T, f *format, v float64, m bid.Mode) {
+func floatToCheck(t *testing.T, f *format, v float64, m bid.RoundingDirection) {
 	t.Helper()
 	got := kernel{}.float64To(f, v, m)
 	neg, c, exp, finite := floatToParts(f, got)
@@ -126,7 +126,7 @@ func floatToCheck(t *testing.T, f *format, v float64, m bid.Mode) {
 // floatToCheck32 is floatToCheck for a float32 operand: Float32To* is
 // compared with the oracle at the exact value, and with Float64To* of the
 // widened operand, which the contract says it equals.
-func floatToCheck32(t *testing.T, f *format, v float32, m bid.Mode) {
+func floatToCheck32(t *testing.T, f *format, v float32, m bid.RoundingDirection) {
 	t.Helper()
 	got := kernel{}.float32To(f, v, m)
 	neg, c, exp, finite := floatToParts(f, got)
@@ -212,7 +212,7 @@ func TestFloatToSubnormals(t *testing.T) {
 		}
 		for b := uint32(1); b < 1<<23; b += stride {
 			v := math.Float32frombits(b)
-			floatToCheck32(t, f, v, bid.ToNearestEven)
+			floatToCheck32(t, f, v, bid.RoundTiesToEven)
 			floatToCheck32(t, f, -v, floatToModes[int(b)%len(floatToModes)])
 		}
 	}
@@ -383,7 +383,7 @@ func TestFloatToNearTies(t *testing.T) {
 }
 
 // TestFloatToFloat32Sweep converts a stride through every float32 bit
-// pattern to both widths, in ToNearestEven and in a directed mode that the
+// pattern to both widths, in RoundTiesToEven and in a directed mode that the
 // pattern selects. The stride is a prime, so every exponent and every
 // residue of the significand is visited.
 func TestFloatToFloat32Sweep(t *testing.T) {
@@ -397,7 +397,7 @@ func TestFloatToFloat32Sweep(t *testing.T) {
 			v := math.Float32frombits(b)
 			if !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) {
 				n++
-				floatToCheck32(t, f, v, bid.ToNearestEven)
+				floatToCheck32(t, f, v, bid.RoundTiesToEven)
 				floatToCheck32(t, f, v, floatToModes[1+int(b>>8)%(len(floatToModes)-1)])
 			}
 			if b > math.MaxUint32-stride {

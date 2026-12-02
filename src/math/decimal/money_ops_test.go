@@ -56,7 +56,7 @@ type width struct {
 	prec    int
 	parse   func(t *testing.T, s string) bid.Uint128
 	quo     func(x, y, q bid.Uint128, m decimal.RoundingMode) bid.Uint128
-	kquo    func(x, y, q bid.Uint128, m bid.Mode) bid.Uint128
+	kquo    func(x, y, q bid.Uint128, m bid.RoundingDirection) bid.Uint128
 	unpack  func(x bid.Uint128) (bid.Kind, bool, *big.Int, int)
 	compose func(neg bool, hi, lo uint64, exp int) bid.Uint128
 	decomp  func(x bid.Uint128) (neg bool, hi, lo uint64, exp int, ok bool)
@@ -84,7 +84,7 @@ func widths() []width {
 			quo: func(x, y, q bid.Uint128, m decimal.RoundingMode) bid.Uint128 {
 				return u64(decimal.QuoQuantize(b64(x), b64(y), b64(q), m))
 			},
-			kquo: func(x, y, q bid.Uint128, m bid.Mode) bid.Uint128 {
+			kquo: func(x, y, q bid.Uint128, m bid.RoundingDirection) bid.Uint128 {
 				return bid.Uint128{Lo: bid.QuoQuantize64(x.Lo, y.Lo, q.Lo, m)}
 			},
 			unpack: func(x bid.Uint128) (bid.Kind, bool, *big.Int, int) {
@@ -275,7 +275,7 @@ func TestQuoQuantizeIsKernelCall(t *testing.T) {
 		for i := 0; i < 20000; i++ {
 			x, y, q := w.random(r), w.random(r), w.random(r)
 			m := decimal.RoundingMode(r.IntN(8))
-			if got, want := w.quo(x, y, q, m), w.kquo(x, y, q, bid.Mode(m)); got != want {
+			if got, want := w.quo(x, y, q, m), w.kquo(x, y, q, bid.RoundingDirection(m)); got != want {
 				t.Fatalf("decimal%s QuoQuantize(%x, %x, %x, %d) = %x, kernel %x", w.name, x, y, q, m, got, want)
 			}
 		}

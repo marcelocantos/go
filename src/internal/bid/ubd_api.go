@@ -31,7 +31,7 @@ func UBDLess128(x, y UBD128) bool      { return ubdLess128(x, y) }
 func UBDLessEqual128(x, y UBD128) bool { return ubdLessEqual128(x, y) }
 
 // UBDInt64From128 and UBDUint64From128 are the language's conversions to
-// int64 and uint64: Int64From128 and Uint64From128 with TowardZero,
+// int64 and uint64: Int64From128 and Uint64From128 with RoundTowardZero,
 // without the status.
 func UBDInt64From128(x UBD128) int64   { return ubdInt64From128(x) }
 func UBDUint64From128(x UBD128) uint64 { return ubdUint64From128(x) }

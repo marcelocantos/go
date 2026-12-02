@@ -114,8 +114,8 @@ func opOut128(d decimal128) bits {
 	return bits{Hi: hi, Lo: lo}
 }
 
-func opBinary(f *format, x, y bits, m bid.Mode, op64 func(x, y decimal64) decimal64, op128 func(x, y decimal128) decimal128) bits {
-	if m != bid.ToNearestEven {
+func opBinary(f *format, x, y bits, m bid.RoundingDirection, op64 func(x, y decimal64) decimal64, op128 func(x, y decimal128) decimal128) bits {
+	if m != bid.RoundTiesToEven {
 		panic(skipOperatorsDirection)
 	}
 	if w64(f) {
@@ -124,20 +124,20 @@ func opBinary(f *format, x, y bits, m bid.Mode, op64 func(x, y decimal64) decima
 	return opOut128(op128(opIn128(x), opIn128(y)))
 }
 
-func (operatorsImpl) add(f *format, x, y bits, m bid.Mode) bits {
+func (operatorsImpl) add(f *format, x, y bits, m bid.RoundingDirection) bits {
 	return opBinary(f, x, y, m, opAdd64, opAdd128)
 }
-func (operatorsImpl) sub(f *format, x, y bits, m bid.Mode) bits {
+func (operatorsImpl) sub(f *format, x, y bits, m bid.RoundingDirection) bits {
 	return opBinary(f, x, y, m, opSub64, opSub128)
 }
-func (operatorsImpl) mul(f *format, x, y bits, m bid.Mode) bits {
+func (operatorsImpl) mul(f *format, x, y bits, m bid.RoundingDirection) bits {
 	return opBinary(f, x, y, m, opMul64, opMul128)
 }
-func (operatorsImpl) div(f *format, x, y bits, m bid.Mode) bits {
+func (operatorsImpl) div(f *format, x, y bits, m bid.RoundingDirection) bits {
 	return opBinary(f, x, y, m, opDiv64, opDiv128)
 }
-func (operatorsImpl) fma(f *format, x, y, z bits, m bid.Mode) bits {
-	if m != bid.ToNearestEven {
+func (operatorsImpl) fma(f *format, x, y, z bits, m bid.RoundingDirection) bits {
+	if m != bid.RoundTiesToEven {
 		panic(skipOperatorsDirection)
 	}
 	if w64(f) {

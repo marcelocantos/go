@@ -10,7 +10,7 @@ package bid_test
 // TestAllocs holds one entry per exported function, keyed by its name. Each
 // entry is a closure that calls the function over a set of operands chosen
 // to reach the slow paths as well as the common ones, in every rounding
-// mode (and in a mode outside the six, which behaves as ToNearestEven).
+// mode (and in a mode outside the six, which behaves as RoundTiesToEven).
 // The operand sets are in allocOperands and the notes there say which slow
 // path each member is for.
 //
@@ -64,7 +64,7 @@ var (
 )
 
 // allocModes are the six rounding modes and one outside them.
-var allocModes = append([]bid.Mode{7}, allModes...)
+var allocModes = append([]bid.RoundingDirection{7}, allModes...)
 
 // exportedAPI returns the sorted names of the exported functions and the
 // exported methods of exported types declared in the package's source files
@@ -306,7 +306,7 @@ func each[T any](xs []T, f func(x T)) func() {
 	}
 }
 
-func eachMode[T any](xs []T, f func(x T, m bid.Mode)) func() {
+func eachMode[T any](xs []T, f func(x T, m bid.RoundingDirection)) func() {
 	return func() {
 		for _, x := range xs {
 			for _, m := range allocModes {
@@ -326,7 +326,7 @@ func pairs[T any](xs []T, f func(x, y T)) func() {
 	}
 }
 
-func pairsMode[T any](xs []T, f func(x, y T, m bid.Mode)) func() {
+func pairsMode[T any](xs []T, f func(x, y T, m bid.RoundingDirection)) func() {
 	return func() {
 		for _, x := range xs {
 			for _, y := range xs {
@@ -338,7 +338,7 @@ func pairsMode[T any](xs []T, f func(x, y T, m bid.Mode)) func() {
 	}
 }
 
-func triplesMode[T any](xs []T, f func(x, y, z T, m bid.Mode)) func() {
+func triplesMode[T any](xs []T, f func(x, y, z T, m bid.RoundingDirection)) func() {
 	return func() {
 		for _, x := range xs {
 			for _, y := range xs {
@@ -362,13 +362,13 @@ func allocCases() map[string]func() {
 	var short128 [bid.ShortLen128]byte
 	var shorts []bid.Uint128
 	for _, str := range []string{"0", "-0.00", "0.0001", "7", "1234.56", "-99999999", "999999.99"} {
-		x, _ := bid.Parse128(str, bid.ToNearestEven)
+		x, _ := bid.Parse128(str, bid.RoundTiesToEven)
 		shorts = append(shorts, x)
 	}
 	var long128 [bid.LongLen128]byte
 	var longs []bid.Uint128
 	for _, str := range []string{"123456789.12", "-1234567890123456.78", "100000000", "0.000123456789012", "1.2345678901E+30", "1234567890123456789012345678901234", "9876543210987654321098765432109876E-4", "-1E-6143", "9.999999999999999999999999999999999E+6144"} {
-		x, _ := bid.Parse128(str, bid.ToNearestEven)
+		x, _ := bid.Parse128(str, bid.RoundTiesToEven)
 		longs = append(longs, x)
 	}
 
@@ -408,27 +408,27 @@ func allocCases() map[string]func() {
 
 	return map[string]func(){
 		// arith.go: arithmetic.
-		"Add64":  pairsMode(all64, func(x, y uint64, m bid.Mode) { asU64 ^= bid.Add64(x, y, m) }),
-		"Add128": pairsMode(all128, func(x, y bid.Uint128, m bid.Mode) { asU128 = bid.Add128(x, y, m) }),
-		"Sub64":  pairsMode(all64, func(x, y uint64, m bid.Mode) { asU64 ^= bid.Sub64(x, y, m) }),
-		"Sub128": pairsMode(all128, func(x, y bid.Uint128, m bid.Mode) { asU128 = bid.Sub128(x, y, m) }),
-		"Mul64":  pairsMode(all64, func(x, y uint64, m bid.Mode) { asU64 ^= bid.Mul64(x, y, m) }),
-		"Mul128": pairsMode(all128, func(x, y bid.Uint128, m bid.Mode) { asU128 = bid.Mul128(x, y, m) }),
-		"Div64":  pairsMode(all64, func(x, y uint64, m bid.Mode) { asU64 ^= bid.Div64(x, y, m) }),
-		"Div128": pairsMode(all128, func(x, y bid.Uint128, m bid.Mode) { asU128 = bid.Div128(x, y, m) }),
-		"FMA64":  triplesMode(core64, func(x, y, z uint64, m bid.Mode) { asU64 ^= bid.FMA64(x, y, z, m) }),
-		"FMA128": triplesMode(core128, func(x, y, z bid.Uint128, m bid.Mode) { asU128 = bid.FMA128(x, y, z, m) }),
+		"Add64":  pairsMode(all64, func(x, y uint64, m bid.RoundingDirection) { asU64 ^= bid.Add64(x, y, m) }),
+		"Add128": pairsMode(all128, func(x, y bid.Uint128, m bid.RoundingDirection) { asU128 = bid.Add128(x, y, m) }),
+		"Sub64":  pairsMode(all64, func(x, y uint64, m bid.RoundingDirection) { asU64 ^= bid.Sub64(x, y, m) }),
+		"Sub128": pairsMode(all128, func(x, y bid.Uint128, m bid.RoundingDirection) { asU128 = bid.Sub128(x, y, m) }),
+		"Mul64":  pairsMode(all64, func(x, y uint64, m bid.RoundingDirection) { asU64 ^= bid.Mul64(x, y, m) }),
+		"Mul128": pairsMode(all128, func(x, y bid.Uint128, m bid.RoundingDirection) { asU128 = bid.Mul128(x, y, m) }),
+		"Div64":  pairsMode(all64, func(x, y uint64, m bid.RoundingDirection) { asU64 ^= bid.Div64(x, y, m) }),
+		"Div128": pairsMode(all128, func(x, y bid.Uint128, m bid.RoundingDirection) { asU128 = bid.Div128(x, y, m) }),
+		"FMA64":  triplesMode(core64, func(x, y, z uint64, m bid.RoundingDirection) { asU64 ^= bid.FMA64(x, y, z, m) }),
+		"FMA128": triplesMode(core128, func(x, y, z bid.Uint128, m bid.RoundingDirection) { asU128 = bid.FMA128(x, y, z, m) }),
 		"Rem64":  pairs(all64, func(x, y uint64) { asU64 ^= bid.Rem64(x, y) }),
 		"Rem128": pairs(all128, func(x, y bid.Uint128) { asU128 = bid.Rem128(x, y) }),
 		"Mod64":  pairs(all64, func(x, y uint64) { asU64 ^= bid.Mod64(x, y) }),
 		"Mod128": pairs(all128, func(x, y bid.Uint128) { asU128 = bid.Mod128(x, y) }),
 
-		"RoundToIntegral64":  eachMode(all64, func(x uint64, m bid.Mode) { asU64 ^= bid.RoundToIntegral64(x, m) }),
-		"RoundToIntegral128": eachMode(all128, func(x bid.Uint128, m bid.Mode) { asU128 = bid.RoundToIntegral128(x, m) }),
-		"Quantize64":         pairsMode(all64, func(x, y uint64, m bid.Mode) { asU64 ^= bid.Quantize64(x, y, m) }),
-		"Quantize128":        pairsMode(all128, func(x, y bid.Uint128, m bid.Mode) { asU128 = bid.Quantize128(x, y, m) }),
-		"QuoQuantize64":      triplesMode(core64, func(x, y, q uint64, m bid.Mode) { asU64 ^= bid.QuoQuantize64(x, y, q, m) }),
-		"QuoQuantize128":     triplesMode(core128, func(x, y, q bid.Uint128, m bid.Mode) { asU128 = bid.QuoQuantize128(x, y, q, m) }),
+		"RoundToIntegral64":  eachMode(all64, func(x uint64, m bid.RoundingDirection) { asU64 ^= bid.RoundToIntegral64(x, m) }),
+		"RoundToIntegral128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) { asU128 = bid.RoundToIntegral128(x, m) }),
+		"Quantize64":         pairsMode(all64, func(x, y uint64, m bid.RoundingDirection) { asU64 ^= bid.Quantize64(x, y, m) }),
+		"Quantize128":        pairsMode(all128, func(x, y bid.Uint128, m bid.RoundingDirection) { asU128 = bid.Quantize128(x, y, m) }),
+		"QuoQuantize64":      triplesMode(core64, func(x, y, q uint64, m bid.RoundingDirection) { asU64 ^= bid.QuoQuantize64(x, y, q, m) }),
+		"QuoQuantize128":     triplesMode(core128, func(x, y, q bid.Uint128, m bid.RoundingDirection) { asU128 = bid.QuoQuantize128(x, y, q, m) }),
 		"Reduce64":           each(all64, func(x uint64) { asU64 ^= bid.Reduce64(x) }),
 		"Reduce128":          each(all128, func(x bid.Uint128) { asU128 = bid.Reduce128(x) }),
 		"SameQuantum64":      pairs(all64, func(x, y uint64) { asBool = bid.SameQuantum64(x, y) }),
@@ -563,7 +563,7 @@ func allocCases() map[string]func() {
 
 		// convert.go.
 		"Widen":  each(all64, func(x uint64) { asU128 = bid.Widen(x) }),
-		"Narrow": eachMode(all128, func(x bid.Uint128, m bid.Mode) { asU64 ^= bid.Narrow(x, m) }),
+		"Narrow": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) { asU64 ^= bid.Narrow(x, m) }),
 		"Int64To64": func() {
 			for _, v := range ints {
 				for _, m := range allocModes {
@@ -588,34 +588,34 @@ func allocCases() map[string]func() {
 				asU128 = bid.Uint64To128(v)
 			}
 		},
-		"Int64From64": eachMode(all64, func(x uint64, m bid.Mode) {
+		"Int64From64": eachMode(all64, func(x uint64, m bid.RoundingDirection) {
 			v, st := bid.Int64From64(x, m)
 			asI64, asSt = v, asSt|st
 		}),
-		"Int64From128": eachMode(all128, func(x bid.Uint128, m bid.Mode) {
+		"Int64From128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) {
 			v, st := bid.Int64From128(x, m)
 			asI64, asSt = v, asSt|st
 		}),
-		"Uint64From64": eachMode(all64, func(x uint64, m bid.Mode) {
+		"Uint64From64": eachMode(all64, func(x uint64, m bid.RoundingDirection) {
 			v, st := bid.Uint64From64(x, m)
 			asU64, asSt = v, asSt|st
 		}),
-		"Uint64From128": eachMode(all128, func(x bid.Uint128, m bid.Mode) {
+		"Uint64From128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) {
 			v, st := bid.Uint64From128(x, m)
 			asU64, asSt = v, asSt|st
 		}),
 
 		// float.go.
-		"Float64To64":  eachMode(floats, func(v float64, m bid.Mode) { asU64 ^= bid.Float64To64(v, m) }),
-		"Float64To128": eachMode(floats, func(v float64, m bid.Mode) { asU128 = bid.Float64To128(v, m) }),
-		"Float32To64":  eachMode(floats32, func(v float32, m bid.Mode) { asU64 ^= bid.Float32To64(v, m) }),
-		"Float32To128": eachMode(floats32, func(v float32, m bid.Mode) { asU128 = bid.Float32To128(v, m) }),
+		"Float64To64":  eachMode(floats, func(v float64, m bid.RoundingDirection) { asU64 ^= bid.Float64To64(v, m) }),
+		"Float64To128": eachMode(floats, func(v float64, m bid.RoundingDirection) { asU128 = bid.Float64To128(v, m) }),
+		"Float32To64":  eachMode(floats32, func(v float32, m bid.RoundingDirection) { asU64 ^= bid.Float32To64(v, m) }),
+		"Float32To128": eachMode(floats32, func(v float32, m bid.RoundingDirection) { asU128 = bid.Float32To128(v, m) }),
 		// Float64From and Float32From take the exact path in every directed
 		// mode and for the ties of ToNearest*; all modes run.
-		"Float64From64":  eachMode(all64, func(x uint64, m bid.Mode) { asF64 += bid.Float64From64(x, m) }),
-		"Float64From128": eachMode(all128, func(x bid.Uint128, m bid.Mode) { asF64 += bid.Float64From128(x, m) }),
-		"Float32From64":  eachMode(all64, func(x uint64, m bid.Mode) { asF32 += bid.Float32From64(x, m) }),
-		"Float32From128": eachMode(all128, func(x bid.Uint128, m bid.Mode) { asF32 += bid.Float32From128(x, m) }),
+		"Float64From64":  eachMode(all64, func(x uint64, m bid.RoundingDirection) { asF64 += bid.Float64From64(x, m) }),
+		"Float64From128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) { asF64 += bid.Float64From128(x, m) }),
+		"Float32From64":  eachMode(all64, func(x uint64, m bid.RoundingDirection) { asF32 += bid.Float32From64(x, m) }),
+		"Float32From128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) { asF32 += bid.Float32From128(x, m) }),
 
 		// string.go. dst has the spare capacity the contract requires.
 		"Append64":        each(all64, func(x uint64) { asBuf = bid.Append64(buf[:0], x) }),

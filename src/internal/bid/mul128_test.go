@@ -12,7 +12,7 @@ import (
 
 // TestMulWide drives ubdMulTTE128's two-word path, through Mul128, the
 // product of finite operands of which one has a coefficient of two words,
-// against the reference in every mode (the modes other than ToNearestEven
+// against the reference in every mode (the modes other than RoundTiesToEven
 // take the general path, which the same operands then test) and with every
 // pair of signs:
 //

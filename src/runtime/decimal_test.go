@@ -52,7 +52,7 @@ var decimal128Operands = []bid.Uint128{
 }
 
 func TestDecimal64Operators(t *testing.T) {
-	const mode = bid.ToNearestEven
+	const mode = bid.RoundTiesToEven
 	for _, xb := range decimal64Operands {
 		x := decimal.BID64frombits(xb)
 		for _, yb := range decimal64Operands {
@@ -92,7 +92,7 @@ func TestDecimal64Operators(t *testing.T) {
 }
 
 func TestDecimal128Operators(t *testing.T) {
-	const mode = bid.ToNearestEven
+	const mode = bid.RoundTiesToEven
 	bits := func(d decimal128) bid.Uint128 {
 		hi, lo := decimal.BID128bits(d)
 		return bid.Uint128{Hi: hi, Lo: lo}
@@ -147,7 +147,7 @@ func decimalWordOperands() []bid.Uint128 {
 	for _, exp := range []int{-6176, -6175, -40, -20, -19, -15, -14, -2, -1, 0, 1, 14, 15, 19, 20, 40, 6110, 6111} {
 		for _, c := range coeffs {
 			for _, neg := range []bool{false, true} {
-				x, st := bid.Round128(neg, bid.Uint128{Lo: c}, exp, false, bid.ToNearestEven)
+				x, st := bid.Round128(neg, bid.Uint128{Lo: c}, exp, false, bid.RoundTiesToEven)
 				if st != 0 {
 					panic("decimalWordOperands: an operand is not exact")
 				}
@@ -173,7 +173,7 @@ func decimalWordOperands() []bid.Uint128 {
 // own tests check against the reference model. The pairs reach each
 // branch of the compiler's lowering and each combination of signs in it.
 func TestDecimal128WordOperators(t *testing.T) {
-	const mode = bid.ToNearestEven
+	const mode = bid.RoundTiesToEven
 	bits := func(d decimal128) bid.Uint128 {
 		hi, lo := decimal.BID128bits(d)
 		return bid.Uint128{Hi: hi, Lo: lo}
@@ -224,12 +224,12 @@ func TestDecimal128WordOperators(t *testing.T) {
 // adjacent, at each side of the largest gap the comparison aligns across
 // and far apart, and the special values.
 func TestDecimal64WordOperators(t *testing.T) {
-	const mode = bid.ToNearestEven
+	const mode = bid.RoundTiesToEven
 	var operands []uint64
 	for _, exp := range []int{-398, -397, -40, -20, -19, -2, -1, 0, 1, 19, 20, 40, 368, 369} {
 		for _, c := range []uint64{0, 1, 2, 5, 9, 10, 99, 123456, 99999999, 1 << 32, 1<<53 - 1, 1 << 53, 1<<53 + 1, 9999999999999998, 9999999999999999} {
 			for _, neg := range []bool{false, true} {
-				x, st := bid.Round64(neg, c, exp, false, bid.ToNearestEven)
+				x, st := bid.Round64(neg, c, exp, false, bid.RoundTiesToEven)
 				if st != 0 {
 					t.Fatalf("operand %d E%d is not exact", c, exp)
 				}
@@ -293,11 +293,11 @@ func TestDecimal128QuantizeGrid(t *testing.T) {
 	}
 	modes := []struct {
 		public decimal.RoundingMode
-		kernel bid.Mode
+		kernel bid.RoundingDirection
 	}{
-		{decimal.ToNearestEven, bid.ToNearestEven}, {decimal.ToNearestAway, bid.ToNearestAway},
-		{decimal.ToZero, bid.TowardZero}, {decimal.ToPositiveInf, bid.TowardPositive},
-		{decimal.ToNegativeInf, bid.TowardNegative}, {decimal.RoundingMode(9), bid.ToNearestEven},
+		{decimal.ToNearestEven, bid.RoundTiesToEven}, {decimal.ToNearestAway, bid.RoundTiesToAway},
+		{decimal.ToZero, bid.RoundTowardZero}, {decimal.ToPositiveInf, bid.RoundTowardPositive},
+		{decimal.ToNegativeInf, bid.RoundTowardNegative}, {decimal.RoundingMode(9), bid.RoundTiesToEven},
 	}
 	operands := decimalWordOperands()
 	n := 0
@@ -307,11 +307,11 @@ func TestDecimal128QuantizeGrid(t *testing.T) {
 			op        string
 			got, want bid.Uint128
 		}{
-			{"Trunc", bits(decimal.Trunc(x)), bid.RoundToIntegral128(xb, bid.TowardZero)},
-			{"Floor", bits(decimal.Floor(x)), bid.RoundToIntegral128(xb, bid.TowardNegative)},
-			{"Ceil", bits(decimal.Ceil(x)), bid.RoundToIntegral128(xb, bid.TowardPositive)},
-			{"Round", bits(decimal.Round(x)), bid.RoundToIntegral128(xb, bid.ToNearestAway)},
-			{"RoundToEven", bits(decimal.RoundToEven(x)), bid.RoundToIntegral128(xb, bid.ToNearestEven)},
+			{"Trunc", bits(decimal.Trunc(x)), bid.RoundToIntegral128(xb, bid.RoundTowardZero)},
+			{"Floor", bits(decimal.Floor(x)), bid.RoundToIntegral128(xb, bid.RoundTowardNegative)},
+			{"Ceil", bits(decimal.Ceil(x)), bid.RoundToIntegral128(xb, bid.RoundTowardPositive)},
+			{"Round", bits(decimal.Round(x)), bid.RoundToIntegral128(xb, bid.RoundTiesToAway)},
+			{"RoundToEven", bits(decimal.RoundToEven(x)), bid.RoundToIntegral128(xb, bid.RoundTiesToEven)},
 		} {
 			if c.got != c.want {
 				t.Fatalf("%s(%#x) = %#x, want %#x", c.op, xb, c.got, c.want)
@@ -320,7 +320,7 @@ func TestDecimal128QuantizeGrid(t *testing.T) {
 		for _, yb := range operands {
 			y := decimal.BID128frombits(yb.Hi, yb.Lo)
 			n++
-			if got, want := bits(decimal.Quantize(x, y)), bid.Quantize128(xb, yb, bid.ToNearestEven); got != want {
+			if got, want := bits(decimal.Quantize(x, y)), bid.Quantize128(xb, yb, bid.RoundTiesToEven); got != want {
 				t.Fatalf("Quantize(%#x, %#x) = %#x, want %#x", xb, yb, got, want)
 			}
 			for _, m := range modes {
@@ -334,7 +334,7 @@ func TestDecimal128QuantizeGrid(t *testing.T) {
 }
 
 func TestDecimalConversions(t *testing.T) {
-	const mode = bid.ToNearestEven
+	const mode = bid.RoundTiesToEven
 	bits := func(d decimal128) bid.Uint128 {
 		hi, lo := decimal.BID128bits(d)
 		return bid.Uint128{Hi: hi, Lo: lo}
@@ -344,11 +344,11 @@ func TestDecimalConversions(t *testing.T) {
 
 	for _, xb := range decimal64Operands {
 		x := decimal.BID64frombits(xb)
-		wantI, _ := bid.Int64From64(xb, bid.TowardZero)
+		wantI, _ := bid.Int64From64(xb, bid.RoundTowardZero)
 		if got := int64(x); got != wantI {
 			t.Errorf("int64(%#x) = %d, want %d", xb, got, wantI)
 		}
-		wantU, _ := bid.Uint64From64(xb, bid.TowardZero)
+		wantU, _ := bid.Uint64From64(xb, bid.RoundTowardZero)
 		if got := uint64(x); got != wantU {
 			t.Errorf("uint64(%#x) = %d, want %d", xb, got, wantU)
 		}
@@ -367,11 +367,11 @@ func TestDecimalConversions(t *testing.T) {
 	}
 	for _, xb := range decimal128Operands {
 		x := decimal.BID128frombits(xb.Hi, xb.Lo)
-		wantI, _ := bid.Int64From128(xb, bid.TowardZero)
+		wantI, _ := bid.Int64From128(xb, bid.RoundTowardZero)
 		if got := int64(x); got != wantI {
 			t.Errorf("int64(%#x) = %d, want %d", xb, got, wantI)
 		}
-		wantU, _ := bid.Uint64From128(xb, bid.TowardZero)
+		wantU, _ := bid.Uint64From128(xb, bid.RoundTowardZero)
 		if got := uint64(x); got != wantU {
 			t.Errorf("uint64(%#x) = %d, want %d", xb, got, wantU)
 		}

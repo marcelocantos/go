@@ -223,7 +223,7 @@ func key64(x coef64) (kind Kind, neg bool, c coef64, exp int) {
 // Quantize and RoundToIntegral already establish these bounds. round64
 // shares this helper after checking them, and derives conversion Status
 // from the returned discarded class plus the original magnitude.
-func roundFinite64(neg bool, c coef64, exp int, mode Mode, floor int) (coef64, digitClass) {
+func roundFinite64(neg bool, c coef64, exp int, mode RoundingDirection, floor int) (coef64, digitClass) {
 	class := classZero
 	if exp < floor {
 		// Clamp before subtracting so an arbitrary negative int exponent
@@ -344,7 +344,7 @@ func roundFinite64(neg bool, c coef64, exp int, mode Mode, floor int) (coef64, d
 // unchanged, refusing it when it does not fit the format so that the caller
 // takes its general path. Each of those functions says why the two paths
 // agree.
-func round64(neg bool, p wide64, exp int, class digitClass, mode Mode, floor int) (coef64, Status) {
+func round64(neg bool, p wide64, exp int, class digitClass, mode RoundingDirection, floor int) (coef64, Status) {
 	// An exact coefficient already inside the format keeps its exponent.
 	// Check its bound directly instead of counting wide digits and deriving
 	// the same exponent through the general rounding path. floor still
@@ -456,7 +456,7 @@ func round64(neg bool, p wide64, exp int, class digitClass, mode Mode, floor int
 // overflow64 returns the default result of an overflow of sign neg in mode
 // and its Status (IEEE 754-2019 clause 7.4; "Overflow" in the package
 // documentation).
-func overflow64(neg bool, mode Mode) (coef64, Status) {
+func overflow64(neg bool, mode RoundingDirection) (coef64, Status) {
 	if overflowsToInf(mode, neg) {
 		return cInf64(neg), Inexact | Overflow
 	}
@@ -480,7 +480,7 @@ func pack64(neg bool, c coef64, exp int) coef64 {
 // zero p with the bit set is a value below every subnormal, so it is
 // placed at MinExp64, where it rounds to the zero or the smallest
 // subnormal of its sign.
-func roundParts64(neg bool, p wide64, exp int, sticky bool, mode Mode) (coef64, Status) {
+func roundParts64(neg bool, p wide64, exp int, sticky bool, mode RoundingDirection) (coef64, Status) {
 	class := classZero
 	if sticky {
 		class = classBelowHalf

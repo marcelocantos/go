@@ -19,7 +19,7 @@ import (
 // conversions") and is checked, in addition, against the reference model
 // in every mode. The differential test TestKernel covers the bulk.
 
-var allModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.AwayFromZero, bid.TowardPositive, bid.TowardNegative}
+var allModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
 
 // decimalOf returns the encoding of (-1)^neg × coeff × 10^exp in f.
 func decimalOf(f *format, neg bool, coeff string, exp int) bits {
@@ -35,37 +35,37 @@ func TestIntegerToDecimal(t *testing.T) {
 		name string
 		neg  bool
 		mag  string // decimal magnitude, as an int64 or a uint64
-		mode bid.Mode
+		mode bid.RoundingDirection
 		// The decimal64 result as coefficient × 10^exp. The decimal128
 		// result is always the integer itself at exponent 0.
 		coeff string
 		exp   int
 	}
 	tests := []tc{
-		{"zero", false, "0", bid.ToNearestEven, "0", 0},
-		{"sixteen digits", false, "9999999999999999", bid.TowardZero, "9999999999999999", 0},
-		{"seventeen digits, exact", false, "10000000000000000", bid.TowardZero, "1000000000000000", 1},
-		{"seventeen digits, round down", false, "10000000000000004", bid.ToNearestEven, "1000000000000000", 1},
-		{"seventeen digits, tie to even", false, "10000000000000005", bid.ToNearestEven, "1000000000000000", 1},
-		{"seventeen digits, tie to odd", false, "10000000000000015", bid.ToNearestEven, "1000000000000002", 1},
-		{"seventeen digits, tie away", false, "10000000000000005", bid.ToNearestAway, "1000000000000001", 1},
-		{"seventeen digits, toward positive", false, "10000000000000001", bid.TowardPositive, "1000000000000001", 1},
-		{"seventeen digits, toward negative", true, "10000000000000001", bid.TowardNegative, "1000000000000001", 1},
-		{"seventeen digits, toward positive, negative", true, "10000000000000001", bid.TowardPositive, "1000000000000000", 1},
+		{"zero", false, "0", bid.RoundTiesToEven, "0", 0},
+		{"sixteen digits", false, "9999999999999999", bid.RoundTowardZero, "9999999999999999", 0},
+		{"seventeen digits, exact", false, "10000000000000000", bid.RoundTowardZero, "1000000000000000", 1},
+		{"seventeen digits, round down", false, "10000000000000004", bid.RoundTiesToEven, "1000000000000000", 1},
+		{"seventeen digits, tie to even", false, "10000000000000005", bid.RoundTiesToEven, "1000000000000000", 1},
+		{"seventeen digits, tie to odd", false, "10000000000000015", bid.RoundTiesToEven, "1000000000000002", 1},
+		{"seventeen digits, tie away", false, "10000000000000005", bid.RoundTiesToAway, "1000000000000001", 1},
+		{"seventeen digits, toward positive", false, "10000000000000001", bid.RoundTowardPositive, "1000000000000001", 1},
+		{"seventeen digits, toward negative", true, "10000000000000001", bid.RoundTowardNegative, "1000000000000001", 1},
+		{"seventeen digits, toward positive, negative", true, "10000000000000001", bid.RoundTowardPositive, "1000000000000000", 1},
 		// The audit case: one rounding of 100000000000000149 gives …001E2;
 		// rounding to 17 digits first and then to 16 gives …002E2.
-		{"double rounding", false, "100000000000000149", bid.ToNearestEven, "1000000000000001", 2},
-		{"carry out", false, "99999999999999995", bid.ToNearestAway, "1000000000000000", 2},
-		{"MaxInt64, nearest", false, "9223372036854775807", bid.ToNearestEven, "9223372036854776", 3},
-		{"MaxInt64, toward zero", false, "9223372036854775807", bid.TowardZero, "9223372036854775", 3},
-		{"MinInt64, nearest", true, "9223372036854775808", bid.ToNearestEven, "9223372036854776", 3},
-		{"MinInt64, toward zero", true, "9223372036854775808", bid.TowardZero, "9223372036854775", 3},
-		{"MinInt64, toward positive", true, "9223372036854775808", bid.TowardPositive, "9223372036854775", 3},
-		{"MinInt64, toward negative", true, "9223372036854775808", bid.TowardNegative, "9223372036854776", 3},
-		{"MaxUint64, nearest", false, "18446744073709551615", bid.ToNearestEven, "1844674407370955", 4},
-		{"MaxUint64, away", false, "18446744073709551615", bid.ToNearestAway, "1844674407370955", 4},
-		{"MaxUint64, toward positive", false, "18446744073709551615", bid.TowardPositive, "1844674407370956", 4},
-		{"MaxUint64, toward zero", false, "18446744073709551615", bid.TowardZero, "1844674407370955", 4},
+		{"double rounding", false, "100000000000000149", bid.RoundTiesToEven, "1000000000000001", 2},
+		{"carry out", false, "99999999999999995", bid.RoundTiesToAway, "1000000000000000", 2},
+		{"MaxInt64, nearest", false, "9223372036854775807", bid.RoundTiesToEven, "9223372036854776", 3},
+		{"MaxInt64, toward zero", false, "9223372036854775807", bid.RoundTowardZero, "9223372036854775", 3},
+		{"MinInt64, nearest", true, "9223372036854775808", bid.RoundTiesToEven, "9223372036854776", 3},
+		{"MinInt64, toward zero", true, "9223372036854775808", bid.RoundTowardZero, "9223372036854775", 3},
+		{"MinInt64, toward positive", true, "9223372036854775808", bid.RoundTowardPositive, "9223372036854775", 3},
+		{"MinInt64, toward negative", true, "9223372036854775808", bid.RoundTowardNegative, "9223372036854776", 3},
+		{"MaxUint64, nearest", false, "18446744073709551615", bid.RoundTiesToEven, "1844674407370955", 4},
+		{"MaxUint64, away", false, "18446744073709551615", bid.RoundTiesToAway, "1844674407370955", 4},
+		{"MaxUint64, toward positive", false, "18446744073709551615", bid.RoundTowardPositive, "1844674407370956", 4},
+		{"MaxUint64, toward zero", false, "18446744073709551615", bid.RoundTowardZero, "1844674407370955", 4},
 	}
 	for _, tt := range tests {
 		mag, _ := new(big.Int).SetString(tt.mag, 10)
@@ -136,7 +136,7 @@ func TestDecimalToInteger(t *testing.T) {
 		neg   bool
 		coeff string
 		exp   int
-		mode  bid.Mode
+		mode  bid.RoundingDirection
 		wide  bool // decimal128 only: the coefficient has more than 16 digits
 
 		i  int64
@@ -152,7 +152,7 @@ func TestDecimalToInteger(t *testing.T) {
 		max = math.MaxInt64
 		umx = math.MaxUint64
 	)
-	nearest, away, zero, pos, neg := bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.TowardPositive, bid.TowardNegative
+	nearest, away, zero, pos, neg := bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative
 	tests := []tc{
 		{"zero", false, "0", 0, zero, false, 0, ex, 0, ex},
 		{"negative zero", true, "0", 0, zero, false, 0, ex, 0, ex},
@@ -260,7 +260,7 @@ func FuzzIntegerConversions64(f *testing.F) {
 	f.Add(int64(math.MaxInt64), uint64(1<<63), true, uint64(5), int16(-1), uint64(0), uint8(4))
 	f.Add(int64(0), uint64(0), false, uint64(0), int16(0), uint64(0x7C00000000000000), uint8(2))
 	f.Fuzz(func(t *testing.T, i int64, u uint64, neg bool, coeff uint64, exp int16, raw uint64, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		if g, w := (kernel{}).int64To(dec64, i, m), (reference{}).int64To(dec64, i, m); g != w {
 			t.Errorf("Int64To64(%d, %s) = %s, want %s", i, modeName(m), display(dec64, g), display(dec64, w))
 		}
@@ -281,7 +281,7 @@ func FuzzIntegerConversions128(f *testing.F) {
 	f.Add(int64(math.MaxInt64), uint64(1<<63), true, uint64(0), uint64(184467440737095516), int16(-1), uint64(0), uint8(4))
 	f.Add(int64(0), uint64(0), false, uint64(0), uint64(0), int16(0), uint64(0x7C00000000000000), uint8(2))
 	f.Fuzz(func(t *testing.T, i int64, u uint64, neg bool, chi, clo uint64, exp int16, raw uint64, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		if g, w := (kernel{}).int64To(dec128, i, m), (reference{}).int64To(dec128, i, m); g != w {
 			t.Errorf("Int64To128(%d) = %s, want %s", i, display(dec128, g), display(dec128, w))
 		}
@@ -297,7 +297,7 @@ func FuzzIntegerConversions128(f *testing.F) {
 	})
 }
 
-func checkIntFromMode(t *testing.T, f *format, x bits, m bid.Mode) {
+func checkIntFromMode(t *testing.T, f *format, x bits, m bid.RoundingDirection) {
 	t.Helper()
 	gi, gs := (kernel{}).int64From(f, x, m)
 	wi, ws := (reference{}).int64From(f, x, m)

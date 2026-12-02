@@ -289,12 +289,12 @@ func putFour(buf *[ShortLen128]byte, i uint, w uint32) {
 // length; the value is rounded once. Status reports Syntax (the result is
 // then NaN64), and otherwise Exact, Inexact, Overflow and Underflow as
 // Round64 reports them.
-func Parse64(s string, mode Mode) (uint64, Status) {
+func Parse64(s string, mode RoundingDirection) (uint64, Status) {
 	return parse64(s, mode)
 }
 
 // Parse128 is Parse64 for decimal128.
-func Parse128(s string, mode Mode) (Uint128, Status) {
+func Parse128(s string, mode RoundingDirection) (Uint128, Status) {
 	r, st := UBDParse128(s, mode)
 	return fromUBD(r), st
 }

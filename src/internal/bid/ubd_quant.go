@@ -19,7 +19,7 @@ import "math/bits"
 // ubdQuantizeSame128 inline; an x wider than a word, or special, straight to
 // ubdQuantizeSlow128; a word x to ubdQuantizeWord, then
 // ubdQuantizeSlow128.
-func ubdQuantize128(x, y UBD128, mode Mode) UBD128 {
+func ubdQuantize128(x, y UBD128, mode RoundingDirection) UBD128 {
 	if ubdQuantizeSame128(x, y) {
 		return x
 	}
@@ -57,7 +57,7 @@ func ubdQuantizeSame128(x, y UBD128) bool {
 // fits only if it is below 10^(34-gap): a coefficient of two words is
 // above 10^19, so most such requests are refused, by one comparison, with
 // the NaN that ubdQuantizeLong128 returns for them.
-func ubdQuantizeSlow128(x, y UBD128, mode Mode) UBD128 {
+func ubdQuantizeSlow128(x, y UBD128, mode RoundingDirection) UBD128 {
 	xhi := x.Hi & UBDCoeffMaskHi
 	xe, ye := int(int64(x.Hi)>>UBDExpShift), int(int64(y.Hi)>>UBDExpShift)
 	ok := x.Hi>>60 != UBDSpecialTag && y.Hi>>60 != UBDSpecialTag
@@ -75,7 +75,7 @@ func ubdQuantizeSlow128(x, y UBD128, mode Mode) UBD128 {
 			return UBD128{Hi: UBDNaNHi}
 		}
 		xc = u128MulLow(xc, pow10tab128[gap])
-	case mode > ToNearestAway:
+	case mode > RoundTiesToAway:
 		return ubdQuantizeLong128(x, y, mode)
 	case gap < -Precision128:
 		xc = Uint128{}
@@ -83,7 +83,7 @@ func ubdQuantizeSlow128(x, y UBD128, mode Mode) UBD128 {
 		d := -gap
 		t, _ := u128Add(xc, u128Shr(pow10tab128[d], 1))
 		q, r := divPow10Recip128(t, d)
-		if r == (Uint128{}) && mode == ToNearestEven {
+		if r == (Uint128{}) && mode == RoundTiesToEven {
 			q.Lo &^= 1 // a tie: the even neighbour is the one below
 		}
 		xc = q
@@ -100,7 +100,7 @@ func ubdQuantizeSlow128(x, y UBD128, mode Mode) UBD128 {
 // specials are decided on UBD (a NaN gives that NaN, two infinities the
 // infinity of x's sign, one infinity the canonical NaN); every other x is
 // rounded to y's exponent by ubdRoundFinite128.
-func ubdQuantizeLong128(x, y UBD128, mode Mode) UBD128 {
+func ubdQuantizeLong128(x, y UBD128, mode RoundingDirection) UBD128 {
 	xneg, xw, xe, xok := ubdUnpackWord(x)
 	ys := y.Hi>>60 == UBDSpecialTag
 	ye := int(int64(y.Hi) >> UBDExpShift)
@@ -158,7 +158,7 @@ func ubdQuantizeLong128(x, y UBD128, mode Mode) UBD128 {
 // UBD, qExp's signaling bit 58 cleared), an infinity as it is, and a finite
 // x rounded to exponent zero by ubdRoundFinite128; an x at exponent zero or
 // above is an integer already and comes back as it is.
-func ubdRoundToIntegral128(x UBD128, mode Mode) UBD128 {
+func ubdRoundToIntegral128(x UBD128, mode RoundingDirection) UBD128 {
 	if x.Hi>>60 == UBDSpecialTag {
 		if x.Hi>>59 == UBDNaNTag {
 			return UBD128{Lo: x.Lo, Hi: x.Hi &^ (1 << 58)}

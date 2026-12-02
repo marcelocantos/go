@@ -80,8 +80,8 @@ func ubdSel128(m uint64, a, b UBD128) UBD128 {
 // ubdIntParts128 returns x rounded to an integer in mode, as a class, a
 // sign and a magnitude, with big for a magnitude beyond a uint64 and
 // inexact for a rounded one. The language's conversion to an integer
-// rounds TowardZero, which never increments.
-func ubdIntParts128(x UBD128, mode Mode) (kind Kind, neg bool, m uint64, big, inexact bool) {
+// rounds RoundTowardZero, which never increments.
+func ubdIntParts128(x UBD128, mode RoundingDirection) (kind Kind, neg bool, m uint64, big, inexact bool) {
 	neg = x.Hi&UBDSignHi != 0
 	if x.Hi>>60 == UBDSpecialTag {
 		if x.Hi>>59 == UBDNaNTag {
@@ -112,7 +112,7 @@ func ubdIntParts128(x UBD128, mode Mode) (kind Kind, neg bool, m uint64, big, in
 }
 
 // ubdInt64From128 is the language's conversion of a decimal128 to int64:
-// Int64From128 with TowardZero, without the status. A NaN gives 0, an
+// Int64From128 with RoundTowardZero, without the status. A NaN gives 0, an
 // infinity and an overflow the int64 of its sign's end. An integer
 // coefficient at exponent 0 is the common operand (a value rounded to an
 // integer, a count) and returns at once.
@@ -135,12 +135,12 @@ func ubdInt64From128(x UBD128) int64 {
 			return int64(q)
 		}
 	}
-	r, _ := int64Result(ubdIntParts128(x, TowardZero))
+	r, _ := int64Result(ubdIntParts128(x, RoundTowardZero))
 	return r
 }
 
 // ubdUint64From128 is ubdInt64From128 for uint64: Uint64From128 with
-// TowardZero, without the status.
+// RoundTowardZero, without the status.
 func ubdUint64From128(x UBD128) uint64 {
 	if x.Hi == 0 {
 		return x.Lo
@@ -153,7 +153,7 @@ func ubdUint64From128(x UBD128) uint64 {
 			return q
 		}
 	}
-	r, _ := uint64Result(ubdIntParts128(x, TowardZero))
+	r, _ := uint64Result(ubdIntParts128(x, RoundTowardZero))
 	return r
 }
 
@@ -161,7 +161,7 @@ func ubdUint64From128(x UBD128) uint64 {
 // for a non-zero remainder below coeff's last digit, rounded once in mode,
 // and the status. coeff may be any Uint128. math/decimal's Compose rounds
 // with it.
-func UBDRound128(neg bool, coeff Uint128, exp int, sticky bool, mode Mode) (UBD128, Status) {
+func UBDRound128(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirection) (UBD128, Status) {
 	class := classZero
 	if sticky {
 		class = classBelowHalf

@@ -110,7 +110,7 @@ func TestMulStraight64(t *testing.T) {
 	pow := bigPow10
 	n := 0
 	bitsCheck := func(x, y bits) {
-		for _, m := range append(allModes, bid.Mode(7)) {
+		for _, m := range append(allModes, bid.RoundingDirection(7)) {
 			for _, pair := range [][2]bits{{x, y}, {y, x}} {
 				n++
 				want := f.mul(pair[0], pair[1], m)
@@ -227,7 +227,7 @@ func TestMulStraight64(t *testing.T) {
 		x := f.encode(value{kind: finite, neg: rng.IntN(2) == 0, coeff: randDigits(rng, 1+rng.IntN(p)), exp: rng.IntN(40) - 20})
 		y := f.encode(value{kind: finite, neg: rng.IntN(2) == 0, coeff: randDigits(rng, 1+rng.IntN(p)), exp: rng.IntN(40) - 20})
 		n++
-		if got, want := lo(bid.MulSlow64(x.Lo, y.Lo, bid.ToNearestEven)), f.mul(x, y, bid.ToNearestEven); got != want {
+		if got, want := lo(bid.MulSlow64(x.Lo, y.Lo, bid.RoundTiesToEven)), f.mul(x, y, bid.RoundTiesToEven); got != want {
 			t.Fatalf("mulSlow64(%s, %s) = %s, want %s", f.format(x), f.format(y), f.format(got), f.format(want))
 		}
 	}

@@ -129,22 +129,22 @@ func sortedKeys(m map[string]int) string {
 	return strings.Join(slices.Sorted(maps.Keys(m)), ", ")
 }
 
-var modes = map[string]bid.Mode{
-	"ToNearestEven":  bid.ToNearestEven,
-	"ToNearestAway":  bid.ToNearestAway,
-	"TowardZero":     bid.TowardZero,
-	"AwayFromZero":   bid.AwayFromZero,
-	"TowardPositive": bid.TowardPositive,
-	"TowardNegative": bid.TowardNegative,
+var modes = map[string]bid.RoundingDirection{
+	"RoundTiesToEven":     bid.RoundTiesToEven,
+	"RoundTiesToAway":     bid.RoundTiesToAway,
+	"RoundTowardZero":     bid.RoundTowardZero,
+	"RoundAwayFromZero":   bid.RoundAwayFromZero,
+	"RoundTowardPositive": bid.RoundTowardPositive,
+	"RoundTowardNegative": bid.RoundTowardNegative,
 }
 
-var modeNames = []string{"ToNearestEven", "ToNearestAway", "TowardZero", "AwayFromZero", "TowardNegative", "TowardPositive"}
+var modeNames = []string{"RoundTiesToEven", "RoundTiesToAway", "RoundTowardZero", "RoundAwayFromZero", "RoundTowardNegative", "RoundTowardPositive"}
 
-func modeName(m bid.Mode) string {
+func modeName(m bid.RoundingDirection) string {
 	if int(m) < len(modeNames) {
 		return modeNames[m]
 	}
-	return fmt.Sprintf("Mode(%d)", m)
+	return fmt.Sprintf("RoundingDirection(%d)", m)
 }
 
 var statusNames = []struct {
@@ -252,7 +252,7 @@ func operand(f *format, s string) (bits, error) {
 		}
 		return x, nil
 	}
-	x, st := f.parse(s, bid.ToNearestEven)
+	x, st := f.parse(s, bid.RoundTiesToEven)
 	if st != bid.Exact {
 		return bits{}, fmt.Errorf("operand %s is not exactly a %s (%s)", s, f.name, statusString(st))
 	}
@@ -305,7 +305,7 @@ func checkExample(im impl, ex example) error {
 		want, wantSt = want[:i], st
 		return err
 	}
-	mode := func(i int) (bid.Mode, error) {
+	mode := func(i int) (bid.RoundingDirection, error) {
 		if i >= len(args) {
 			return 0, fmt.Errorf("missing mode argument")
 		}
@@ -327,7 +327,7 @@ func checkExample(im impl, ex example) error {
 
 	var err error
 	var x, y, z bits
-	var m bid.Mode
+	var m bid.RoundingDirection
 	switch base {
 	case "Add", "Sub", "Mul", "Div", "Quantize":
 		if x, err = dec(0); err == nil {
@@ -471,7 +471,7 @@ func checkExample(im impl, ex example) error {
 		}
 		got = display(dec64, im.narrow(x, m))
 	case "Int64To", "Uint64To":
-		m = bid.ToNearestEven
+		m = bid.RoundTiesToEven
 		if len(args) > 1 {
 			if m, err = mode(1); err != nil {
 				return err

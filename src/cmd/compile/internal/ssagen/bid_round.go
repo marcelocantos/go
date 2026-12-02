@@ -43,7 +43,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		if integral {
 			fn, tte = ubdKernelIntegral, ubdKernelIntegralTTE
 		}
-		if mode.Op == ssaop.OpConst8 && mode.AuxInt == int64(bid.ToNearestEven) {
+		if mode.Op == ssaop.OpConst8 && mode.AuxInt == int64(bid.RoundTiesToEven) {
 			fn = tte
 		} else {
 			kargs = append(kargs, mode)
@@ -221,7 +221,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	// Public and kernel rounding modes share these values. The portable
 	// wrapper's mapping and independent public-API tests enforce the contract.
 	increment := s.newValue1(ssaop.OpZeroExt8to64, u64, s.newValue1(ssaop.OpCvtBoolToUint8, u8, up))
-	selectMode := func(m bid.Mode, v *ssa.Value) {
+	selectMode := func(m bid.RoundingDirection, v *ssa.Value) {
 		eq := s.newValue2(ssaop.OpEq8, boolT, mode, s.constInt8(u8, int8(m)))
 		v = s.newValue1(ssaop.OpZeroExt8to64, u64, s.newValue1(ssaop.OpCvtBoolToUint8, u8, v))
 		increment = s.newValue3(ssaop.OpCondSelect, u64, v, increment, eq)
@@ -233,11 +233,11 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		negative = s.newValue2(ssaop.OpNeq64, boolT, s.newValue2(ssaop.OpAnd64, u64, xh, s.constInt64(u64, bid.UBDSignHi)), zero)
 	}
 	nonzero := s.newValue2(ssaop.OpNeq64, boolT, r, zero)
-	selectMode(bid.ToNearestAway, s.newValue2(ssaop.OpOrB, boolT, above, tie))
-	selectMode(bid.TowardZero, s.constBool(false))
-	selectMode(bid.AwayFromZero, nonzero)
-	selectMode(bid.TowardPositive, s.newValue2(ssaop.OpAndB, boolT, nonzero, s.newValue1(ssaop.OpNot, boolT, negative)))
-	selectMode(bid.TowardNegative, s.newValue2(ssaop.OpAndB, boolT, nonzero, negative))
+	selectMode(bid.RoundTiesToAway, s.newValue2(ssaop.OpOrB, boolT, above, tie))
+	selectMode(bid.RoundTowardZero, s.constBool(false))
+	selectMode(bid.RoundAwayFromZero, nonzero)
+	selectMode(bid.RoundTowardPositive, s.newValue2(ssaop.OpAndB, boolT, nonzero, s.newValue1(ssaop.OpNot, boolT, negative)))
+	selectMode(bid.RoundTowardNegative, s.newValue2(ssaop.OpAndB, boolT, nonzero, negative))
 	q = s.newValue2(ssaop.OpAdd64, u64, q, increment)
 	if is64 {
 		s.vars[result] = s.newValue1(ssaop.OpCopy, n.Type(), s.newValue2(ssaop.OpOr64, u64, header(), q))

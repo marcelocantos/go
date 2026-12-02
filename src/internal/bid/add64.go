@@ -26,7 +26,7 @@ const addDigits64 = len(pow10tab64) - 1
 // add64 returns x + y rounded in mode. Word operands of one sign and one
 // exponent are added inline by addSameQuantum64, and every other operand
 // takes addSlow64; see "Inline fast paths" in the package documentation.
-func add64(x, y coef64, mode Mode) coef64 {
+func add64(x, y coef64, mode RoundingDirection) coef64 {
 	if r, ok := addSameQuantum64(x, y); ok {
 		return r
 	}
@@ -36,7 +36,7 @@ func add64(x, y coef64, mode Mode) coef64 {
 // sub64 returns x - y rounded in mode. Word operands of one sign and one
 // exponent are subtracted inline by subSameQuantum64, and every other operand
 // takes subSlow64.
-func sub64(x, y coef64, mode Mode) coef64 {
+func sub64(x, y coef64, mode RoundingDirection) coef64 {
 	if r, ok := subSameQuantum64(x, y); ok {
 		return r
 	}
@@ -46,7 +46,7 @@ func sub64(x, y coef64, mode Mode) coef64 {
 // subSlow64 returns x - y rounded in mode: addSlow64(x, -y, mode), except that
 // a NaN y is not negated, so that the result for it is y made quiet with its
 // own sign (see "NaN results" in the package documentation).
-func subSlow64(x, y coef64, mode Mode) coef64 {
+func subSlow64(x, y coef64, mode RoundingDirection) coef64 {
 	if !IsNaN64(y) {
 		y = Neg64(y)
 	}
@@ -90,8 +90,8 @@ func subSlow64(x, y coef64, mode Mode) coef64 {
 // The sign follows the general path too: that of the operands when they
 // agree, that of the larger magnitude when they differ, and for an exact
 // cancellation the zero of "Sign of a result", negative only in
-// TowardNegative.
-func addLong64(x, y coef64, mode Mode) coef64 {
+// RoundTowardNegative.
+func addLong64(x, y coef64, mode RoundingDirection) coef64 {
 	var yneg, yok bool
 	var yw uint64
 	var ye int
@@ -118,7 +118,7 @@ func addLong64(x, y coef64, mode Mode) coef64 {
 				lo, borrow = bits.Sub64(lo, yw, 0)
 				hi -= borrow
 				if hi|lo == 0 {
-					neg = mode == TowardNegative
+					neg = mode == RoundTowardNegative
 				}
 			}
 			if r, ok := packWord64(neg, hi, lo, ye-Bias64); ok {
@@ -142,7 +142,7 @@ func addLong64(x, y coef64, mode Mode) coef64 {
 			// which is why the bound is a twentieth and not a half.
 			if m := Precision64 - wordDigits(xw); gap >= uint(m+farWordGap) {
 				p := cMulPow1064(cFromU6464(xw), m)
-				if mode <= ToNearestAway || yw == 0 {
+				if mode <= RoundTiesToAway || yw == 0 {
 					hi, lo := cWords64(p)
 					if r, ok := packWord64(xneg, hi, lo, xe-m-Bias64); ok {
 						return r
@@ -222,7 +222,7 @@ func addLong64(x, y coef64, mode Mode) coef64 {
 				// To nearest there is nothing to decide: X + f rounds
 				// down to X and (X - 1) + (1 - f) up to X, whatever the
 				// parity, and 10^Precision64 is roundFace64's carry.
-				if mode <= ToNearestAway || mode > TowardPositive {
+				if mode <= RoundTiesToAway || mode > RoundTowardPositive {
 					return roundFace64(xneg, near, xe-m, classZero, mode)
 				}
 				return roundFace64(xneg, p, xe-m, class, mode)
@@ -285,7 +285,7 @@ func addLong64(x, y coef64, mode Mode) coef64 {
 			sum, _ = cSub64(zero, sum)
 			neg = !xneg
 		case cIsZero64(sum):
-			neg = mode == TowardNegative // an exact cancellation
+			neg = mode == RoundTowardNegative // an exact cancellation
 		}
 	}
 	r, _ := round64(neg, wide64{Lo: sum}, exp, class, mode, MinExp64)
@@ -333,7 +333,7 @@ func addLong64(x, y coef64, mode Mode) coef64 {
 // reference, TestSwampedAdd the classes around the swamping gap,
 // TestAlignedAdd the aligned addend's classes, carries and cancellations,
 // and the oracle's far and general regimes reach it in every mode.
-func roundFace64(neg bool, q coef64, exp int, class digitClass, mode Mode) coef64 {
+func roundFace64(neg bool, q coef64, exp int, class digitClass, mode RoundingDirection) coef64 {
 	// The increment is added, not branched on (roundInc); the carry out
 	// of the largest coefficient is the branch, and it is rare.
 	q = cAddU6464(q, roundInc(class, mode, neg, cOdd64(q)))
@@ -382,7 +382,7 @@ func roundFace64(neg bool, q coef64, exp int, class digitClass, mode Mode) coef6
 // The compiler calls this function directly, so its parameters and result
 // are a contract with it: see the end of "Inline fast paths" in the package
 // documentation.
-func addSlow64(x, y uint64, mode Mode) uint64 {
+func addSlow64(x, y uint64, mode RoundingDirection) uint64 {
 	xc, xe := wordParts64(x)
 	yc, ye := wordParts64(y)
 	if xe|ye < 0 {
@@ -402,7 +402,7 @@ func addSlow64(x, y uint64, mode Mode) uint64 {
 				// a × 10^m has 16 digits, at an exponent above that
 				// of b.
 				p := ac * pow10word[m&31]
-				if mode <= ToNearestAway || bc == 0 {
+				if mode <= RoundTiesToAway || bc == 0 {
 					return packWordSign64(sa, p, ea-m-Bias64)
 				}
 				if sa == sb {
@@ -416,7 +416,7 @@ func addSlow64(x, y uint64, mode Mode) uint64 {
 		}
 		return addLong64(x, y, mode)
 	}
-	if mode > ToNearestAway {
+	if mode > RoundTiesToAway {
 		return addLong64(x, y, mode)
 	}
 	// a is the operand with the larger exponent, x if they are equal.
@@ -468,7 +468,7 @@ func addSlow64(x, y uint64, mode Mode) uint64 {
 	}
 	s := p + (q ^ ms) + sub
 	odd := s
-	if mode != ToNearestEven {
+	if mode != RoundTiesToEven {
 		odd = sub // away from zero, a tie moves only a difference
 	}
 	ma := sub - 1 // all ones for a sum, which a tie moves down
@@ -505,7 +505,7 @@ func addSlow64(x, y uint64, mode Mode) uint64 {
 // s / 10^k rounded half up, with the remainder zero exactly on a tie. A
 // quotient that reaches 10^16 is 10^15 one place up, and that place may
 // be beyond MaxExp64, which addLong64 takes.
-func addWide64(x, y uint64, mode Mode, ac, bc uint64, gap uint, exp int, sub, sa uint64) uint64 {
+func addWide64(x, y uint64, mode RoundingDirection, ac, bc uint64, gap uint, exp int, sub, sa uint64) uint64 {
 	// s = a × 10^gap ± b, exactly.
 	hi, lo := bits.Mul64(ac, pow10tab64[gap])
 	ms := -sub
@@ -532,7 +532,7 @@ func addWide64(x, y uint64, mode Mode, ac, bc uint64, gap uint, exp int, sub, sa
 	up := rh | (c ^ 1)
 	q += up
 	r -= pk & -up
-	if mode == ToNearestEven && r == 0 {
+	if mode == RoundTiesToEven && r == 0 {
 		q &^= 1
 	}
 	// A quotient of 10^16 is 10^15 one place up.

@@ -241,7 +241,7 @@ func ubdWidenRest128(x uint64) UBD128 {
 // preferred exponent Q(x). A value that decimal64 holds as it is, a
 // one-word coefficient below 2^53 at an exponent in its range, packs
 // BID64's first form directly; every other goes to ubdNarrowRest128.
-func ubdNarrow128(x UBD128, mode Mode) uint64 {
+func ubdNarrow128(x UBD128, mode RoundingDirection) uint64 {
 	if q := int64(x.Hi) >> UBDExpShift; x.Hi&UBDCoeffMaskHi == 0 && x.Lo < 1<<CoeffBits64 && uint64(q-MinExp64) <= MaxExp64-MinExp64 {
 		return x.Hi>>UBDSignShift&1<<63 | uint64(q+Bias64)<<ExpShift64 | x.Lo
 	}
@@ -254,7 +254,7 @@ func ubdNarrow128(x UBD128, mode Mode) uint64 {
 // round64 from its whole coefficient.
 //
 //go:noinline
-func ubdNarrowRest128(x UBD128, mode Mode) uint64 {
+func ubdNarrowRest128(x UBD128, mode RoundingDirection) uint64 {
 	kind, neg, coeff, exp := UBDUnpack128(x)
 	switch kind {
 	case KindNaN:
@@ -276,13 +276,13 @@ func ubdNarrowRest128(x UBD128, mode Mode) uint64 {
 
 // ubdNarrowTTE128 is ubdNarrow128 rounding to nearest, ties to even: the
 // language's conversion of a decimal128 to decimal64, a kernel entry.
-func ubdNarrowTTE128(x UBD128) uint64 { return ubdNarrow128(x, ToNearestEven) }
+func ubdNarrowTTE128(x UBD128) uint64 { return ubdNarrow128(x, RoundTiesToEven) }
 
 // UBDWiden128 and UBDNarrow128 are ubdWiden128 and ubdNarrow128 for the
 // runtime and strconv, which convert between decimal64 and decimal128 with
 // them where decimal128 is stored as UBD.
-func UBDWiden128(x uint64) UBD128             { return ubdWiden128(x) }
-func UBDNarrow128(x UBD128, mode Mode) uint64 { return ubdNarrow128(x, mode) }
+func UBDWiden128(x uint64) UBD128                          { return ubdWiden128(x) }
+func UBDNarrow128(x UBD128, mode RoundingDirection) uint64 { return ubdNarrow128(x, mode) }
 
 // # The UBD kernel contract
 //
@@ -314,8 +314,8 @@ func UBDNarrow128(x UBD128, mode Mode) uint64 { return ubdNarrow128(x, mode) }
 //   - Modes. Each rounding operation has two entries: TTE rounds to
 //     nearest, ties to even, and takes no mode; Rnd takes the caller's.
 //     The language's operators and the functions whose rounding is fixed
-//     at ties to even call TTE. Rnd accepts every Mode; one outside the six
-//     behaves as ToNearestEven.
+//     at ties to even call TTE. Rnd accepts every RoundingDirection; one outside the six
+//     behaves as RoundTiesToEven.
 //   - Values. The result is that of the exported BID function's operation,
 //     as the package documentation fixes it, on the operands' values:
 //
@@ -330,11 +330,11 @@ func UBDNarrow128(x UBD128, mode Mode) uint64 { return ubdNarrow128(x, mode) }
 //     ubdGreater128, ubdGreaterEqual128                   c <= 0, c > 0, c >= 0
 //     ubdMin128, ubdMax128                                Min128, Max128
 //     ubdInt64From128, ubdUint64From128                   Int64From128, Uint64From128
-//                                                         with TowardZero, the result alone
+//                                                         with RoundTowardZero, the result alone
 //     ubdWiden128 (a BID64 operand)                       Widen
-//     ubdNarrowTTE128 (a BID64 result)                    Narrow with ToNearestEven
+//     ubdNarrowTTE128 (a BID64 result)                    Narrow with RoundTiesToEven
 //
-//     with mode ToNearestEven for a TTE entry. The compiler makes one call
+//     with mode RoundTiesToEven for a TTE entry. The compiler makes one call
 //     for every operand pair its inline paths do not decide, so an entry
 //     tests for the operands its own fast paths take.
 //   - Results. Every decimal128 result is well-formed: a fixed point of
@@ -379,9 +379,9 @@ func fromUBD(x UBD128) Uint128 { return BIDFromUBD128(Uint128{Hi: x.Hi, Lo: x.Lo
 // ubdAddTTE128 is in ubd_add.go.
 
 // ubdAddRnd128 has no caller in compiled code: ubdAddTTE128 for
-// ToNearestEven, ubdAddLong128, which takes every mode, otherwise.
-func ubdAddRnd128(x, y UBD128, mode Mode) UBD128 {
-	if mode == ToNearestEven {
+// RoundTiesToEven, ubdAddLong128, which takes every mode, otherwise.
+func ubdAddRnd128(x, y UBD128, mode RoundingDirection) UBD128 {
+	if mode == RoundTiesToEven {
 		return ubdAddTTE128(x, y)
 	}
 	return ubdAddLong128(x, y, mode)
@@ -389,12 +389,12 @@ func ubdAddRnd128(x, y UBD128, mode Mode) UBD128 {
 
 // ubdSubTTE128 is in ubd_add.go.
 
-func ubdSubRnd128(x, y UBD128, mode Mode) UBD128 { return ubdSubSlow128(x, y, mode) }
+func ubdSubRnd128(x, y UBD128, mode RoundingDirection) UBD128 { return ubdSubSlow128(x, y, mode) }
 
 // ubdMulTTE128 is in ubd_mul.go.
 
-func ubdMulRnd128(x, y UBD128, mode Mode) UBD128 {
-	if mode == ToNearestEven {
+func ubdMulRnd128(x, y UBD128, mode RoundingDirection) UBD128 {
+	if mode == RoundTiesToEven {
 		return ubdMulTTE128(x, y)
 	}
 	if r, ok := ubdMulShort128(x, y); ok {
@@ -405,8 +405,8 @@ func ubdMulRnd128(x, y UBD128, mode Mode) UBD128 {
 
 // ubdDivTTE128 is in ubd_div.go.
 
-func ubdDivRnd128(x, y UBD128, mode Mode) UBD128 {
-	if mode == ToNearestEven {
+func ubdDivRnd128(x, y UBD128, mode RoundingDirection) UBD128 {
+	if mode == RoundTiesToEven {
 		return ubdDivTTE128(x, y)
 	}
 	return ubdDivLong128(x, y, mode)
@@ -417,13 +417,13 @@ func ubdQuantizeTTE128(x, y UBD128) UBD128 { // ubdQuantize128, written out
 		return x
 	}
 	if x.Hi&UBDCoeffMaskHi == 0 {
-		if r, ok := ubdQuantizeWord(x, y, ToNearestEven); ok {
+		if r, ok := ubdQuantizeWord(x, y, RoundTiesToEven); ok {
 			return r
 		}
 	} else if r, ok := ubdQuantizeWideTTE(x, y); ok {
 		return r
 	}
-	return ubdQuantizeSlow128(x, y, ToNearestEven)
+	return ubdQuantizeSlow128(x, y, RoundTiesToEven)
 }
 
 // ubdQuantizeWideTTE is ubdQuantizeSlow128 for ties to even, called by the
@@ -460,7 +460,7 @@ func ubdQuantizeWideTTE(x, y UBD128) (UBD128, bool) {
 	return UBD128{Lo: xc.Lo, Hi: y.Hi&^(UBDSignHi|UBDCoeffMaskHi) | x.Hi&UBDSignHi | xc.Hi}, true
 }
 
-func ubdQuantizeRnd128(x, y UBD128, mode Mode) UBD128 { // ubdQuantize128, written out
+func ubdQuantizeRnd128(x, y UBD128, mode RoundingDirection) UBD128 { // ubdQuantize128, written out
 	if ubdQuantizeSame128(x, y) {
 		return x
 	}
@@ -480,7 +480,7 @@ func ubdQuantizeRnd128(x, y UBD128, mode Mode) UBD128 { // ubdQuantize128, writt
 // divides by 10^d (d up to 19) and rounds by the mode. The result keeps
 // x's sign, also when it is zero. A mode outside the six rounds to
 // nearest, ties to even.
-func ubdQuantizeWord(x, y UBD128, mode Mode) (UBD128, bool) {
+func ubdQuantizeWord(x, y UBD128, mode RoundingDirection) (UBD128, bool) {
 	// A special x has the 0x1F prefix in its coefficient's high word, so the
 	// one-word test excludes it.
 	if x.Hi&UBDCoeffMaskHi != 0 || y.Hi>>60 == UBDSpecialTag {
@@ -524,14 +524,14 @@ func ubdQuantizeWord(x, y UBD128, mode Mode) (UBD128, bool) {
 		nz := b2u(rem != 0)
 		var up uint64
 		switch mode {
-		case ToNearestAway:
+		case RoundTiesToAway:
 			up = b2u(rem >= half)
-		case TowardZero:
-		case AwayFromZero:
+		case RoundTowardZero:
+		case RoundAwayFromZero:
 			up = nz
-		case TowardNegative:
+		case RoundTowardNegative:
 			up = nz & neg
-		case TowardPositive:
+		case RoundTowardPositive:
 			up = nz &^ neg
 		default:
 			up = b2u(rem > half) | b2u(rem == half)&q
@@ -555,7 +555,7 @@ func ubdRoundToIntegralTTE128(x UBD128) UBD128 {
 		if int64(x.Hi) >= 0 {
 			return x // qExp >= 0: qExp's sign is the word's top bit
 		}
-		if r, ok := ubdQuantizeWord(x, UBD128{Lo: 1}, ToNearestEven); ok {
+		if r, ok := ubdQuantizeWord(x, UBD128{Lo: 1}, RoundTiesToEven); ok {
 			return r
 		}
 	} else if x.Hi>>60 != UBDSpecialTag {
@@ -569,10 +569,10 @@ func ubdRoundToIntegralTTE128(x UBD128) UBD128 {
 			return r
 		}
 	}
-	return ubdRoundToIntegral128(x, ToNearestEven)
+	return ubdRoundToIntegral128(x, RoundTiesToEven)
 }
 
-func ubdRoundToIntegralRnd128(x UBD128, mode Mode) UBD128 {
+func ubdRoundToIntegralRnd128(x UBD128, mode RoundingDirection) UBD128 {
 	if x.Hi&UBDCoeffMaskHi == 0 {
 		if int64(x.Hi) >= 0 {
 			return x

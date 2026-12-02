@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-var convertModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.AwayFromZero, bid.TowardPositive, bid.TowardNegative}
+var convertModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
 
 // TestNarrowAudit is the case found by audit: the 31-digit coefficient
 // 1769609755703054503235303742165 at exponent 167 keeps its first 16 digits,
@@ -27,8 +27,8 @@ func TestNarrowAudit(t *testing.T) {
 	c, _ := new(big.Int).SetString("1769609755703054503235303742165", 10)
 	x := dec128.encode(value{kind: finite, coeff: c, exp: 167})
 	want := dec64.encode(value{kind: finite, coeff: big.NewInt(1769609755703055), exp: 182})
-	if got := bid.Narrow(x, bid.ToNearestEven); got != want.Lo {
-		t.Errorf("Narrow(%s, ToNearestEven) = %s, want %s", display(dec128, x), display(dec64, lo(got)), display(dec64, want))
+	if got := bid.Narrow(x, bid.RoundTiesToEven); got != want.Lo {
+		t.Errorf("Narrow(%s, RoundTiesToEven) = %s, want %s", display(dec128, x), display(dec64, lo(got)), display(dec64, want))
 	}
 	for _, m := range convertModes {
 		for _, neg := range []bool{false, true} {
@@ -44,7 +44,7 @@ func TestNarrowAudit(t *testing.T) {
 	c2, _ := new(big.Int).SetString("1769609755703054500000000000001", 10)
 	x = dec128.encode(value{kind: finite, coeff: c2, exp: 167})
 	want = dec64.encode(value{kind: finite, coeff: big.NewInt(1769609755703055), exp: 182})
-	if got := bid.Narrow(x, bid.ToNearestEven); got != want.Lo {
+	if got := bid.Narrow(x, bid.RoundTiesToEven); got != want.Lo {
 		t.Errorf("Narrow(%s) = %s, want %s: the sticky bit was lost", display(dec128, x), display(dec64, lo(got)), display(dec64, want))
 	}
 }

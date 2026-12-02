@@ -23,7 +23,7 @@ import "math/bits"
 // canonicalizes a non-canonical finite encoding. A zero keeps its sign and
 // takes exponent max(Q(x), 0). A NaN gives that NaN made quiet and an
 // infinity is returned unchanged.
-func roundToIntegral64(x coef64, mode Mode) coef64 {
+func roundToIntegral64(x coef64, mode RoundingDirection) coef64 {
 	neg, c, exp, xok := unpackFirst64(x)
 	kind := KindFinite
 	if !xok {
@@ -43,7 +43,7 @@ func roundToIntegral64(x coef64, mode Mode) coef64 {
 // with the exponent of y is x itself, decided inline by quantizeSame64, and
 // every other operand takes quantizeSlow64 (below), which hands it to
 // quantizeLong64; see "Inline fast paths" in the package documentation.
-func quantize64(x, y coef64, mode Mode) coef64 {
+func quantize64(x, y coef64, mode RoundingDirection) coef64 {
 	if quantizeSame64(x, y) {
 		return x
 	}
@@ -79,7 +79,7 @@ func quantize64(x, y coef64, mode Mode) coef64 {
 // a word multiply that overflows two words cannot happen. A word x below
 // the exponent of y, which needs rounding, or beyond the table above it,
 // takes the general path from x as the fast path decoded it.
-func quantizeLong64(x, y coef64, mode Mode) coef64 {
+func quantizeLong64(x, y coef64, mode RoundingDirection) coef64 {
 	xneg, xw, xe, xok := unpackWordCanon64(x)
 	yk, ye := kindExp64(y)
 	var xc coef64
@@ -167,7 +167,7 @@ func quantizeLong64(x, y coef64, mode Mode) coef64 {
 // largest exponent it overflows instead, and in a directed mode round64 then
 // delivers the largest finite value, at that very exponent, so the
 // overflow is tested as well as the exponent.
-func quoQuantize64(x, y, q coef64, mode Mode) coef64 {
+func quoQuantize64(x, y, q coef64, mode RoundingDirection) coef64 {
 	xneg, xc, xe, xok := unpackFirst64(x)
 	xk := KindFinite
 	if !xok {
@@ -272,7 +272,7 @@ func reduce64(x coef64) coef64 {
 			}
 		}
 	}
-	r, _ := round64(neg, wide64{Lo: c}, exp, classZero, ToNearestEven, MinExp64)
+	r, _ := round64(neg, wide64{Lo: c}, exp, classZero, RoundTiesToEven, MinExp64)
 	return r
 }
 
@@ -297,12 +297,12 @@ func quantum64(x coef64) coef64 {
 	case KindInf:
 		return cInf64(false)
 	}
-	r, _ := round64(false, wide64{Lo: cPow1064(0)}, exp, classZero, ToNearestEven, MinExp64)
+	r, _ := round64(false, wide64{Lo: cPow1064(0)}, exp, classZero, RoundTiesToEven, MinExp64)
 	return r
 }
 
 // quantizeSlow64 is the quantize of decimal64 operands that quantize64
 // did not decide: quantizeLong64 is all of it.
-func quantizeSlow64(x, y uint64, mode Mode) uint64 {
+func quantizeSlow64(x, y uint64, mode RoundingDirection) uint64 {
 	return quantizeLong64(x, y, mode)
 }

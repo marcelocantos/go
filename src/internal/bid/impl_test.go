@@ -18,16 +18,16 @@ import (
 )
 
 type impl interface {
-	add(f *format, x, y bits, m bid.Mode) bits
-	sub(f *format, x, y bits, m bid.Mode) bits
-	mul(f *format, x, y bits, m bid.Mode) bits
-	div(f *format, x, y bits, m bid.Mode) bits
-	fma(f *format, x, y, z bits, m bid.Mode) bits
+	add(f *format, x, y bits, m bid.RoundingDirection) bits
+	sub(f *format, x, y bits, m bid.RoundingDirection) bits
+	mul(f *format, x, y bits, m bid.RoundingDirection) bits
+	div(f *format, x, y bits, m bid.RoundingDirection) bits
+	fma(f *format, x, y, z bits, m bid.RoundingDirection) bits
 	rem(f *format, x, y bits) bits
 	mod(f *format, x, y bits) bits
-	roundToIntegral(f *format, x bits, m bid.Mode) bits
-	quantize(f *format, x, y bits, m bid.Mode) bits
-	quoQuantize(f *format, x, y, q bits, m bid.Mode) bits
+	roundToIntegral(f *format, x bits, m bid.RoundingDirection) bits
+	quantize(f *format, x, y bits, m bid.RoundingDirection) bits
+	quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection) bits
 	reduce(f *format, x bits) bits
 	sameQuantum(f *format, x, y bits) bool
 	quantum(f *format, x bits) bits
@@ -57,38 +57,40 @@ type impl interface {
 	copySign(f *format, x, s bits) bits
 
 	widen(x bits) bits
-	narrow(x bits, m bid.Mode) bits
-	int64To(f *format, x int64, m bid.Mode) bits
-	uint64To(f *format, x uint64, m bid.Mode) bits
-	int64From(f *format, x bits, m bid.Mode) (int64, bid.Status)
-	uint64From(f *format, x bits, m bid.Mode) (uint64, bid.Status)
-	float64To(f *format, x float64, m bid.Mode) bits
-	float32To(f *format, x float32, m bid.Mode) bits
-	float64From(f *format, x bits, m bid.Mode) float64
-	float32From(f *format, x bits, m bid.Mode) float32
+	narrow(x bits, m bid.RoundingDirection) bits
+	int64To(f *format, x int64, m bid.RoundingDirection) bits
+	uint64To(f *format, x uint64, m bid.RoundingDirection) bits
+	int64From(f *format, x bits, m bid.RoundingDirection) (int64, bid.Status)
+	uint64From(f *format, x bits, m bid.RoundingDirection) (uint64, bid.Status)
+	float64To(f *format, x float64, m bid.RoundingDirection) bits
+	float32To(f *format, x float32, m bid.RoundingDirection) bits
+	float64From(f *format, x bits, m bid.RoundingDirection) float64
+	float32From(f *format, x bits, m bid.RoundingDirection) float32
 
-	parse(f *format, s string, m bid.Mode) (bits, bid.Status)
+	parse(f *format, s string, m bid.RoundingDirection) (bits, bid.Status)
 	appendTo(f *format, x bits) string // the to-scientific-string form
 	appendGo(f *format, x bits) string // Go's canonical form
-	round(f *format, neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bits, bid.Status)
-	roundWide64(neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bits, bid.Status)
+	round(f *format, neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bits, bid.Status)
+	roundWide64(neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bits, bid.Status)
 }
 
 // reference is the reference model as an impl.
 type reference struct{}
 
-func (reference) add(f *format, x, y bits, m bid.Mode) bits    { return f.add(x, y, m) }
-func (reference) sub(f *format, x, y bits, m bid.Mode) bits    { return f.sub(x, y, m) }
-func (reference) mul(f *format, x, y bits, m bid.Mode) bits    { return f.mul(x, y, m) }
-func (reference) div(f *format, x, y bits, m bid.Mode) bits    { return f.div(x, y, m) }
-func (reference) fma(f *format, x, y, z bits, m bid.Mode) bits { return f.fma(x, y, z, m) }
-func (reference) rem(f *format, x, y bits) bits                { return f.remainder(x, y, false) }
-func (reference) mod(f *format, x, y bits) bits                { return f.remainder(x, y, true) }
-func (reference) roundToIntegral(f *format, x bits, m bid.Mode) bits {
+func (reference) add(f *format, x, y bits, m bid.RoundingDirection) bits    { return f.add(x, y, m) }
+func (reference) sub(f *format, x, y bits, m bid.RoundingDirection) bits    { return f.sub(x, y, m) }
+func (reference) mul(f *format, x, y bits, m bid.RoundingDirection) bits    { return f.mul(x, y, m) }
+func (reference) div(f *format, x, y bits, m bid.RoundingDirection) bits    { return f.div(x, y, m) }
+func (reference) fma(f *format, x, y, z bits, m bid.RoundingDirection) bits { return f.fma(x, y, z, m) }
+func (reference) rem(f *format, x, y bits) bits                             { return f.remainder(x, y, false) }
+func (reference) mod(f *format, x, y bits) bits                             { return f.remainder(x, y, true) }
+func (reference) roundToIntegral(f *format, x bits, m bid.RoundingDirection) bits {
 	return f.roundToIntegral(x, m)
 }
-func (reference) quantize(f *format, x, y bits, m bid.Mode) bits { return f.quantize(x, y, m) }
-func (reference) quoQuantize(f *format, x, y, q bits, m bid.Mode) bits {
+func (reference) quantize(f *format, x, y bits, m bid.RoundingDirection) bits {
+	return f.quantize(x, y, m)
+}
+func (reference) quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection) bits {
 	return f.quoQuantize(x, y, q, m)
 }
 func (reference) reduce(f *format, x bits) bits         { return f.reduce(x) }
@@ -131,45 +133,49 @@ func (reference) isZero(f *format, x bits) bool {
 	v := f.decode(x)
 	return v.kind == finite && v.coeff.Sign() == 0
 }
-func (reference) isSubnormal(f *format, x bits) bool { return f.isSubnormal(x) }
-func (reference) isCanonical(f *format, x bits) bool { return f.canonical(x) }
-func (reference) signbit(f *format, x bits) bool     { return f.signbit(x) }
-func (reference) neg(f *format, x bits) bits         { return f.withSign(x, !f.signbit(x)) }
-func (reference) abs(f *format, x bits) bits         { return f.withSign(x, false) }
-func (reference) copySign(f *format, x, s bits) bits { return f.withSign(x, f.signbit(s)) }
-func (reference) widen(x bits) bits                  { return widen(x) }
-func (reference) narrow(x bits, m bid.Mode) bits     { return narrow(x, m) }
-func (reference) int64To(f *format, x int64, m bid.Mode) bits {
+func (reference) isSubnormal(f *format, x bits) bool          { return f.isSubnormal(x) }
+func (reference) isCanonical(f *format, x bits) bool          { return f.canonical(x) }
+func (reference) signbit(f *format, x bits) bool              { return f.signbit(x) }
+func (reference) neg(f *format, x bits) bits                  { return f.withSign(x, !f.signbit(x)) }
+func (reference) abs(f *format, x bits) bits                  { return f.withSign(x, false) }
+func (reference) copySign(f *format, x, s bits) bits          { return f.withSign(x, f.signbit(s)) }
+func (reference) widen(x bits) bits                           { return widen(x) }
+func (reference) narrow(x bits, m bid.RoundingDirection) bits { return narrow(x, m) }
+func (reference) int64To(f *format, x int64, m bid.RoundingDirection) bits {
 	return f.fromInt(big.NewInt(x), m)
 }
-func (reference) uint64To(f *format, x uint64, m bid.Mode) bits {
+func (reference) uint64To(f *format, x uint64, m bid.RoundingDirection) bits {
 	return f.fromInt(new(big.Int).SetUint64(x), m)
 }
-func (reference) int64From(f *format, x bits, m bid.Mode) (int64, bid.Status) {
+func (reference) int64From(f *format, x bits, m bid.RoundingDirection) (int64, bid.Status) {
 	n, st := f.toInt(x, m, minInt64, maxInt64)
 	return n.Int64(), st
 }
-func (reference) uint64From(f *format, x bits, m bid.Mode) (uint64, bid.Status) {
+func (reference) uint64From(f *format, x bits, m bid.RoundingDirection) (uint64, bid.Status) {
 	n, st := f.toInt(x, m, bigZero, maxUint64)
 	return n.Uint64(), st
 }
-func (reference) float64To(f *format, x float64, m bid.Mode) bits { return f.fromFloat(x, m) }
-func (reference) float32To(f *format, x float32, m bid.Mode) bits {
+func (reference) float64To(f *format, x float64, m bid.RoundingDirection) bits {
+	return f.fromFloat(x, m)
+}
+func (reference) float32To(f *format, x float32, m bid.RoundingDirection) bits {
 	return f.fromFloat(float64(x), m)
 }
-func (reference) float64From(f *format, x bits, m bid.Mode) float64 {
+func (reference) float64From(f *format, x bits, m bid.RoundingDirection) float64 {
 	return math.Float64frombits(f.toFloat(x, m, binary64))
 }
-func (reference) float32From(f *format, x bits, m bid.Mode) float32 {
+func (reference) float32From(f *format, x bits, m bid.RoundingDirection) float32 {
 	return math.Float32frombits(uint32(f.toFloat(x, m, binary32)))
 }
-func (reference) parse(f *format, s string, m bid.Mode) (bits, bid.Status) { return f.parse(s, m) }
-func (reference) appendTo(f *format, x bits) string                        { return f.format(x) }
-func (reference) appendGo(f *format, x bits) string                        { return f.formatGo(x) }
-func (reference) roundWide64(neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bits, bid.Status) {
+func (reference) parse(f *format, s string, m bid.RoundingDirection) (bits, bid.Status) {
+	return f.parse(s, m)
+}
+func (reference) appendTo(f *format, x bits) string { return f.format(x) }
+func (reference) appendGo(f *format, x bits) string { return f.formatGo(x) }
+func (reference) roundWide64(neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bits, bid.Status) {
 	return dec64.roundParts(neg, fromUint128(c), exp, sticky, m)
 }
-func (reference) round(f *format, neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bits, bid.Status) {
+func (reference) round(f *format, neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bits, bid.Status) {
 	if f.width == 64 && c.Hi != 0 {
 		panic("round: decimal64 coefficient wider than 64 bits")
 	}
@@ -183,31 +189,31 @@ func w64(f *format) bool { return f.width == 64 }
 
 func lo(x uint64) bits { return bits{Lo: x} }
 
-func (kernel) add(f *format, x, y bits, m bid.Mode) bits {
+func (kernel) add(f *format, x, y bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Add64(x.Lo, y.Lo, m))
 	}
 	return bid.Add128(x, y, m)
 }
-func (kernel) sub(f *format, x, y bits, m bid.Mode) bits {
+func (kernel) sub(f *format, x, y bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Sub64(x.Lo, y.Lo, m))
 	}
 	return bid.Sub128(x, y, m)
 }
-func (kernel) mul(f *format, x, y bits, m bid.Mode) bits {
+func (kernel) mul(f *format, x, y bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Mul64(x.Lo, y.Lo, m))
 	}
 	return bid.Mul128(x, y, m)
 }
-func (kernel) div(f *format, x, y bits, m bid.Mode) bits {
+func (kernel) div(f *format, x, y bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Div64(x.Lo, y.Lo, m))
 	}
 	return bid.Div128(x, y, m)
 }
-func (kernel) fma(f *format, x, y, z bits, m bid.Mode) bits {
+func (kernel) fma(f *format, x, y, z bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.FMA64(x.Lo, y.Lo, z.Lo, m))
 	}
@@ -225,19 +231,19 @@ func (kernel) mod(f *format, x, y bits) bits {
 	}
 	return bid.Mod128(x, y)
 }
-func (kernel) roundToIntegral(f *format, x bits, m bid.Mode) bits {
+func (kernel) roundToIntegral(f *format, x bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.RoundToIntegral64(x.Lo, m))
 	}
 	return bid.RoundToIntegral128(x, m)
 }
-func (kernel) quantize(f *format, x, y bits, m bid.Mode) bits {
+func (kernel) quantize(f *format, x, y bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Quantize64(x.Lo, y.Lo, m))
 	}
 	return bid.Quantize128(x, y, m)
 }
-func (kernel) quoQuantize(f *format, x, y, q bits, m bid.Mode) bits {
+func (kernel) quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.QuoQuantize64(x.Lo, y.Lo, q.Lo, m))
 	}
@@ -409,57 +415,57 @@ func (kernel) copySign(f *format, x, s bits) bits {
 	}
 	return bid.CopySign128(x, s)
 }
-func (kernel) widen(x bits) bits              { return bid.Widen(x.Lo) }
-func (kernel) narrow(x bits, m bid.Mode) bits { return lo(bid.Narrow(x, m)) }
-func (kernel) int64To(f *format, x int64, m bid.Mode) bits {
+func (kernel) widen(x bits) bits                           { return bid.Widen(x.Lo) }
+func (kernel) narrow(x bits, m bid.RoundingDirection) bits { return lo(bid.Narrow(x, m)) }
+func (kernel) int64To(f *format, x int64, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Int64To64(x, m))
 	}
 	return bid.Int64To128(x)
 }
-func (kernel) uint64To(f *format, x uint64, m bid.Mode) bits {
+func (kernel) uint64To(f *format, x uint64, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Uint64To64(x, m))
 	}
 	return bid.Uint64To128(x)
 }
-func (kernel) int64From(f *format, x bits, m bid.Mode) (int64, bid.Status) {
+func (kernel) int64From(f *format, x bits, m bid.RoundingDirection) (int64, bid.Status) {
 	if w64(f) {
 		return bid.Int64From64(x.Lo, m)
 	}
 	return bid.Int64From128(x, m)
 }
-func (kernel) uint64From(f *format, x bits, m bid.Mode) (uint64, bid.Status) {
+func (kernel) uint64From(f *format, x bits, m bid.RoundingDirection) (uint64, bid.Status) {
 	if w64(f) {
 		return bid.Uint64From64(x.Lo, m)
 	}
 	return bid.Uint64From128(x, m)
 }
-func (kernel) float64To(f *format, x float64, m bid.Mode) bits {
+func (kernel) float64To(f *format, x float64, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Float64To64(x, m))
 	}
 	return bid.Float64To128(x, m)
 }
-func (kernel) float32To(f *format, x float32, m bid.Mode) bits {
+func (kernel) float32To(f *format, x float32, m bid.RoundingDirection) bits {
 	if w64(f) {
 		return lo(bid.Float32To64(x, m))
 	}
 	return bid.Float32To128(x, m)
 }
-func (kernel) float64From(f *format, x bits, m bid.Mode) float64 {
+func (kernel) float64From(f *format, x bits, m bid.RoundingDirection) float64 {
 	if w64(f) {
 		return bid.Float64From64(x.Lo, m)
 	}
 	return bid.Float64From128(x, m)
 }
-func (kernel) float32From(f *format, x bits, m bid.Mode) float32 {
+func (kernel) float32From(f *format, x bits, m bid.RoundingDirection) float32 {
 	if w64(f) {
 		return bid.Float32From64(x.Lo, m)
 	}
 	return bid.Float32From128(x, m)
 }
-func (kernel) parse(f *format, s string, m bid.Mode) (bits, bid.Status) {
+func (kernel) parse(f *format, s string, m bid.RoundingDirection) (bits, bid.Status) {
 	if w64(f) {
 		x, st := bid.Parse64(s, m)
 		return lo(x), st
@@ -489,11 +495,11 @@ func (kernel) appendGo(f *format, x bits) string {
 	}
 	return string(general)
 }
-func (kernel) roundWide64(neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bits, bid.Status) {
+func (kernel) roundWide64(neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bits, bid.Status) {
 	x, st := bid.RoundWide64(neg, c, exp, sticky, m)
 	return lo(x), st
 }
-func (kernel) round(f *format, neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bits, bid.Status) {
+func (kernel) round(f *format, neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bits, bid.Status) {
 	if w64(f) {
 		if c.Hi != 0 {
 			panic("round: decimal64 coefficient wider than 64 bits")

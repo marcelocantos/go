@@ -171,7 +171,7 @@ func BenchmarkUBDKernel(b *testing.B) {
 		// The Rnd entry, which the compiler calls for a mode other than
 		// ties to even: telco truncates its taxes.
 		b.Run("QuantizeTZ/"+cl.name+"/ubd", func(b *testing.B) {
-			ubdBench2(b, ps, func(x, y UBD128) UBD128 { return UBDKernelQntR(x, y, TowardZero) })
+			ubdBench2(b, ps, func(x, y UBD128) UBD128 { return UBDKernelQntR(x, y, RoundTowardZero) })
 		})
 		b.Run("Min/"+cl.name+"/ubd", func(b *testing.B) { ubdBench2(b, ps, UBDKernelMin) })
 		b.Run("RoundToIntegral/"+cl.name+"/ubd", func(b *testing.B) {
@@ -234,15 +234,15 @@ func TestUBDKernelBenchAgrees(t *testing.T) {
 					t.Fatalf("%s/%s pair %d: ubd %#x, reference %#x", op, cl.name, i, got, bv)
 				}
 			}
-			check("Add", UBDKernelAdd(p.ux, p.uy), ubdRef.add(dec128, p.bx, p.by, ToNearestEven))
-			check("Sub", UBDKernelSub(p.ux, p.uy), ubdRef.sub(dec128, p.bx, p.by, ToNearestEven))
-			check("Mul", UBDKernelMul(p.ux, p.uy), ubdRef.mul(dec128, p.bx, p.by, ToNearestEven))
-			check("Div", UBDKernelDiv(p.ux, p.uy), ubdRef.div(dec128, p.bx, p.by, ToNearestEven))
-			check("Quantize", UBDKernelQnt(p.ux, p.uy), ubdRef.quantize(dec128, p.bx, p.by, ToNearestEven))
+			check("Add", UBDKernelAdd(p.ux, p.uy), ubdRef.add(dec128, p.bx, p.by, RoundTiesToEven))
+			check("Sub", UBDKernelSub(p.ux, p.uy), ubdRef.sub(dec128, p.bx, p.by, RoundTiesToEven))
+			check("Mul", UBDKernelMul(p.ux, p.uy), ubdRef.mul(dec128, p.bx, p.by, RoundTiesToEven))
+			check("Div", UBDKernelDiv(p.ux, p.uy), ubdRef.div(dec128, p.bx, p.by, RoundTiesToEven))
+			check("Quantize", UBDKernelQnt(p.ux, p.uy), ubdRef.quantize(dec128, p.bx, p.by, RoundTiesToEven))
 			check("Min", UBDKernelMin(p.ux, p.uy), ubdRef.min(dec128, p.bx, p.by))
 			check("Max", UBDKernelMax(p.ux, p.uy), ubdRef.max(dec128, p.bx, p.by))
-			check("RoundToIntegral", UBDKernelRTI(p.ux), ubdRef.roundToIntegral(dec128, p.bx, ToNearestEven))
-			if got, _ := ubdRef.int64From(dec128, p.bx, TowardZero); UBDKernelInt64(p.ux) != got {
+			check("RoundToIntegral", UBDKernelRTI(p.ux), ubdRef.roundToIntegral(dec128, p.bx, RoundTiesToEven))
+			if got, _ := ubdRef.int64From(dec128, p.bx, RoundTowardZero); UBDKernelInt64(p.ux) != got {
 				t.Fatalf("Int64/%s pair %d: ubd %d, reference %d", cl.name, i, UBDKernelInt64(p.ux), got)
 			}
 			uc, uok := UBDKernelCmp(p.ux, p.uy)
@@ -277,10 +277,10 @@ func TestUBDAddWordAgrees(t *testing.T) {
 		ye := xe + r.IntN(41) - 20
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, Uint128{Lo: coeff()}, xe)
 		by, uy := ubdBenchVal(r.IntN(2) == 0, Uint128{Lo: coeff()}, ye)
-		if got, want := UBDKernelAdd(ux, uy), ubdRef.add(dec128, bx, by, ToNearestEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
+		if got, want := UBDKernelAdd(ux, uy), ubdRef.add(dec128, bx, by, RoundTiesToEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
 			t.Fatalf("add %#x %#x: got %#x, want %#x", bx, by, BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), want)
 		}
-		if got, want := UBDKernelSub(ux, uy), ubdRef.sub(dec128, bx, by, ToNearestEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
+		if got, want := UBDKernelSub(ux, uy), ubdRef.sub(dec128, bx, by, RoundTiesToEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
 			t.Fatalf("sub %#x %#x: got %#x, want %#x", bx, by, BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), want)
 		}
 	}
@@ -339,10 +339,10 @@ func TestUBDAddWideAgrees(t *testing.T) {
 		}
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, xc, e)
 		by, uy := ubdBenchVal(r.IntN(2) == 0, yc, e)
-		if got, want := UBDKernelAdd(ux, uy), ubdRef.add(dec128, bx, by, ToNearestEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
+		if got, want := UBDKernelAdd(ux, uy), ubdRef.add(dec128, bx, by, RoundTiesToEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
 			t.Fatalf("add %#x %#x: got %#x, want %#x", bx, by, BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), want)
 		}
-		if got, want := UBDKernelSub(ux, uy), ubdRef.sub(dec128, bx, by, ToNearestEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
+		if got, want := UBDKernelSub(ux, uy), ubdRef.sub(dec128, bx, by, RoundTiesToEven); BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}) != want {
 			t.Fatalf("sub %#x %#x: got %#x, want %#x", bx, by, BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), want)
 		}
 	}
@@ -420,7 +420,7 @@ func TestUBDCmpWordAgrees(t *testing.T) {
 
 // TestUBDInt64WordAgrees checks the int64 and uint64 conversion entries on
 // word operands, with fractions of up to 19 digits and integers of either
-// sign, against the math/big reference with TowardZero.
+// sign, against the math/big reference with RoundTowardZero.
 func TestUBDInt64WordAgrees(t *testing.T) {
 	r := rand.New(rand.NewPCG(19, 23))
 	for range ubdAgreeN() {
@@ -430,11 +430,11 @@ func TestUBDInt64WordAgrees(t *testing.T) {
 		}
 		e := r.IntN(26) - 22
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, Uint128{Lo: c}, e)
-		want, _ := ubdRef.int64From(dec128, bx, TowardZero)
+		want, _ := ubdRef.int64From(dec128, bx, RoundTowardZero)
 		if got := UBDKernelInt64(ux); got != want {
 			t.Fatalf("int64(%#x): got %d, want %d", bx, got, want)
 		}
-		uwant, _ := ubdRef.uint64From(dec128, bx, TowardZero)
+		uwant, _ := ubdRef.uint64From(dec128, bx, RoundTowardZero)
 		if got := UBDKernelUint64(ux); got != uwant {
 			t.Fatalf("uint64(%#x): got %d, want %d", bx, got, uwant)
 		}
@@ -454,7 +454,7 @@ func TestUBDQuantizeWideAgrees(t *testing.T) {
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 20, 34), xe)
 		by, uy := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 1, 5), ye)
 		got := UBDKernelQnt(ux, uy)
-		want := ubdRef.quantize(dec128, bx, by, ToNearestEven)
+		want := ubdRef.quantize(dec128, bx, by, RoundTiesToEven)
 		if g := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}); g != want {
 			t.Fatalf("quantize(%#x, %#x): got %#x, want %#x", bx, by, g, want)
 		}
@@ -466,12 +466,12 @@ func TestUBDQuantizeWideAgrees(t *testing.T) {
 // digits, so that products are exact, round, or pass the format.
 func TestUBDMulAgrees(t *testing.T) {
 	r := rand.New(rand.NewPCG(43, 47))
-	modes := []Mode{ToNearestEven, ToNearestAway, TowardZero, AwayFromZero, TowardNegative, TowardPositive}
+	modes := []RoundingDirection{RoundTiesToEven, RoundTiesToAway, RoundTowardZero, RoundAwayFromZero, RoundTowardNegative, RoundTowardPositive}
 	for i := 0; i < 1000000; i++ {
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 1, 34), r.IntN(400)-200)
 		by, uy := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 1, 34), r.IntN(400)-200)
 		got := UBDKernelMul(ux, uy)
-		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.mul(dec128, bx, by, ToNearestEven); g != want {
+		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.mul(dec128, bx, by, RoundTiesToEven); g != want {
 			t.Fatalf("mul(%#x, %#x): got %#x, want %#x", bx, by, g, want)
 		}
 		m := modes[i%len(modes)]
@@ -487,7 +487,7 @@ func TestUBDMulAgrees(t *testing.T) {
 // digits, zeros among them.
 func TestUBDDivAgrees(t *testing.T) {
 	r := rand.New(rand.NewPCG(53, 59))
-	modes := []Mode{ToNearestEven, ToNearestAway, TowardZero, AwayFromZero, TowardNegative, TowardPositive}
+	modes := []RoundingDirection{RoundTiesToEven, RoundTiesToAway, RoundTowardZero, RoundAwayFromZero, RoundTowardNegative, RoundTowardPositive}
 	coeff := func() Uint128 {
 		if r.IntN(16) == 0 {
 			return Uint128{}
@@ -498,7 +498,7 @@ func TestUBDDivAgrees(t *testing.T) {
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, coeff(), r.IntN(400)-200)
 		by, uy := ubdBenchVal(r.IntN(2) == 0, coeff(), r.IntN(400)-200)
 		got := UBDKernelDiv(ux, uy)
-		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.div(dec128, bx, by, ToNearestEven); g != want {
+		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.div(dec128, bx, by, RoundTiesToEven); g != want {
 			t.Fatalf("div(%#x, %#x): got %#x, want %#x", bx, by, g, want)
 		}
 		m := modes[i%len(modes)]
@@ -549,7 +549,7 @@ func TestUBDDivPow10Agrees(t *testing.T) {
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, xc, exps[r.IntN(len(exps))])
 		by, uy := ubdBenchVal(r.IntN(2) == 0, Uint128{Lo: divisors[r.IntN(len(divisors))]}, exps[r.IntN(len(exps))])
 		got := UBDKernelDiv(ux, uy)
-		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.div(dec128, bx, by, ToNearestEven); g != want {
+		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.div(dec128, bx, by, RoundTiesToEven); g != want {
 			t.Fatalf("div(%#x, %#x): got %#x, want %#x", bx, by, g, want)
 		}
 	}
@@ -565,7 +565,7 @@ func TestUBDRoundToIntegralWideAgrees(t *testing.T) {
 	for i := 0; i < 1000000; i++ {
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 20, 34), r.IntN(71)-60)
 		got := UBDKernelRTI(ux)
-		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.roundToIntegral(dec128, bx, ToNearestEven); g != want {
+		if g, want := BIDFromUBDAny128(Uint128{Hi: got.Hi, Lo: got.Lo}), ubdRef.roundToIntegral(dec128, bx, RoundTiesToEven); g != want {
 			t.Fatalf("roundToIntegral(%#x): got %#x, want %#x", bx, g, want)
 		}
 	}

@@ -408,7 +408,7 @@ func (v *finite) round(x bid.Uint128, format byte, prec int) {
 	if neg {
 		c.Hi |= bid.UBDSignHi
 	}
-	r := bid.UBDQuantizeMode128(c, bid.UBD128{Lo: 1, Hi: uint64(drop) << bid.UBDExpShift}, bid.ToNearestEven)
+	r := bid.UBDQuantizeMode128(c, bid.UBD128{Lo: 1, Hi: uint64(drop) << bid.UBDExpShift}, bid.RoundTiesToEven)
 	q := bid.Uint128{Hi: r.Hi, Lo: r.Lo}
 
 	_, _, n, qexp := unpackDigitsDecimal(v.digs, q)

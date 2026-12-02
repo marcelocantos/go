@@ -14,7 +14,7 @@ import "internal/bid"
 func unary64(x decimal64, op func(*format, dec) result) decimal64 {
 	b := BID64bits(x)
 	if bid.IsNaN64(b) {
-		return BID64frombits(bid.Add64(b, b, bid.ToNearestEven))
+		return BID64frombits(bid.Add64(b, b, bid.RoundTiesToEven))
 	}
 	return BID64frombits(op(&format64, unpack64(b)).pack64())
 }
@@ -32,7 +32,7 @@ func unary128(x decimal128, op func(*format, dec) result) decimal128 {
 func count64(x decimal64, n int, one bool, op func(*format, dec, int64) result) decimal64 {
 	b := BID64bits(x)
 	if bid.IsNaN64(b) && !(one && n == 0 && !bid.IsSignaling64(b)) {
-		return BID64frombits(bid.Add64(b, b, bid.ToNearestEven))
+		return BID64frombits(bid.Add64(b, b, bid.RoundTiesToEven))
 	}
 	return BID64frombits(op(&format64, unpack64(b), int64(n)).pack64())
 }
@@ -205,11 +205,11 @@ func pow64(x, y decimal64) decimal64 {
 	if bid.IsSignaling64(bx) || bid.IsSignaling64(by) {
 		// A signaling NaN is invalid in every operation, even where a
 		// quiet one is passed over: Pow(sNaN, 0) is a NaN.
-		return BID64frombits(bid.Add64(bx, by, bid.ToNearestEven))
+		return BID64frombits(bid.Add64(bx, by, bid.RoundTiesToEven))
 	}
 	r := format64.powDec(unpack64(bx), unpack64(by))
 	if r.kind == bid.KindNaN && (bid.IsNaN64(bx) || bid.IsNaN64(by)) {
-		return BID64frombits(bid.Add64(bx, by, bid.ToNearestEven))
+		return BID64frombits(bid.Add64(bx, by, bid.RoundTiesToEven))
 	}
 	return BID64frombits(r.pack64())
 }
@@ -267,6 +267,6 @@ func (r result) decimal128() decimal128 {
 		}
 		return fromUBD(bid.UBD128{Hi: hi})
 	}
-	x, _ := bid.UBDRound128(r.neg, r.c, r.e, r.sticky, bid.ToNearestEven)
+	x, _ := bid.UBDRound128(r.neg, r.c, r.e, r.sticky, bid.RoundTiesToEven)
 	return fromUBD(x)
 }

@@ -24,30 +24,30 @@ import (
 func opsFromImpl(im impl) conformanceOps {
 	d64, d128 := dec64, dec128
 	return conformanceOps{
-		Add64:  func(x, y uint64, m bid.Mode) uint64 { return im.add(d64, lo(x), lo(y), m).Lo },
-		Sub64:  func(x, y uint64, m bid.Mode) uint64 { return im.sub(d64, lo(x), lo(y), m).Lo },
-		Mul64:  func(x, y uint64, m bid.Mode) uint64 { return im.mul(d64, lo(x), lo(y), m).Lo },
-		Div64:  func(x, y uint64, m bid.Mode) uint64 { return im.div(d64, lo(x), lo(y), m).Lo },
-		Add128: func(x, y bid.Uint128, m bid.Mode) bid.Uint128 { return im.add(d128, x, y, m) },
-		Sub128: func(x, y bid.Uint128, m bid.Mode) bid.Uint128 { return im.sub(d128, x, y, m) },
-		Mul128: func(x, y bid.Uint128, m bid.Mode) bid.Uint128 { return im.mul(d128, x, y, m) },
-		Div128: func(x, y bid.Uint128, m bid.Mode) bid.Uint128 { return im.div(d128, x, y, m) },
-		FMA64:  func(x, y, z uint64, m bid.Mode) uint64 { return im.fma(d64, lo(x), lo(y), lo(z), m).Lo },
-		FMA128: func(x, y, z bid.Uint128, m bid.Mode) bid.Uint128 { return im.fma(d128, x, y, z, m) },
+		Add64:  func(x, y uint64, m bid.RoundingDirection) uint64 { return im.add(d64, lo(x), lo(y), m).Lo },
+		Sub64:  func(x, y uint64, m bid.RoundingDirection) uint64 { return im.sub(d64, lo(x), lo(y), m).Lo },
+		Mul64:  func(x, y uint64, m bid.RoundingDirection) uint64 { return im.mul(d64, lo(x), lo(y), m).Lo },
+		Div64:  func(x, y uint64, m bid.RoundingDirection) uint64 { return im.div(d64, lo(x), lo(y), m).Lo },
+		Add128: func(x, y bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.add(d128, x, y, m) },
+		Sub128: func(x, y bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.sub(d128, x, y, m) },
+		Mul128: func(x, y bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.mul(d128, x, y, m) },
+		Div128: func(x, y bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.div(d128, x, y, m) },
+		FMA64:  func(x, y, z uint64, m bid.RoundingDirection) uint64 { return im.fma(d64, lo(x), lo(y), lo(z), m).Lo },
+		FMA128: func(x, y, z bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.fma(d128, x, y, z, m) },
 
 		Rem64:  func(x, y uint64) uint64 { return im.rem(d64, lo(x), lo(y)).Lo },
 		Mod64:  func(x, y uint64) uint64 { return im.mod(d64, lo(x), lo(y)).Lo },
 		Rem128: func(x, y bid.Uint128) bid.Uint128 { return im.rem(d128, x, y) },
 		Mod128: func(x, y bid.Uint128) bid.Uint128 { return im.mod(d128, x, y) },
 
-		RoundToIntegral64:  func(x uint64, m bid.Mode) uint64 { return im.roundToIntegral(d64, lo(x), m).Lo },
-		RoundToIntegral128: func(x bid.Uint128, m bid.Mode) bid.Uint128 { return im.roundToIntegral(d128, x, m) },
-		Quantize64:         func(x, y uint64, m bid.Mode) uint64 { return im.quantize(d64, lo(x), lo(y), m).Lo },
-		Quantize128:        func(x, y bid.Uint128, m bid.Mode) bid.Uint128 { return im.quantize(d128, x, y, m) },
-		QuoQuantize64: func(x, y, q uint64, m bid.Mode) uint64 {
+		RoundToIntegral64:  func(x uint64, m bid.RoundingDirection) uint64 { return im.roundToIntegral(d64, lo(x), m).Lo },
+		RoundToIntegral128: func(x bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.roundToIntegral(d128, x, m) },
+		Quantize64:         func(x, y uint64, m bid.RoundingDirection) uint64 { return im.quantize(d64, lo(x), lo(y), m).Lo },
+		Quantize128:        func(x, y bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return im.quantize(d128, x, y, m) },
+		QuoQuantize64: func(x, y, q uint64, m bid.RoundingDirection) uint64 {
 			return im.quoQuantize(d64, lo(x), lo(y), lo(q), m).Lo
 		},
-		QuoQuantize128: func(x, y, q bid.Uint128, m bid.Mode) bid.Uint128 {
+		QuoQuantize128: func(x, y, q bid.Uint128, m bid.RoundingDirection) bid.Uint128 {
 			return im.quoQuantize(d128, x, y, q, m)
 		},
 		Reduce64:       func(x uint64) uint64 { return im.reduce(d64, lo(x)).Lo },
@@ -59,14 +59,14 @@ func opsFromImpl(im impl) conformanceOps {
 		Min128:         func(x, y bid.Uint128) bid.Uint128 { return im.min(d128, x, y) },
 		Max128:         func(x, y bid.Uint128) bid.Uint128 { return im.max(d128, x, y) },
 
-		Round64: func(neg bool, c uint64, exp int, sticky bool, m bid.Mode) (uint64, bid.Status) {
+		Round64: func(neg bool, c uint64, exp int, sticky bool, m bid.RoundingDirection) (uint64, bid.Status) {
 			x, st := im.round(d64, neg, bid.Uint128{Lo: c}, exp, sticky, m)
 			return x.Lo, st
 		},
-		Round128: func(neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (bid.Uint128, bid.Status) {
+		Round128: func(neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (bid.Uint128, bid.Status) {
 			return im.round(d128, neg, c, exp, sticky, m)
 		},
-		RoundWide64: func(neg bool, c bid.Uint128, exp int, sticky bool, m bid.Mode) (uint64, bid.Status) {
+		RoundWide64: func(neg bool, c bid.Uint128, exp int, sticky bool, m bid.RoundingDirection) (uint64, bid.Status) {
 			x, st := im.roundWide64(neg, c, exp, sticky, m)
 			return x.Lo, st
 		},
@@ -85,34 +85,34 @@ func opsFromImpl(im impl) conformanceOps {
 		Key128:        func(x bid.Uint128) bid.Key { return im.key(d128, x) },
 
 		Widen:         func(x uint64) bid.Uint128 { return im.widen(lo(x)) },
-		Narrow:        func(x bid.Uint128, m bid.Mode) uint64 { return im.narrow(x, m).Lo },
-		Int64To64:     func(x int64, m bid.Mode) uint64 { return im.int64To(d64, x, m).Lo },
-		Int64To128:    func(x int64) bid.Uint128 { return im.int64To(d128, x, bid.ToNearestEven) },
-		Uint64To64:    func(x uint64, m bid.Mode) uint64 { return im.uint64To(d64, x, m).Lo },
-		Uint64To128:   func(x uint64) bid.Uint128 { return im.uint64To(d128, x, bid.ToNearestEven) },
-		Int64From64:   func(x uint64, m bid.Mode) (int64, bid.Status) { return im.int64From(d64, lo(x), m) },
-		Int64From128:  func(x bid.Uint128, m bid.Mode) (int64, bid.Status) { return im.int64From(d128, x, m) },
-		Uint64From64:  func(x uint64, m bid.Mode) (uint64, bid.Status) { return im.uint64From(d64, lo(x), m) },
-		Uint64From128: func(x bid.Uint128, m bid.Mode) (uint64, bid.Status) { return im.uint64From(d128, x, m) },
+		Narrow:        func(x bid.Uint128, m bid.RoundingDirection) uint64 { return im.narrow(x, m).Lo },
+		Int64To64:     func(x int64, m bid.RoundingDirection) uint64 { return im.int64To(d64, x, m).Lo },
+		Int64To128:    func(x int64) bid.Uint128 { return im.int64To(d128, x, bid.RoundTiesToEven) },
+		Uint64To64:    func(x uint64, m bid.RoundingDirection) uint64 { return im.uint64To(d64, x, m).Lo },
+		Uint64To128:   func(x uint64) bid.Uint128 { return im.uint64To(d128, x, bid.RoundTiesToEven) },
+		Int64From64:   func(x uint64, m bid.RoundingDirection) (int64, bid.Status) { return im.int64From(d64, lo(x), m) },
+		Int64From128:  func(x bid.Uint128, m bid.RoundingDirection) (int64, bid.Status) { return im.int64From(d128, x, m) },
+		Uint64From64:  func(x uint64, m bid.RoundingDirection) (uint64, bid.Status) { return im.uint64From(d64, lo(x), m) },
+		Uint64From128: func(x bid.Uint128, m bid.RoundingDirection) (uint64, bid.Status) { return im.uint64From(d128, x, m) },
 
-		Float64To64:    func(f float64, m bid.Mode) uint64 { return im.float64To(d64, f, m).Lo },
-		Float64To128:   func(f float64, m bid.Mode) bid.Uint128 { return im.float64To(d128, f, m) },
-		Float32To64:    func(f float32, m bid.Mode) uint64 { return im.float32To(d64, f, m).Lo },
-		Float32To128:   func(f float32, m bid.Mode) bid.Uint128 { return im.float32To(d128, f, m) },
-		Float64From64:  func(x uint64, m bid.Mode) float64 { return im.float64From(d64, lo(x), m) },
-		Float64From128: func(x bid.Uint128, m bid.Mode) float64 { return im.float64From(d128, x, m) },
-		Float32From64:  func(x uint64, m bid.Mode) float32 { return im.float32From(d64, lo(x), m) },
-		Float32From128: func(x bid.Uint128, m bid.Mode) float32 { return im.float32From(d128, x, m) },
+		Float64To64:    func(f float64, m bid.RoundingDirection) uint64 { return im.float64To(d64, f, m).Lo },
+		Float64To128:   func(f float64, m bid.RoundingDirection) bid.Uint128 { return im.float64To(d128, f, m) },
+		Float32To64:    func(f float32, m bid.RoundingDirection) uint64 { return im.float32To(d64, f, m).Lo },
+		Float32To128:   func(f float32, m bid.RoundingDirection) bid.Uint128 { return im.float32To(d128, f, m) },
+		Float64From64:  func(x uint64, m bid.RoundingDirection) float64 { return im.float64From(d64, lo(x), m) },
+		Float64From128: func(x bid.Uint128, m bid.RoundingDirection) float64 { return im.float64From(d128, x, m) },
+		Float32From64:  func(x uint64, m bid.RoundingDirection) float32 { return im.float32From(d64, lo(x), m) },
+		Float32From128: func(x bid.Uint128, m bid.RoundingDirection) float32 { return im.float32From(d128, x, m) },
 
 		Append64:     func(dst []byte, x uint64) []byte { return append(dst, im.appendGo(d64, lo(x))...) },
 		Append128:    func(dst []byte, x bid.Uint128) []byte { return append(dst, im.appendGo(d128, x)...) },
 		AppendSci64:  func(dst []byte, x uint64) []byte { return append(dst, im.appendTo(d64, lo(x))...) },
 		AppendSci128: func(dst []byte, x bid.Uint128) []byte { return append(dst, im.appendTo(d128, x)...) },
-		Parse64: func(s string, m bid.Mode) (uint64, bid.Status) {
+		Parse64: func(s string, m bid.RoundingDirection) (uint64, bid.Status) {
 			x, st := im.parse(d64, s, m)
 			return x.Lo, st
 		},
-		Parse128: func(s string, m bid.Mode) (bid.Uint128, bid.Status) { return im.parse(d128, s, m) },
+		Parse128: func(s string, m bid.RoundingDirection) (bid.Uint128, bid.Status) { return im.parse(d128, s, m) },
 
 		Unpack64: func(x uint64) (bid.Kind, bool, uint64, int) {
 			k, neg, c, exp := im.unpack(d64, lo(x))

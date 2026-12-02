@@ -342,7 +342,7 @@ func Quantize[D Decimal](x, y D) D { return impl.Quantize[D](x, y) }
 // QuantizeMode is Quantize with the rounding mode given by mode: for example,
 // QuantizeMode(x, 0.01, ToNearestAway) rounds half a cent up in magnitude.
 func QuantizeMode[D Decimal](x, y D, mode RoundingMode) D {
-	return impl.QuantizeMode[D](x, y, impl.RoundingMode(mode))
+	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(mode))
 }
 
 // QuoQuantize returns x / y rounded once, in the given mode, to the quantum
@@ -372,7 +372,7 @@ func QuantizeMode[D Decimal](x, y D, mode RoundingMode) D {
 //	QuoQuantize(x, y, ±Inf, mode) = NaN, for a finite quotient
 //	QuoQuantize(x, y, q, mode) = NaN, if x, y or q is a NaN
 func QuoQuantize[D Decimal](x, y, q D, mode RoundingMode) D {
-	return impl.QuoQuantize[D](x, y, q, impl.RoundingMode(mode))
+	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(mode))
 }
 
 // Decompose returns the sign, coefficient and exponent of a finite x, so

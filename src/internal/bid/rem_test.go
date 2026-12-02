@@ -86,8 +86,8 @@ func TestRemModLiteral(t *testing.T) {
 		if tt.width == 128 {
 			f = dec128
 		}
-		x, _ := ref.parse(f, tt.x, bid.ToNearestEven)
-		y, _ := ref.parse(f, tt.y, bid.ToNearestEven)
+		x, _ := ref.parse(f, tt.x, bid.RoundTiesToEven)
+		y, _ := ref.parse(f, tt.y, bid.RoundTiesToEven)
 		if got := display(f, ker.rem(f, x, y)); got != tt.rem {
 			t.Errorf("Rem%d(%s, %s) = %s, want %s", tt.width, tt.x, tt.y, got, tt.rem)
 		}

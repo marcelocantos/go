@@ -39,12 +39,12 @@ type gen struct {
 }
 
 // mode returns one of the six modes, and rarely a value outside them,
-// which must behave as ToNearestEven.
-func (g *gen) mode() bid.Mode {
+// which must behave as RoundTiesToEven.
+func (g *gen) mode() bid.RoundingDirection {
 	if g.r.IntN(50) == 0 {
-		return bid.Mode(6 + g.r.IntN(250))
+		return bid.RoundingDirection(6 + g.r.IntN(250))
 	}
-	return bid.Mode(g.r.IntN(6))
+	return bid.RoundingDirection(g.r.IntN(6))
 }
 
 // randDigits returns a random coefficient of exactly n digits, n >= 1.

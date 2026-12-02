@@ -47,7 +47,7 @@ func compiledAway128(x roundingNamed128) roundingNamed128 {
 
 // integralModes are the modes of the five integral functions, in the order
 // compiledIntegral64 and compiledIntegral128 return them.
-var integralModes = [5]bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.TowardPositive, bid.TowardNegative}
+var integralModes = [5]bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
 
 //go:noinline
 func compiledIntegral64(x decimal64) [5]decimal64 {
@@ -63,7 +63,7 @@ func TestCompiledRounding(t *testing.T) {
 	for _, f := range both {
 		t.Run(f.name, func(t *testing.T) {
 			cent := f.encode(value{kind: finite, coeff: big.NewInt(1), exp: -2})
-			check := func(x, y bits, m bid.Mode) {
+			check := func(x, y bits, m bid.RoundingDirection) {
 				t.Helper()
 				var q, c, away bits
 				var integral [5]bits
@@ -85,10 +85,10 @@ func TestCompiledRounding(t *testing.T) {
 				if want := (reference{}).quantize(f, x, y, m); q != want {
 					t.Fatalf("quantize %x %x mode %d: got %x want %x", x, y, m, q, want)
 				}
-				if want := (reference{}).quantize(f, x, cent, bid.ToNearestEven); c != want {
+				if want := (reference{}).quantize(f, x, cent, bid.RoundTiesToEven); c != want {
 					t.Fatalf("cent %x: got %x want %x", x, c, want)
 				}
-				if want := (reference{}).quantize(f, x, cent, bid.ToNearestAway); away != want {
+				if want := (reference{}).quantize(f, x, cent, bid.RoundTiesToAway); away != want {
 					t.Fatalf("named away %x: got %x want %x", x, away, want)
 				}
 				for i, got := range integral {
@@ -103,7 +103,7 @@ func TestCompiledRounding(t *testing.T) {
 				if f == dec128 {
 					x.Hi, y.Hi = r.Uint64(), r.Uint64()
 				}
-				check(x, y, bid.Mode(r.Uint32()))
+				check(x, y, bid.RoundingDirection(r.Uint32()))
 				// Dense bounded inputs, including random remainders and word limits.
 				coeff := r.Uint64()
 				if f == dec64 {
@@ -113,7 +113,7 @@ func TestCompiledRounding(t *testing.T) {
 				target := exp + int(r.Uint32N(42)) - 20
 				x = f.encode(value{kind: finite, neg: r.Uint32N(2) == 0, coeff: new(big.Int).SetUint64(coeff), exp: exp})
 				y = f.encode(value{kind: finite, coeff: big.NewInt(1), exp: target})
-				check(x, y, bid.Mode(r.Uint32N(6)))
+				check(x, y, bid.RoundingDirection(r.Uint32N(6)))
 			}
 			// Force every fast-path boundary: first/second coefficient forms, word
 			// limit, all quantum differences around the table, signed zero, ties,
@@ -133,7 +133,7 @@ func TestCompiledRounding(t *testing.T) {
 								continue
 							}
 							y := f.encode(value{kind: finite, coeff: big.NewInt(1), exp: target})
-							for _, m := range []bid.Mode{0, 1, 2, 3, 4, 5, 255} {
+							for _, m := range []bid.RoundingDirection{0, 1, 2, 3, 4, 5, 255} {
 								check(x, y, m)
 							}
 						}
@@ -141,7 +141,7 @@ func TestCompiledRounding(t *testing.T) {
 				}
 			}
 			for m := 0; m < 256; m++ {
-				check(f.encode(value{kind: finite, coeff: big.NewInt(125), exp: -3}), cent, bid.Mode(m))
+				check(f.encode(value{kind: finite, coeff: big.NewInt(125), exp: -3}), cent, bid.RoundingDirection(m))
 			}
 		})
 	}
@@ -156,7 +156,7 @@ func BenchmarkCompiledRounding(b *testing.B) {
 		{"wide", "123456789012345.5"}, {"far", "1E-100"}, {"special", "NaN"},
 	} {
 		b.Run(tc.name+"/64", func(b *testing.B) {
-			x, _ := bid.Parse64(tc.text, bid.ToNearestEven)
+			x, _ := bid.Parse64(tc.text, bid.RoundTiesToEven)
 			v := d64(bits{Lo: x})
 			b.ReportAllocs()
 			for b.Loop() {
@@ -164,7 +164,7 @@ func BenchmarkCompiledRounding(b *testing.B) {
 			}
 		})
 		b.Run(tc.name+"/128", func(b *testing.B) {
-			x, _ := bid.Parse128(tc.text, bid.ToNearestEven)
+			x, _ := bid.Parse128(tc.text, bid.RoundTiesToEven)
 			v := d128(x)
 			b.ReportAllocs()
 			for b.Loop() {
@@ -177,7 +177,7 @@ func BenchmarkCompiledRounding(b *testing.B) {
 // Evaluation must occur once, in source order, even on a guarded fallback.
 func TestCompiledRoundingEvaluation(t *testing.T) {
 	for _, text := range []string{"1.235", "NaN"} {
-		raw, _ := bid.Parse128(text, bid.ToNearestEven)
+		raw, _ := bid.Parse128(text, bid.RoundTiesToEven)
 		order := 0
 		operand := func(want int, x decimal128) decimal128 {
 			if order != want {
@@ -194,7 +194,7 @@ func TestCompiledRoundingEvaluation(t *testing.T) {
 			return dec.ToNearestEven
 		}
 		got := dec.QuantizeMode(operand(0, d128(raw)), operand(1, decimal128(0.01)), mode())
-		if order != 3 || b128(got) != (reference{}).quantize(dec128, raw, dec128.encode(value{kind: finite, coeff: big.NewInt(1), exp: -2}), bid.ToNearestEven) {
+		if order != 3 || b128(got) != (reference{}).quantize(dec128, raw, dec128.encode(value{kind: finite, coeff: big.NewInt(1), exp: -2}), bid.RoundTiesToEven) {
 			t.Fatalf("evaluation result %x order %d", b128(got), order)
 		}
 	}
@@ -264,31 +264,31 @@ var compiledFloorFunction = dec.Floor[roundingNamed128]
 
 func TestCompiledRoundingCallForms(t *testing.T) {
 	for _, text := range []string{"-0.00", "0.0001", "-0.0001", "12.5", "-12.5", "1E+100", "1234567890123456789012345678901234", "NaN", "-Infinity"} {
-		a, _ := bid.Parse64(text, bid.ToNearestEven)
+		a, _ := bid.Parse64(text, bid.RoundTiesToEven)
 		x := bits{Lo: a}
-		y, _ := bid.Parse128(text, bid.ToNearestEven)
-		if got, want := b64(decimal64(compiledCeilFunction(roundingNamed64(d64(x))))), (reference{}).roundToIntegral(dec64, x, bid.TowardPositive); got != want {
+		y, _ := bid.Parse128(text, bid.RoundTiesToEven)
+		if got, want := b64(decimal64(compiledCeilFunction(roundingNamed64(d64(x))))), (reference{}).roundToIntegral(dec64, x, bid.RoundTowardPositive); got != want {
 			t.Fatalf("function value64 %s: got %x want %x", text, got, want)
 		}
-		if got, want := b128(decimal128(compiledFloorFunction(roundingNamed128(d128(y))))), (reference{}).roundToIntegral(dec128, y, bid.TowardNegative); got != want {
+		if got, want := b128(decimal128(compiledFloorFunction(roundingNamed128(d128(y))))), (reference{}).roundToIntegral(dec128, y, bid.RoundTowardNegative); got != want {
 			t.Fatalf("function value128 %s: got %x want %x", text, got, want)
 		}
 		for m := dec.ToNearestEven; m <= dec.ToPositiveInf; m++ {
 			if m == dec.AwayFromZero {
 				continue // no integral function rounds away from zero
 			}
-			if got, want := b128(compiledIntegralDispatch(d128(y), m)), (reference{}).roundToIntegral(dec128, y, bid.Mode(m)); got != want {
+			if got, want := b128(compiledIntegralDispatch(d128(y), m)), (reference{}).roundToIntegral(dec128, y, bid.RoundingDirection(m)); got != want {
 				t.Fatalf("dispatch %s mode %d: got %x want %x", text, m, got, want)
 			}
 		}
 		var deferred decimal64
 		func() { defer func(v decimal64) { deferred = dec.Trunc(v) }(d64(x)) }()
-		if got, want := b64(deferred), (reference{}).roundToIntegral(dec64, x, bid.TowardZero); got != want {
+		if got, want := b64(deferred), (reference{}).roundToIntegral(dec64, x, bid.RoundTowardZero); got != want {
 			t.Fatalf("defer %s: got %x want %x", text, got, want)
 		}
 		c := make(chan decimal128)
 		go func(v decimal128) { c <- dec.RoundToEven(v) }(d128(y))
-		if got, want := b128(<-c), (reference{}).roundToIntegral(dec128, y, bid.ToNearestEven); got != want {
+		if got, want := b128(<-c), (reference{}).roundToIntegral(dec128, y, bid.RoundTiesToEven); got != want {
 			t.Fatalf("goroutine %s: got %x want %x", text, got, want)
 		}
 	}

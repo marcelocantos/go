@@ -25,35 +25,36 @@ type Decimal interface {
 	~decimal64 | ~decimal128
 }
 
-// A RoundingMode determines how a result that is not exactly representable
-// is rounded. The operators always round to nearest, ties to even.
-type RoundingMode byte
+// A RoundingDirection determines how a result that is not exactly
+// representable is rounded. The operators always round to nearest, ties to
+// even.
+type RoundingDirection byte
 
-// The rounding modes, with math/big's names and values, which the kernel's
-// Mode shares.
+// The rounding directions, with IEEE 754-2019's names and math/big's values,
+// which the kernel's RoundingDirection shares.
 const (
-	ToNearestEven RoundingMode = iota // to nearest, ties to even
-	ToNearestAway                     // to nearest, ties away from zero
-	ToZero                            // toward zero
-	AwayFromZero                      // away from zero
-	ToNegativeInf                     // toward -Inf
-	ToPositiveInf                     // toward +Inf
+	RoundTiesToEven     RoundingDirection = iota // to nearest, ties to even
+	RoundTiesToAway                              // to nearest, ties away from zero
+	RoundTowardZero                              // toward zero
+	RoundAwayFromZero                            // away from zero
+	RoundTowardNegative                          // toward -Inf
+	RoundTowardPositive                          // toward +Inf
 )
 
-func (m RoundingMode) mode() bid.Mode {
+func (m RoundingDirection) direction() bid.RoundingDirection {
 	switch m {
-	case ToNearestAway:
-		return bid.ToNearestAway
-	case ToZero:
-		return bid.TowardZero
-	case AwayFromZero:
-		return bid.AwayFromZero
-	case ToPositiveInf:
-		return bid.TowardPositive
-	case ToNegativeInf:
-		return bid.TowardNegative
+	case RoundTiesToAway:
+		return bid.RoundTiesToAway
+	case RoundTowardZero:
+		return bid.RoundTowardZero
+	case RoundAwayFromZero:
+		return bid.RoundAwayFromZero
+	case RoundTowardPositive:
+		return bid.RoundTowardPositive
+	case RoundTowardNegative:
+		return bid.RoundTowardNegative
 	}
-	return bid.ToNearestEven
+	return bid.RoundTiesToEven
 }
 
 // is64 reports whether x is a decimal64.
@@ -284,21 +285,21 @@ func Dim[D Decimal](x, y D) D {
 }
 
 // Trunc returns the integer value of x, rounding toward zero.
-func Trunc[D Decimal](x D) D { return integral(x, bid.TowardZero) }
+func Trunc[D Decimal](x D) D { return integral(x, bid.RoundTowardZero) }
 
 // Floor returns the greatest integer value less than or equal to x.
-func Floor[D Decimal](x D) D { return integral(x, bid.TowardNegative) }
+func Floor[D Decimal](x D) D { return integral(x, bid.RoundTowardNegative) }
 
 // Ceil returns the least integer value greater than or equal to x.
-func Ceil[D Decimal](x D) D { return integral(x, bid.TowardPositive) }
+func Ceil[D Decimal](x D) D { return integral(x, bid.RoundTowardPositive) }
 
 // Round returns the nearest integer, rounding half away from zero.
-func Round[D Decimal](x D) D { return integral(x, bid.ToNearestAway) }
+func Round[D Decimal](x D) D { return integral(x, bid.RoundTiesToAway) }
 
 // RoundToEven returns the nearest integer, rounding ties to even.
-func RoundToEven[D Decimal](x D) D { return integral(x, bid.ToNearestEven) }
+func RoundToEven[D Decimal](x D) D { return integral(x, bid.RoundTiesToEven) }
 
-func integral[D Decimal](x D, mode bid.Mode) D {
+func integral[D Decimal](x D, mode bid.RoundingDirection) D {
 	if is64(x) {
 		return D(integral64(decimal64(x), mode))
 	}
@@ -365,11 +366,11 @@ func FMA[D Decimal](x, y, z D) D {
 }
 
 func fma64(x, y, z decimal64) decimal64 {
-	return BID64frombits(bid.FMA64(BID64bits(x), BID64bits(y), BID64bits(z), bid.ToNearestEven))
+	return BID64frombits(bid.FMA64(BID64bits(x), BID64bits(y), BID64bits(z), bid.RoundTiesToEven))
 }
 
 func fma128(x, y, z decimal128) decimal128 {
-	return fromUBD(bid.UBDFMA128(ubdWords(x), ubdWords(y), ubdWords(z), bid.ToNearestEven))
+	return fromUBD(bid.UBDFMA128(ubdWords(x), ubdWords(y), ubdWords(z), bid.RoundTiesToEven))
 }
 
 // Quantize returns x rounded to the quantum of y, to nearest with ties to
@@ -384,11 +385,11 @@ func fma128(x, y, z decimal128) decimal128 {
 //	Quantize(±Inf, y) = NaN, for finite y
 //	Quantize(x, ±Inf) = NaN, for finite x
 //	Quantize(x, y) = NaN, if the result does not fit the format
-func Quantize[D Decimal](x, y D) D { return QuantizeMode(x, y, ToNearestEven) }
+func Quantize[D Decimal](x, y D) D { return QuantizeMode(x, y, RoundTiesToEven) }
 
 // QuantizeMode is Quantize with the rounding mode given by mode: for example,
-// QuantizeMode(x, 0.01, ToNearestAway) rounds half a cent up in magnitude.
-func QuantizeMode[D Decimal](x, y D, mode RoundingMode) D {
+// QuantizeMode(x, 0.01, RoundTiesToAway) rounds half a cent up in magnitude.
+func QuantizeMode[D Decimal](x, y D, mode RoundingDirection) D {
 	if is64(x) {
 		return D(quantize64(decimal64(x), decimal64(y), mode))
 	}
@@ -449,32 +450,32 @@ func reduce128(x decimal128) decimal128 {
 // Concrete entry points keep the generic dispatch small enough to inline.
 // ARM64 and AMD64 recognize these calls and lower bounded BID cases directly;
 // these bodies are the portable fallback, including DPD conversion.
-func integral64(x decimal64, mode bid.Mode) decimal64 {
+func integral64(x decimal64, mode bid.RoundingDirection) decimal64 {
 	return BID64frombits(bid.RoundToIntegral64(BID64bits(x), mode))
 }
-func integral128(x decimal128, mode bid.Mode) decimal128 {
+func integral128(x decimal128, mode bid.RoundingDirection) decimal128 {
 	return fromUBD(bid.UBDRoundToIntegral128(ubdWords(x), mode))
 }
-func quantize64(x, y decimal64, mode RoundingMode) decimal64 {
-	return BID64frombits(bid.Quantize64(BID64bits(x), BID64bits(y), mode.mode()))
+func quantize64(x, y decimal64, mode RoundingDirection) decimal64 {
+	return BID64frombits(bid.Quantize64(BID64bits(x), BID64bits(y), mode.direction()))
 }
-func quantize128(x, y decimal128, mode RoundingMode) decimal128 {
-	return fromUBD(bid.UBDQuantizeMode128(ubdWords(x), ubdWords(y), mode.mode()))
+func quantize128(x, y decimal128, mode RoundingDirection) decimal128 {
+	return fromUBD(bid.UBDQuantizeMode128(ubdWords(x), ubdWords(y), mode.direction()))
 }
 
 // QuoQuantize returns x / y rounded once, in mode, to the quantum of q.
-func QuoQuantize[D Decimal](x, y, q D, mode RoundingMode) D {
+func QuoQuantize[D Decimal](x, y, q D, mode RoundingDirection) D {
 	if is64(x) {
 		return D(quoQuantize64(decimal64(x), decimal64(y), decimal64(q), mode))
 	}
 	return D(quoQuantize128(decimal128(x), decimal128(y), decimal128(q), mode))
 }
 
-func quoQuantize64(x, y, q decimal64, mode RoundingMode) decimal64 {
-	return BID64frombits(bid.QuoQuantize64(BID64bits(x), BID64bits(y), BID64bits(q), mode.mode()))
+func quoQuantize64(x, y, q decimal64, mode RoundingDirection) decimal64 {
+	return BID64frombits(bid.QuoQuantize64(BID64bits(x), BID64bits(y), BID64bits(q), mode.direction()))
 }
-func quoQuantize128(x, y, q decimal128, mode RoundingMode) decimal128 {
-	return fromUBD(bid.UBDQuoQuantize128(ubdWords(x), ubdWords(y), ubdWords(q), mode.mode()))
+func quoQuantize128(x, y, q decimal128, mode RoundingDirection) decimal128 {
+	return fromUBD(bid.UBDQuoQuantize128(ubdWords(x), ubdWords(y), ubdWords(q), mode.direction()))
 }
 
 // Decompose returns the sign, coefficient and exponent of a finite x, with
@@ -514,10 +515,10 @@ func Compose[D Decimal](neg bool, hi, lo uint64, exp int) D {
 }
 
 func compose64(neg bool, hi, lo uint64, exp int) decimal64 {
-	b, _ := bid.RoundWide64(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.ToNearestEven)
+	b, _ := bid.RoundWide64(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
 	return BID64frombits(b)
 }
 func compose128(neg bool, hi, lo uint64, exp int) decimal128 {
-	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.ToNearestEven)
+	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
 	return fromUBD(r)
 }

@@ -11,7 +11,7 @@ import "math/bits"
 // mul64 returns x × y rounded in mode. Word operands with a short product
 // are multiplied inline by mulShort64, and every other operand takes
 // mulSlow64; see "Inline fast paths" in the package documentation.
-func mul64(x, y coef64, mode Mode) coef64 {
+func mul64(x, y coef64, mode RoundingDirection) coef64 {
 	if r, ok := mulShort64(x, y); ok {
 		return r
 	}
@@ -40,7 +40,7 @@ func mul64(x, y coef64, mode Mode) coef64 {
 // an exponent within the format is exact there, and the sign of a zero
 // product is the exclusive or of the signs either way. A product or
 // exponent outside the format falls through.
-func mulLong64(x, y coef64, mode Mode) coef64 {
+func mulLong64(x, y coef64, mode RoundingDirection) coef64 {
 	var yneg, yok bool
 	var yw uint64
 	var ye int
@@ -116,13 +116,13 @@ func mulLong64(x, y coef64, mode Mode) coef64 {
 // The compiler calls this function directly, so its parameters and result
 // are a contract with it: see the end of "Inline fast paths" in the package
 // documentation.
-func mulSlow64(x, y uint64, mode Mode) uint64 {
+func mulSlow64(x, y uint64, mode RoundingDirection) uint64 {
 	xc, xe := fields64(x)
 	yc, ye := fields64(y)
 	// Operands that are not finite and canonical, and the directed modes.
 	// These are branches on the kind of the operands, and they measured
 	// faster than one test of the bits of all five (5 percent).
-	if xc > MaxCoeff64 || yc > MaxCoeff64 || xe >= specialExp64 || ye >= specialExp64 || mode > ToNearestAway {
+	if xc > MaxCoeff64 || yc > MaxCoeff64 || xe >= specialExp64 || ye >= specialExp64 || mode > RoundTiesToAway {
 		return mulLong64(x, y, mode)
 	}
 	sign := (x ^ y) & SignMask64
@@ -154,7 +154,7 @@ func mulSlow64(x, y uint64, mode Mode) uint64 {
 	if r >= d {
 		q, r = q+1, r-d
 	}
-	if r == 0 && mode == ToNearestEven {
+	if r == 0 && mode == RoundTiesToEven {
 		q &^= 1 // a tie: the even neighbour is the one below
 	}
 	if r, ok := packSign64(sign, q, exp+int(e.j)-int(bw)); ok {

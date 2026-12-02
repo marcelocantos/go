@@ -14,8 +14,8 @@ import (
 // and exponent, and that zero is what comes back.
 func TestMinMaxNonCanonical(t *testing.T) {
 	const nonCanonical uint64 = 0x6c70000000000000 | (1<<51 - 1) // exponent 0
-	one, _ := bid.Parse64("1", bid.ToNearestEven)
-	zero, _ := bid.Parse64("0", bid.ToNearestEven)
+	one, _ := bid.Parse64("1", bid.RoundTiesToEven)
+	zero, _ := bid.Parse64("0", bid.RoundTiesToEven)
 	if got := bid.Min64(nonCanonical, one); got != zero {
 		t.Errorf("Min64(non-canonical zero, 1) = %#x, want %#x", got, zero)
 	}

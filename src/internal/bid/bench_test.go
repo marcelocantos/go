@@ -64,7 +64,7 @@ var (
 
 const (
 	poolSize = 1024 // a power of two: the loops index with i&(len-1)
-	rne      = bid.ToNearestEven
+	rne      = bid.RoundTiesToEven
 )
 
 var benchSink any
@@ -460,8 +460,8 @@ func benchRowList() benchRows {
 		func(x, y bits) bits { return bid.Add128(x, y, rne) },
 		func(x, y float64) float64 { return x + y })
 	reg2(&rs, "Add", "far", bo.far,
-		func(x, y uint64) uint64 { return bid.Add64(x, y, bid.TowardZero) },
-		func(x, y bits) bits { return bid.Add128(x, y, bid.TowardZero) },
+		func(x, y uint64) uint64 { return bid.Add64(x, y, bid.RoundTowardZero) },
+		func(x, y bits) bits { return bid.Add128(x, y, bid.RoundTowardZero) },
 		func(x, y float64) float64 { return x + y })
 	reg2(&rs, "Sub", "mixed", bo.addMix,
 		func(x, y uint64) uint64 { return bid.Sub64(x, y, rne) },
@@ -502,8 +502,8 @@ func benchRowList() benchRows {
 		func(x, y, z bits) bits { return bid.FMA128(x, y, z, rne) },
 		func(x, y, z float64) float64 { return math.FMA(x, y, z) })
 	reg3(&rs, "FMA", "far", bo.farFMA,
-		func(x, y, z uint64) uint64 { return bid.FMA64(x, y, z, bid.TowardZero) },
-		func(x, y, z bits) bits { return bid.FMA128(x, y, z, bid.TowardZero) },
+		func(x, y, z uint64) uint64 { return bid.FMA64(x, y, z, bid.RoundTowardZero) },
+		func(x, y, z bits) bits { return bid.FMA128(x, y, z, bid.RoundTowardZero) },
 		func(x, y, z float64) float64 { return math.FMA(x, y, z) })
 	for _, c := range []struct {
 		class string
@@ -526,8 +526,8 @@ func benchRowList() benchRows {
 	// the cent, half up.
 	reg3(&rs, "QuoQuantize", "money", fixedOpnds(
 		[3]string{"18375.0000000", "18375.0000000"}, [3]string{"12", "12"}, [3]string{"0.01", "0.01"}, 18375, 12, 0.01),
-		func(x, y, q uint64) uint64 { return bid.QuoQuantize64(x, y, q, bid.ToNearestAway) },
-		func(x, y, q bits) bits { return bid.QuoQuantize128(x, y, q, bid.ToNearestAway) },
+		func(x, y, q uint64) uint64 { return bid.QuoQuantize64(x, y, q, bid.RoundTiesToAway) },
+		func(x, y, q bits) bits { return bid.QuoQuantize128(x, y, q, bid.RoundTiesToAway) },
 		(func(x, y, z float64) float64)(nil))
 	reg1(&rs, "Reduce", "mixed", mixed, bid.Reduce64, bid.Reduce128, (func(float64) float64)(nil))
 	reg2(&rs, "SameQuantum", "mixed", mixed, bid.SameQuantum64, bid.SameQuantum128, (func(x, y float64) bool)(nil))
@@ -618,21 +618,21 @@ func benchRowList() benchRows {
 		rs.add("Round", "64", c.class, "Round64", func(b *testing.B) {
 			var s uint64
 			for i := 0; i < b.N; i++ {
-				s, _ = bid.Round64(i&1 != 0, c.c64, c.e64, c.sticky, bid.Mode(i%6))
+				s, _ = bid.Round64(i&1 != 0, c.c64, c.e64, c.sticky, bid.RoundingDirection(i%6))
 			}
 			benchSink = s
 		})
 		rs.add("Round", "128", c.class, "Round128", func(b *testing.B) {
 			var s bits
 			for i := 0; i < b.N; i++ {
-				s, _ = bid.Round128(i&1 != 0, coeff, c.e128, c.sticky, bid.Mode(i%6))
+				s, _ = bid.Round128(i&1 != 0, coeff, c.e128, c.sticky, bid.RoundingDirection(i%6))
 			}
 			benchSink = s
 		})
 		rs.add("RoundWide", "64", c.class, "RoundWide64", func(b *testing.B) {
 			var s uint64
 			for i := 0; i < b.N; i++ {
-				s, _ = bid.RoundWide64(i&1 != 0, coeff, c.e64, c.sticky, bid.Mode(i%6))
+				s, _ = bid.RoundWide64(i&1 != 0, coeff, c.e64, c.sticky, bid.RoundingDirection(i%6))
 			}
 			benchSink = s
 		})
@@ -747,13 +747,13 @@ func benchRowList() benchRows {
 		e64   int
 		c128  string
 		e128  int
-		mode  bid.Mode
+		mode  bid.RoundingDirection
 	}{
 		{"short", "12345", -2, "12345", -2, rne},
 		{"long", "1234567890123456", -10, "1234567890123456789012345678901234", -30, rne},
 		{"subnormal", "1234567890123456", -340, "1234567890123456789012345678901234", -350, rne},
-		{"directed", "1234567890123456", -10, "1234567890123456789012345678901234", -30, bid.TowardZero},
-		{"directed-extreme", "1234567890123456", 293, "1234567890123456789012345678901234", 270, bid.TowardZero},
+		{"directed", "1234567890123456", -10, "1234567890123456789012345678901234", -30, bid.RoundTowardZero},
+		{"directed-extreme", "1234567890123456", 293, "1234567890123456789012345678901234", 270, bid.RoundTowardZero},
 		{"far", "1234567890123456", 369, "1234567890123456789012345678901234", 5000, rne},
 	}
 	for _, c := range floatFromCases {

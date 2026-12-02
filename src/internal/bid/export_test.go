@@ -157,14 +157,22 @@ func UBDQuantizeTTE128(x, y Uint128) Uint128 {
 }
 func UBDRoundToIntegralTTE128(x Uint128) Uint128 { return ubdOut(ubdRoundToIntegralTTE128(ubdIn(x))) }
 
-func UBDAddRnd128(x, y Uint128, m Mode) Uint128 { return ubdOut(ubdAddRnd128(ubdIn(x), ubdIn(y), m)) }
-func UBDSubRnd128(x, y Uint128, m Mode) Uint128 { return ubdOut(ubdSubRnd128(ubdIn(x), ubdIn(y), m)) }
-func UBDMulRnd128(x, y Uint128, m Mode) Uint128 { return ubdOut(ubdMulRnd128(ubdIn(x), ubdIn(y), m)) }
-func UBDDivRnd128(x, y Uint128, m Mode) Uint128 { return ubdOut(ubdDivRnd128(ubdIn(x), ubdIn(y), m)) }
-func UBDQuantizeRnd128(x, y Uint128, m Mode) Uint128 {
+func UBDAddRnd128(x, y Uint128, m RoundingDirection) Uint128 {
+	return ubdOut(ubdAddRnd128(ubdIn(x), ubdIn(y), m))
+}
+func UBDSubRnd128(x, y Uint128, m RoundingDirection) Uint128 {
+	return ubdOut(ubdSubRnd128(ubdIn(x), ubdIn(y), m))
+}
+func UBDMulRnd128(x, y Uint128, m RoundingDirection) Uint128 {
+	return ubdOut(ubdMulRnd128(ubdIn(x), ubdIn(y), m))
+}
+func UBDDivRnd128(x, y Uint128, m RoundingDirection) Uint128 {
+	return ubdOut(ubdDivRnd128(ubdIn(x), ubdIn(y), m))
+}
+func UBDQuantizeRnd128(x, y Uint128, m RoundingDirection) Uint128 {
 	return ubdOut(ubdQuantizeRnd128(ubdIn(x), ubdIn(y), m))
 }
-func UBDRoundToIntegralRnd128(x Uint128, m Mode) Uint128 {
+func UBDRoundToIntegralRnd128(x Uint128, m RoundingDirection) Uint128 {
 	return ubdOut(ubdRoundToIntegralRnd128(ubdIn(x), m))
 }
 
@@ -238,7 +246,7 @@ var (
 // Parse64 and Parse128 with them. Kept in step with those tails by hand;
 // the comparison on words, syntax errors and long numerals would show a
 // drift.
-func ParseLong64(s string, mode Mode) (uint64, Status) {
+func ParseLong64(s string, mode RoundingDirection) (uint64, Status) {
 	n := scanDecimal(s, Precision64+1)
 	switch n.kind {
 	case scanSyntax:
@@ -255,7 +263,7 @@ func ParseLong64(s string, mode Mode) (uint64, Status) {
 	return round64(n.neg, cWide64(n.mant), n.exp, class, mode, MinExp64)
 }
 
-func ParseLong128(s string, mode Mode) (Uint128, Status) {
+func ParseLong128(s string, mode RoundingDirection) (Uint128, Status) {
 	n := scanDecimal(s, Precision128+1)
 	switch n.kind {
 	case scanSyntax:

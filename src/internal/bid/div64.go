@@ -81,15 +81,15 @@ const (
 // The compiler calls this function directly, so its parameters and result
 // are a contract with it: see the end of "Inline fast paths" in the package
 // documentation.
-func div64(x, y uint64, mode Mode) uint64 {
+func div64(x, y uint64, mode RoundingDirection) uint64 {
 	a, b, exp, sign, first := divPair64(x, y)
-	if !first || mode > ToNearestAway {
+	if !first || mode > RoundTiesToAway {
 		// The second form, the special values and the directed modes. A
 		// coefficient of the second form is one of 16 digits from 2^53
 		// up, and is decoded again here; the rest are divLong64's.
 		_, ca, xe, okx := unpackWordCanon64(x)
 		_, cb, ye, oky := unpackWordCanon64(y)
-		if !okx || !oky || mode > ToNearestAway {
+		if !okx || !oky || mode > RoundTiesToAway {
 			return divLong64(x, y, mode)
 		}
 		a, b, exp = ca, cb, xe-ye
@@ -147,7 +147,7 @@ func div64(x, y uint64, mode Mode) uint64 {
 		}
 		return div64Exact(x, y, mode, q, k, first, exp, sign)
 	}
-	if rem == 0 && b&1 == 0 && mode != ToNearestAway {
+	if rem == 0 && b&1 == 0 && mode != RoundTiesToAway {
 		q &^= 1 // a tie: the even neighbour is the one below
 	}
 	if r, ok := packQuotient64(q, exp-k, sign); ok {
@@ -169,7 +169,7 @@ func div64Estimate(a, b uint64, k int) uint64 {
 // outside the range. It is a function of its own so that div64 calls
 // nothing on its way to an inexact result and keeps every value in a
 // register.
-func div64Exact(x, y uint64, mode Mode, q uint64, k, first, exp int, sign uint64) uint64 {
+func div64Exact(x, y uint64, mode RoundingDirection, q uint64, k, first, exp int, sign uint64) uint64 {
 	if k > 0 {
 		q, k = strip64(q, k, first)
 	}
@@ -281,7 +281,7 @@ var pow10f = [32]float64{
 // Precision64 trailing zeros, and the attempt and the steps stay within the
 // smaller of k and Precision64+1, which keeps every power of ten within the
 // coefficient table.
-func divLong64(x, y coef64, mode Mode) coef64 {
+func divLong64(x, y coef64, mode RoundingDirection) coef64 {
 	xneg, xc, xe, xok := unpackFirst64(x)
 	xk := KindFinite
 	if !xok {
@@ -348,7 +348,7 @@ func divLong64(x, y coef64, mode Mode) coef64 {
 		exp := xe - ye - k
 		face := MinExp64 < exp && exp <= MaxExp64 && exp+Precision64-1 >= Emin64
 		var rem coef64
-		if face && (mode <= ToNearestAway || mode > TowardPositive) {
+		if face && (mode <= RoundTiesToAway || mode > RoundTowardPositive) {
 			// To nearest, inside the exponent range of roundFace64's proof:
 			// the dividend is biased by half the divisor, and the quotient
 			// of n + ⌊yc/2⌋ by yc is the quotient of n by yc rounded to
@@ -367,7 +367,7 @@ func divLong64(x, y coef64, mode Mode) coef64 {
 			var rb coef64
 			q, rb = cDivFull64(nb, yc)
 			if !cEq64(rb, half) {
-				if cIsZero64(rb) && !cOdd64(yc) && mode != ToNearestAway {
+				if cIsZero64(rb) && !cOdd64(yc) && mode != RoundTiesToAway {
 					q = cEven64(q)
 				}
 				return roundFace64(neg, q, exp, classZero, mode)

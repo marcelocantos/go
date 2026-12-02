@@ -267,16 +267,16 @@ func TestUBDConversion(t *testing.T) {
 // this checks the TTE entries' word paths against the general paths.
 func TestUBDKernel(t *testing.T) {
 	pool := ubdPool128(t)
-	// The six modes and two outside them, which behave as ToNearestEven.
-	modes := append(append([]bid.Mode{}, inlineModes...), 6, 255)
+	// The six modes and two outside them, which behave as RoundTiesToEven.
+	modes := append(append([]bid.RoundingDirection{}, inlineModes...), 6, 255)
 	if testing.Short() {
-		modes = []bid.Mode{bid.ToNearestEven, bid.TowardNegative, 6}
+		modes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardNegative, 6}
 	}
 
-	// Each rounding operation has a TTE entry, checked at ToNearestEven,
+	// Each rounding operation has a TTE entry, checked at RoundTiesToEven,
 	// and an Rnd entry, checked in every mode.
 	type tte = func(x, y bid.Uint128) bid.Uint128
-	type rnd = func(x, y bid.Uint128, mode bid.Mode) bid.Uint128
+	type rnd = func(x, y bid.Uint128, mode bid.RoundingDirection) bid.Uint128
 	ops := []struct {
 		name     string
 		tte      tte
@@ -298,7 +298,7 @@ func TestUBDKernel(t *testing.T) {
 			t.Errorf("too many errors")
 		}
 	}
-	check := func(name string, x, y bid.Uint128, mode bid.Mode, got, want bid.Uint128) {
+	check := func(name string, x, y bid.Uint128, mode bid.RoundingDirection, got, want bid.Uint128) {
 		t.Helper()
 		mustWellFormed128(t, name, got)
 		if got != want {
@@ -310,8 +310,8 @@ func TestUBDKernel(t *testing.T) {
 
 	for _, x := range pool {
 		bx := bid.BIDFromUBD128(x)
-		check("ubdRoundToIntegralTTE128", x, bid.Uint128{}, bid.ToNearestEven,
-			bid.UBDRoundToIntegralTTE128(x), bid.UBDFromBID128(bid.RoundToIntegral128(bx, bid.ToNearestEven)))
+		check("ubdRoundToIntegralTTE128", x, bid.Uint128{}, bid.RoundTiesToEven,
+			bid.UBDRoundToIntegralTTE128(x), bid.UBDFromBID128(bid.RoundToIntegral128(bx, bid.RoundTiesToEven)))
 		for _, mode := range modes {
 			check("ubdRoundToIntegralRnd128", x, bid.Uint128{}, mode,
 				bid.UBDRoundToIntegralRnd128(x, mode), bid.UBDFromBID128(bid.RoundToIntegral128(bx, mode)))
@@ -319,10 +319,10 @@ func TestUBDKernel(t *testing.T) {
 		if got, want := bid.UBDKey128(bid.UBD128{Lo: x.Lo, Hi: x.Hi}), bid.Key128(bx); got != want {
 			fail("UBDKey128(%#x) = %+v, want %+v", x, got, want)
 		}
-		if got, want := bid.UBDInt64From128(ubdValue(x)), first(bid.Int64From128(bx, bid.TowardZero)); got != want {
+		if got, want := bid.UBDInt64From128(ubdValue(x)), first(bid.Int64From128(bx, bid.RoundTowardZero)); got != want {
 			fail("ubdInt64From128(%#x) = %d, want %d", x, got, want)
 		}
-		if got, want := bid.UBDUint64From128(ubdValue(x)), first(bid.Uint64From128(bx, bid.TowardZero)); got != want {
+		if got, want := bid.UBDUint64From128(ubdValue(x)), first(bid.Uint64From128(bx, bid.RoundTowardZero)); got != want {
 			fail("ubdUint64From128(%#x) = %d, want %d", x, got, want)
 		}
 		for _, y := range pool {
@@ -335,10 +335,10 @@ func TestUBDKernel(t *testing.T) {
 			if got, want := bid.UBDPredicates128(x, y), [5]bool{wok && wc == 0, wok && wc < 0, wok && wc <= 0, wok && wc > 0, wok && wc >= 0}; got != want {
 				fail("predicate entries (==, <, <=, >, >=) on %#x, %#x = %v, want %v", x, y, got, want)
 			}
-			check("ubdMin128", x, y, bid.ToNearestEven, ubdWords(bid.UBDMin128(ubdValue(x), ubdValue(y))), bid.UBDFromBID128(bid.Min128(bx, by)))
-			check("ubdMax128", x, y, bid.ToNearestEven, ubdWords(bid.UBDMax128(ubdValue(x), ubdValue(y))), bid.UBDFromBID128(bid.Max128(bx, by)))
+			check("ubdMin128", x, y, bid.RoundTiesToEven, ubdWords(bid.UBDMin128(ubdValue(x), ubdValue(y))), bid.UBDFromBID128(bid.Min128(bx, by)))
+			check("ubdMax128", x, y, bid.RoundTiesToEven, ubdWords(bid.UBDMax128(ubdValue(x), ubdValue(y))), bid.UBDFromBID128(bid.Max128(bx, by)))
 			for _, op := range ops {
-				check("ubd"+op.name+"TTE128", x, y, bid.ToNearestEven, op.tte(x, y), bid.UBDFromBID128(op.ref(bx, by, bid.ToNearestEven)))
+				check("ubd"+op.name+"TTE128", x, y, bid.RoundTiesToEven, op.tte(x, y), bid.UBDFromBID128(op.ref(bx, by, bid.RoundTiesToEven)))
 				for _, mode := range modes {
 					check("ubd"+op.name+"Rnd128", x, y, mode, op.rnd(x, y, mode), bid.UBDFromBID128(op.ref(bx, by, mode)))
 				}
@@ -364,9 +364,9 @@ func TestUBDMathDecimal(t *testing.T) {
 	pool := ubdPool128(t)
 	u := func(x bid.Uint128) bid.UBD128 { return bid.UBD128{Lo: x.Lo, Hi: x.Hi} }
 	w := func(r bid.UBD128) bid.Uint128 { return bid.Uint128{Hi: r.Hi, Lo: r.Lo} }
-	modes := append(append([]bid.Mode{}, inlineModes...), 6)
+	modes := append(append([]bid.RoundingDirection{}, inlineModes...), 6)
 	if testing.Short() {
-		modes = []bid.Mode{bid.ToNearestEven, bid.TowardZero}
+		modes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardZero}
 	}
 	errs := 0
 	check := func(name string, args []bid.Uint128, got bid.UBD128, want bid.Uint128) {
@@ -380,7 +380,7 @@ func TestUBDMathDecimal(t *testing.T) {
 	}
 	var thirds []bid.Uint128
 	for _, s := range []string{"0.01", "1", "1E+3", "1E-20", "0", "-7.5", "123456789012345678901234567890.1234", "Inf", "NaN"} {
-		x, _ := bid.Parse128(s, bid.ToNearestEven)
+		x, _ := bid.Parse128(s, bid.RoundTiesToEven)
 		thirds = append(thirds, bid.UBDFromBID128(x))
 	}
 	// Parse reads "sNaN" as a quiet NaN: a signaling one is built.
@@ -436,7 +436,7 @@ func TestUBDMathDecimal(t *testing.T) {
 // every mode, and the UBD operand pool and random decimals to both binary
 // formats.
 func TestUBDFloat(t *testing.T) {
-	modes := append(append([]bid.Mode{}, inlineModes...), 6)
+	modes := append(append([]bid.RoundingDirection{}, inlineModes...), 6)
 	n := 200_000
 	if testing.Short() {
 		n = 20_000
@@ -585,7 +585,7 @@ func TestUBDWidenNarrow(t *testing.T) {
 			fail("UBDWiden128(%#x) = %#x, want %#x", x, got, want)
 		}
 	}
-	modes := append(append([]bid.Mode{}, inlineModes...), 6)
+	modes := append(append([]bid.RoundingDirection{}, inlineModes...), 6)
 	xs := ubdPool128(t)
 	for range n {
 		var x bid.Uint128
@@ -637,7 +637,7 @@ func TestUBDFMAGaps(t *testing.T) {
 		}
 		return new(big.Int).Rsh(c, 64).Uint64(), new(big.Int).And(c, new(big.Int).SetUint64(math.MaxUint64)).Uint64()
 	}
-	modes := []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.TowardNegative, bid.TowardPositive}
+	modes := []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardNegative, bid.RoundTowardPositive}
 	n := 400000
 	if testing.Short() {
 		n = 40000

@@ -12,23 +12,23 @@ package runtime
 
 import "internal/bid"
 
-func di64tod64(x int64) uint64  { return to64(bid.Int64To64(x, bid.ToNearestEven)) }
-func du64tod64(x uint64) uint64 { return to64(bid.Uint64To64(x, bid.ToNearestEven)) }
+func di64tod64(x int64) uint64  { return to64(bid.Int64To64(x, bid.RoundTiesToEven)) }
+func du64tod64(x uint64) uint64 { return to64(bid.Uint64To64(x, bid.RoundTiesToEven)) }
 
 func dd64toi64(x uint64) int64 {
-	z, _ := bid.Int64From64(from64(x), bid.TowardZero)
+	z, _ := bid.Int64From64(from64(x), bid.RoundTowardZero)
 	return z
 }
 
 func dd64tou64(x uint64) uint64 {
-	z, _ := bid.Uint64From64(from64(x), bid.TowardZero)
+	z, _ := bid.Uint64From64(from64(x), bid.RoundTowardZero)
 	return z
 }
 
-func df32tod64(x float32) uint64 { return to64(bid.Float32To64(x, bid.ToNearestEven)) }
-func df64tod64(x float64) uint64 { return to64(bid.Float64To64(x, bid.ToNearestEven)) }
-func dd64tof32(x uint64) float32 { return bid.Float32From64(from64(x), bid.ToNearestEven) }
-func dd64tof64(x uint64) float64 { return bid.Float64From64(from64(x), bid.ToNearestEven) }
+func df32tod64(x float32) uint64 { return to64(bid.Float32To64(x, bid.RoundTiesToEven)) }
+func df64tod64(x float64) uint64 { return to64(bid.Float64To64(x, bid.RoundTiesToEven)) }
+func dd64tof32(x uint64) float32 { return bid.Float32From64(from64(x), bid.RoundTiesToEven) }
+func dd64tof64(x uint64) float64 { return bid.Float64From64(from64(x), bid.RoundTiesToEven) }
 
 func di64tod128(x int64) (hi, lo uint64) {
 	z := bid.Int64To128(x)
@@ -49,19 +49,19 @@ func dd128tou64(hi, lo uint64) uint64 {
 }
 
 func df32tod128(x float32) (hi, lo uint64) {
-	return fromUBD128(bid.UBDFloat32To128(x, bid.ToNearestEven))
+	return fromUBD128(bid.UBDFloat32To128(x, bid.RoundTiesToEven))
 }
 
 func df64tod128(x float64) (hi, lo uint64) {
-	return fromUBD128(bid.UBDFloat64To128(x, bid.ToNearestEven))
+	return fromUBD128(bid.UBDFloat64To128(x, bid.RoundTiesToEven))
 }
 
 func dd128tof32(hi, lo uint64) float32 {
-	return bid.UBDFloat32From128(ubd128(hi, lo), bid.ToNearestEven)
+	return bid.UBDFloat32From128(ubd128(hi, lo), bid.RoundTiesToEven)
 }
 
 func dd128tof64(hi, lo uint64) float64 {
-	return bid.UBDFloat64From128(ubd128(hi, lo), bid.ToNearestEven)
+	return bid.UBDFloat64From128(ubd128(hi, lo), bid.RoundTiesToEven)
 }
 
 func dd64tod128(x uint64) (hi, lo uint64) {
@@ -69,5 +69,5 @@ func dd64tod128(x uint64) (hi, lo uint64) {
 }
 
 func dd128tod64(hi, lo uint64) uint64 {
-	return to64(bid.UBDNarrow128(ubd128(hi, lo), bid.ToNearestEven))
+	return to64(bid.UBDNarrow128(ubd128(hi, lo), bid.RoundTiesToEven))
 }

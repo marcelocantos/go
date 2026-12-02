@@ -23,7 +23,7 @@ import "math/bits"
 // Precondition: m < 2^53 and e is a float64 exponent, in [-1074, 1023]
 // before the trailing zeros of m are moved into it; a float32 satisfies
 // both. The bounds of floatNat and of log10Pow2 rest on these.
-func fromFloat64(kind Kind, neg bool, m uint64, e int, mode Mode) coef64 {
+func fromFloat64(kind Kind, neg bool, m uint64, e int, mode RoundingDirection) coef64 {
 	switch kind {
 	case KindNaN:
 		return cNaN64()

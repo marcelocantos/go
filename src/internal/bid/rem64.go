@@ -174,6 +174,6 @@ func remScaled64(c coef64, k int, m coef64) coef64 {
 
 // remExact64 encodes an exact result, which remainder64 has shown fits.
 func remExact64(neg bool, c coef64, exp int) coef64 {
-	z, _ := round64(neg, cMulFull64(c, cPow1064(0)), exp, classZero, ToNearestEven, MinExp64)
+	z, _ := round64(neg, cMulFull64(c, cPow1064(0)), exp, classZero, RoundTiesToEven, MinExp64)
 	return z
 }

@@ -75,6 +75,6 @@ func result64(x coef64) coef64 {
 	if k == KindInf {
 		return cInf64(neg)
 	}
-	r, _ := round64(neg, wide64{Lo: c}, e, classZero, ToNearestEven, MinExp64)
+	r, _ := round64(neg, wide64{Lo: c}, e, classZero, RoundTiesToEven, MinExp64)
 	return r
 }

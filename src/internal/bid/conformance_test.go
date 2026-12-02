@@ -39,18 +39,18 @@ import (
 // to the field named by the vector's operation.
 type conformanceOps struct {
 	// arith.go
-	Add64, Sub64, Mul64, Div64     func(x, y uint64, mode bid.Mode) uint64
-	Add128, Sub128, Mul128, Div128 func(x, y bid.Uint128, mode bid.Mode) bid.Uint128
-	FMA64                          func(x, y, z uint64, mode bid.Mode) uint64
-	FMA128                         func(x, y, z bid.Uint128, mode bid.Mode) bid.Uint128
+	Add64, Sub64, Mul64, Div64     func(x, y uint64, mode bid.RoundingDirection) uint64
+	Add128, Sub128, Mul128, Div128 func(x, y bid.Uint128, mode bid.RoundingDirection) bid.Uint128
+	FMA64                          func(x, y, z uint64, mode bid.RoundingDirection) uint64
+	FMA128                         func(x, y, z bid.Uint128, mode bid.RoundingDirection) bid.Uint128
 	Rem64, Mod64                   func(x, y uint64) uint64
 	Rem128, Mod128                 func(x, y bid.Uint128) bid.Uint128
-	RoundToIntegral64              func(x uint64, mode bid.Mode) uint64
-	RoundToIntegral128             func(x bid.Uint128, mode bid.Mode) bid.Uint128
-	Quantize64                     func(x, y uint64, mode bid.Mode) uint64
-	Quantize128                    func(x, y bid.Uint128, mode bid.Mode) bid.Uint128
-	QuoQuantize64                  func(x, y, q uint64, mode bid.Mode) uint64
-	QuoQuantize128                 func(x, y, q bid.Uint128, mode bid.Mode) bid.Uint128
+	RoundToIntegral64              func(x uint64, mode bid.RoundingDirection) uint64
+	RoundToIntegral128             func(x bid.Uint128, mode bid.RoundingDirection) bid.Uint128
+	Quantize64                     func(x, y uint64, mode bid.RoundingDirection) uint64
+	Quantize128                    func(x, y bid.Uint128, mode bid.RoundingDirection) bid.Uint128
+	QuoQuantize64                  func(x, y, q uint64, mode bid.RoundingDirection) uint64
+	QuoQuantize128                 func(x, y, q bid.Uint128, mode bid.RoundingDirection) bid.Uint128
 	Reduce64                       func(x uint64) uint64
 	Reduce128                      func(x bid.Uint128) bid.Uint128
 	SameQuantum64                  func(x, y uint64) bool
@@ -61,9 +61,9 @@ type conformanceOps struct {
 	Min128, Max128                 func(x, y bid.Uint128) bid.Uint128
 
 	// round.go
-	Round64     func(neg bool, coeff uint64, exp int, sticky bool, mode bid.Mode) (uint64, bid.Status)
-	Round128    func(neg bool, coeff bid.Uint128, exp int, sticky bool, mode bid.Mode) (bid.Uint128, bid.Status)
-	RoundWide64 func(neg bool, coeff bid.Uint128, exp int, sticky bool, mode bid.Mode) (uint64, bid.Status)
+	Round64     func(neg bool, coeff uint64, exp int, sticky bool, mode bid.RoundingDirection) (uint64, bid.Status)
+	Round128    func(neg bool, coeff bid.Uint128, exp int, sticky bool, mode bid.RoundingDirection) (bid.Uint128, bid.Status)
+	RoundWide64 func(neg bool, coeff bid.Uint128, exp int, sticky bool, mode bid.RoundingDirection) (uint64, bid.Status)
 
 	// compare.go
 	Equal64, Less64, LessEqual64, TotalOrder64     func(x, y uint64) bool
@@ -75,33 +75,33 @@ type conformanceOps struct {
 
 	// convert.go
 	Widen         func(x uint64) bid.Uint128
-	Narrow        func(x bid.Uint128, mode bid.Mode) uint64
-	Int64To64     func(x int64, mode bid.Mode) uint64
+	Narrow        func(x bid.Uint128, mode bid.RoundingDirection) uint64
+	Int64To64     func(x int64, mode bid.RoundingDirection) uint64
 	Int64To128    func(x int64) bid.Uint128
-	Uint64To64    func(x uint64, mode bid.Mode) uint64
+	Uint64To64    func(x uint64, mode bid.RoundingDirection) uint64
 	Uint64To128   func(x uint64) bid.Uint128
-	Int64From64   func(x uint64, mode bid.Mode) (int64, bid.Status)
-	Int64From128  func(x bid.Uint128, mode bid.Mode) (int64, bid.Status)
-	Uint64From64  func(x uint64, mode bid.Mode) (uint64, bid.Status)
-	Uint64From128 func(x bid.Uint128, mode bid.Mode) (uint64, bid.Status)
+	Int64From64   func(x uint64, mode bid.RoundingDirection) (int64, bid.Status)
+	Int64From128  func(x bid.Uint128, mode bid.RoundingDirection) (int64, bid.Status)
+	Uint64From64  func(x uint64, mode bid.RoundingDirection) (uint64, bid.Status)
+	Uint64From128 func(x bid.Uint128, mode bid.RoundingDirection) (uint64, bid.Status)
 
 	// float.go
-	Float64To64    func(f float64, mode bid.Mode) uint64
-	Float64To128   func(f float64, mode bid.Mode) bid.Uint128
-	Float32To64    func(f float32, mode bid.Mode) uint64
-	Float32To128   func(f float32, mode bid.Mode) bid.Uint128
-	Float64From64  func(x uint64, mode bid.Mode) float64
-	Float64From128 func(x bid.Uint128, mode bid.Mode) float64
-	Float32From64  func(x uint64, mode bid.Mode) float32
-	Float32From128 func(x bid.Uint128, mode bid.Mode) float32
+	Float64To64    func(f float64, mode bid.RoundingDirection) uint64
+	Float64To128   func(f float64, mode bid.RoundingDirection) bid.Uint128
+	Float32To64    func(f float32, mode bid.RoundingDirection) uint64
+	Float32To128   func(f float32, mode bid.RoundingDirection) bid.Uint128
+	Float64From64  func(x uint64, mode bid.RoundingDirection) float64
+	Float64From128 func(x bid.Uint128, mode bid.RoundingDirection) float64
+	Float32From64  func(x uint64, mode bid.RoundingDirection) float32
+	Float32From128 func(x bid.Uint128, mode bid.RoundingDirection) float32
 
 	// string.go
 	Append64     func(dst []byte, x uint64) []byte
 	Append128    func(dst []byte, x bid.Uint128) []byte
 	AppendSci64  func(dst []byte, x uint64) []byte
 	AppendSci128 func(dst []byte, x bid.Uint128) []byte
-	Parse64      func(s string, mode bid.Mode) (uint64, bid.Status)
-	Parse128     func(s string, mode bid.Mode) (bid.Uint128, bid.Status)
+	Parse64      func(s string, mode bid.RoundingDirection) (uint64, bid.Status)
+	Parse128     func(s string, mode bid.RoundingDirection) (bid.Uint128, bid.Status)
 
 	// encoding.go
 	Unpack64  func(x uint64) (bid.Kind, bool, uint64, int)
@@ -203,17 +203,17 @@ var conformanceClasses = []string{
 	"clamp", "zero", "inf", "nan", "noncanon", "grammar",
 }
 
-// conformanceModes maps the mode token of a vector to a Mode. A token of
-// one or more digits is the Mode with that numeric value, so the suite can
-// name a Mode outside the six defined ones; "-" is for operations that
+// conformanceModes maps the mode token of a vector to a RoundingDirection. A token of
+// one or more digits is the RoundingDirection with that numeric value, so the suite can
+// name a RoundingDirection outside the six defined ones; "-" is for operations that
 // take no mode.
-var conformanceModes = map[string]bid.Mode{
-	"even":     bid.ToNearestEven,
-	"away":     bid.ToNearestAway,
-	"zero":     bid.TowardZero,
-	"awayzero": bid.AwayFromZero,
-	"up":       bid.TowardPositive,
-	"down":     bid.TowardNegative,
+var conformanceModes = map[string]bid.RoundingDirection{
+	"even":     bid.RoundTiesToEven,
+	"away":     bid.RoundTiesToAway,
+	"zero":     bid.RoundTowardZero,
+	"awayzero": bid.RoundAwayFromZero,
+	"up":       bid.RoundTowardPositive,
+	"down":     bid.RoundTowardNegative,
 }
 
 // A vector is one line of the suite: an operation, a mode, a boundary
@@ -221,7 +221,7 @@ var conformanceModes = map[string]bid.Mode{
 type vector struct {
 	pos   string
 	op    string
-	mode  bid.Mode
+	mode  bid.RoundingDirection
 	class string
 	args  []string
 	want  []string
@@ -790,12 +790,12 @@ func (ops *conformanceOps) eval(v *vector) (got, want []string, skipped bool, er
 	var run func()
 	switch v.op {
 	case "Add64", "Sub64", "Mul64", "Div64":
-		fn := map[string]func(x, y uint64, mode bid.Mode) uint64{"Add64": ops.Add64, "Sub64": ops.Sub64, "Mul64": ops.Mul64, "Div64": ops.Div64}[v.op]
+		fn := map[string]func(x, y uint64, mode bid.RoundingDirection) uint64{"Add64": ops.Add64, "Sub64": ops.Sub64, "Mul64": ops.Mul64, "Div64": ops.Div64}[v.op]
 		x, y := a.dec64(), a.dec64()
 		want = []string{w.wantDec64()}
 		run = func() { g(show64(fn(x, y, m))) }
 	case "Add128", "Sub128", "Mul128", "Div128":
-		fn := map[string]func(x, y bid.Uint128, mode bid.Mode) bid.Uint128{"Add128": ops.Add128, "Sub128": ops.Sub128, "Mul128": ops.Mul128, "Div128": ops.Div128}[v.op]
+		fn := map[string]func(x, y bid.Uint128, mode bid.RoundingDirection) bid.Uint128{"Add128": ops.Add128, "Sub128": ops.Sub128, "Mul128": ops.Mul128, "Div128": ops.Div128}[v.op]
 		x, y := a.dec128(), a.dec128()
 		want = []string{w.wantDec128()}
 		run = func() { g(show128(fn(x, y, m))) }
@@ -1170,7 +1170,7 @@ func loadConformance(t *testing.T) []vector {
 					t.Errorf("%s: unknown mode %q", pos, toks[1])
 					continue
 				}
-				v.mode = bid.Mode(n)
+				v.mode = bid.RoundingDirection(n)
 			}
 			arrow := -1
 			for i, tok := range toks {

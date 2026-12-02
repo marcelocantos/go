@@ -21,19 +21,19 @@ func BenchmarkMoney(b *testing.B) {
 	texts := []string{"1234.56", "78.90", "19.99", "3.00", "250.75", "0.05", "1000000.00", "7.25"}
 	var x64, y64, p64, c64 []uint64
 	var x128, y128, p128, c128 []bid.Uint128
-	cent64, _ := bid.Parse64("0.01", bid.ToNearestEven)
-	cent128, _ := bid.Parse128("0.01", bid.ToNearestEven)
+	cent64, _ := bid.Parse64("0.01", bid.RoundTiesToEven)
+	cent128, _ := bid.Parse128("0.01", bid.RoundTiesToEven)
 	for i := range texts {
-		x, _ := bid.Parse64(texts[i], bid.ToNearestEven)
-		y, _ := bid.Parse64(texts[(i+3)%len(texts)], bid.ToNearestEven)
+		x, _ := bid.Parse64(texts[i], bid.RoundTiesToEven)
+		y, _ := bid.Parse64(texts[(i+3)%len(texts)], bid.RoundTiesToEven)
 		x64, y64 = append(x64, x), append(y64, y)
-		p64, c64 = append(p64, bid.Mul64(x, y, bid.ToNearestEven)), append(c64, cent64)
-		xw, _ := bid.Parse128(texts[i], bid.ToNearestEven)
-		yw, _ := bid.Parse128(texts[(i+3)%len(texts)], bid.ToNearestEven)
+		p64, c64 = append(p64, bid.Mul64(x, y, bid.RoundTiesToEven)), append(c64, cent64)
+		xw, _ := bid.Parse128(texts[i], bid.RoundTiesToEven)
+		yw, _ := bid.Parse128(texts[(i+3)%len(texts)], bid.RoundTiesToEven)
 		x128, y128 = append(x128, xw), append(y128, yw)
-		p128, c128 = append(p128, bid.Mul128(xw, yw, bid.ToNearestEven)), append(c128, cent128)
+		p128, c128 = append(p128, bid.Mul128(xw, yw, bid.RoundTiesToEven)), append(c128, cent128)
 	}
-	const m = bid.ToNearestEven
+	const m = bid.RoundTiesToEven
 	b.Run("Add/64/same", func(b *testing.B) {
 		loop2(b, x64, y64, func(x, y uint64) uint64 { return bid.Add64(x, y, m) })
 	})

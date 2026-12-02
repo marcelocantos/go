@@ -61,7 +61,7 @@ func signed(neg bool, c *big.Int, exp, at int) *big.Int {
 // sum returns x + y rounded in mode; x and y are finite, and their
 // coefficients and exponents may lie outside the format (FMA passes the
 // exact product). See "Sign of a result" for the zero cases.
-func (f *format) sum(x, y value, mode bid.Mode) value {
+func (f *format) sum(x, y value, mode bid.RoundingDirection) value {
 	m := min(x.exp, y.exp)
 	s := new(big.Int).Add(signed(x.neg, x.coeff, x.exp, m), signed(y.neg, y.coeff, y.exp, m))
 	neg := s.Sign() < 0
@@ -69,19 +69,19 @@ func (f *format) sum(x, y value, mode bid.Mode) value {
 		if x.neg == y.neg {
 			neg = x.neg
 		} else {
-			neg = normMode(mode) == bid.TowardNegative
+			neg = normMode(mode) == bid.RoundTowardNegative
 		}
 	}
 	r, _ := f.round(neg, s.Abs(s), bigOne, m, m, mode)
 	return r
 }
 
-func (f *format) add(x, y bits, mode bid.Mode) bits {
+func (f *format) add(x, y bits, mode bid.RoundingDirection) bits {
 	a, b := f.decode(x), f.decode(y)
 	return f.encode(f.addValues(a, b, mode))
 }
 
-func (f *format) sub(x, y bits, mode bid.Mode) bits {
+func (f *format) sub(x, y bits, mode bid.RoundingDirection) bits {
 	a, b := f.decode(x), f.decode(y)
 	if b.kind != notANumber {
 		b.neg = !b.neg // a NaN y is propagated with its own sign
@@ -89,7 +89,7 @@ func (f *format) sub(x, y bits, mode bid.Mode) bits {
 	return f.encode(f.addValues(a, b, mode))
 }
 
-func (f *format) addValues(a, b value, mode bid.Mode) value {
+func (f *format) addValues(a, b value, mode bid.RoundingDirection) value {
 	switch {
 	case isNaN(a, b):
 		return nanOf(a, b)
@@ -106,7 +106,7 @@ func (f *format) addValues(a, b value, mode bid.Mode) value {
 	return f.sum(a, b, mode)
 }
 
-func (f *format) mul(x, y bits, mode bid.Mode) bits {
+func (f *format) mul(x, y bits, mode bid.RoundingDirection) bits {
 	a, b := f.decode(x), f.decode(y)
 	neg := a.neg != b.neg
 	switch {
@@ -122,7 +122,7 @@ func (f *format) mul(x, y bits, mode bid.Mode) bits {
 	return f.encode(r)
 }
 
-func (f *format) div(x, y bits, mode bid.Mode) bits {
+func (f *format) div(x, y bits, mode bid.RoundingDirection) bits {
 	a, b := f.decode(x), f.decode(y)
 	neg := a.neg != b.neg
 	switch {
@@ -145,7 +145,7 @@ func (f *format) div(x, y bits, mode bid.Mode) bits {
 	return f.encode(r)
 }
 
-func (f *format) fma(x, y, z bits, mode bid.Mode) bits {
+func (f *format) fma(x, y, z bits, mode bid.RoundingDirection) bits {
 	a, b, c := f.decode(x), f.decode(y), f.decode(z)
 	if isNaN(a, b, c) {
 		return f.encode(nanOf(a, b, c))
@@ -187,21 +187,21 @@ func (f *format) remainder(x, y bits, truncate bool) bits {
 	if truncate {
 		n = new(big.Int).Quo(ax, by)
 	} else {
-		n, _ = roundQuo(ax, by, false, bid.ToNearestEven)
+		n, _ = roundQuo(ax, by, false, bid.RoundTiesToEven)
 	}
 	r := new(big.Int).Sub(ax, n.Mul(n, by))
 	neg := a.neg
 	if r.Sign() < 0 {
 		neg = !neg
 	}
-	v, st := f.round(neg, r.Abs(r), bigOne, m, m, bid.ToNearestEven)
+	v, st := f.round(neg, r.Abs(r), bigOne, m, m, bid.RoundTiesToEven)
 	if st != bid.Exact {
 		panic("remainder: inexact: model bug")
 	}
 	return f.encode(v)
 }
 
-func (f *format) roundToIntegral(x bits, mode bid.Mode) bits {
+func (f *format) roundToIntegral(x bits, mode bid.RoundingDirection) bits {
 	a := f.decode(x)
 	if a.kind != finite || a.exp >= 0 {
 		return f.encode(a)
@@ -210,7 +210,7 @@ func (f *format) roundToIntegral(x bits, mode bid.Mode) bits {
 	return f.encode(value{kind: finite, neg: a.neg, coeff: n, exp: 0})
 }
 
-func (f *format) quantize(x, y bits, mode bid.Mode) bits {
+func (f *format) quantize(x, y bits, mode bid.RoundingDirection) bits {
 	a, b := f.decode(x), f.decode(y)
 	switch {
 	case isNaN(a, b):
@@ -240,7 +240,7 @@ func (f *format) quantize(x, y bits, mode bid.Mode) bits {
 // coefficient does not fit there. The special cases are those of dividing
 // and then quantizing; a NaN operand gives the NaN of the three operands,
 // as for fma.
-func (f *format) quoQuantize(x, y, q bits, mode bid.Mode) bits {
+func (f *format) quoQuantize(x, y, q bits, mode bid.RoundingDirection) bits {
 	a, b, c := f.decode(x), f.decode(y), f.decode(q)
 	neg := a.neg != b.neg
 	switch {
@@ -577,7 +577,7 @@ func widen(x bits) bits {
 }
 
 // narrow is Narrow: rounded once with preferred exponent Q(x).
-func narrow(x bits, mode bid.Mode) bits {
+func narrow(x bits, mode bid.RoundingDirection) bits {
 	a := dec128.decode(x)
 	if a.kind != finite {
 		return dec64.encode(a)
@@ -587,14 +587,14 @@ func narrow(x bits, mode bid.Mode) bits {
 }
 
 // fromInt is Int64To*, Uint64To*: preferred exponent 0.
-func (f *format) fromInt(n *big.Int, mode bid.Mode) bits {
+func (f *format) fromInt(n *big.Int, mode bid.RoundingDirection) bits {
 	r, _ := f.round(n.Sign() < 0, new(big.Int).Abs(n), bigOne, 0, 0, mode)
 	return f.encode(r)
 }
 
 // toInt is Int64From* (lo = MinInt64, hi = MaxInt64) and Uint64From* (lo
 // = 0, hi = MaxUint64); see "Integer conversions".
-func (f *format) toInt(x bits, mode bid.Mode, lo, hi *big.Int) (*big.Int, bid.Status) {
+func (f *format) toInt(x bits, mode bid.RoundingDirection, lo, hi *big.Int) (*big.Int, bid.Status) {
 	a := f.decode(x)
 	switch a.kind {
 	case notANumber:
@@ -639,7 +639,7 @@ var (
 // fromFloat is Float64To* and Float32To* (a float32 widens to float64
 // exactly): correctly rounded from the exact binary value, preferred
 // exponent 0.
-func (f *format) fromFloat(v float64, mode bid.Mode) bits {
+func (f *format) fromFloat(v float64, mode bid.RoundingDirection) bits {
 	switch {
 	case math.IsNaN(v):
 		return f.encode(nan)
@@ -669,7 +669,7 @@ var (
 // binary result: rounded once from the exact decimal value, with the
 // binary format's overflow, gradual underflow and signed zero. A NaN is
 // the quiet NaN with the sign bit clear and a zero payload.
-func (f *format) toFloat(x bits, mode bid.Mode, b binary) uint64 {
+func (f *format) toFloat(x bits, mode bid.RoundingDirection, b binary) uint64 {
 	a := f.decode(x)
 	width := 1 + b.expBits + (b.prec - 1) // sign, exponent, stored significand bits
 	signBit := b2u(a.neg) << (width - 1)
@@ -708,11 +708,11 @@ func (f *format) toFloat(x bits, mode bid.Mode, b binary) uint64 {
 	if t > b.emax-b.prec+1 {
 		toInf := true
 		switch normMode(mode) {
-		case bid.TowardZero:
+		case bid.RoundTowardZero:
 			toInf = false
-		case bid.TowardPositive:
+		case bid.RoundTowardPositive:
 			toInf = !a.neg
-		case bid.TowardNegative:
+		case bid.RoundTowardNegative:
 			toInf = a.neg
 		}
 		if toInf {
@@ -730,7 +730,7 @@ func (f *format) toFloat(x bits, mode bid.Mode, b binary) uint64 {
 
 // parse is Parse64 and Parse128; see "Character conversions" and the
 // grammar documented at Parse64.
-func (f *format) parse(s string, mode bid.Mode) (bits, bid.Status) {
+func (f *format) parse(s string, mode bid.RoundingDirection) (bits, bid.Status) {
 	neg := false
 	t := s
 	if t != "" && (t[0] == '+' || t[0] == '-') {
@@ -904,7 +904,7 @@ func (f *format) formatGo(x bits) string {
 // roundParts is Round64 and Round128; see "Rounding from exact parts".
 // The value is (-1)^neg × (coeff + f) × 10^exp with 0 < f < 1 arbitrarily
 // small when sticky is set.
-func (f *format) roundParts(neg bool, coeff *big.Int, exp int, sticky bool, mode bid.Mode) (bits, bid.Status) {
+func (f *format) roundParts(neg bool, coeff *big.Int, exp int, sticky bool, mode bid.RoundingDirection) (bits, bid.Status) {
 	// coeff has at most 39 digits, so exponents beyond these bounds give
 	// the same result as the bounds themselves: an overflow above, a value
 	// below half the smallest subnormal (or an exponent that clamps) below.

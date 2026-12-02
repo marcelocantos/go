@@ -18,19 +18,19 @@ import (
 	"testing"
 )
 
-var floatFromModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.AwayFromZero, bid.TowardPositive, bid.TowardNegative}
+var floatFromModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
 
-func floatFromBigMode(m bid.Mode) big.RoundingMode {
+func floatFromBigMode(m bid.RoundingDirection) big.RoundingMode {
 	switch m {
-	case bid.ToNearestAway:
+	case bid.RoundTiesToAway:
 		return big.ToNearestAway
-	case bid.TowardZero:
+	case bid.RoundTowardZero:
 		return big.ToZero
-	case bid.AwayFromZero:
+	case bid.RoundAwayFromZero:
 		return big.AwayFromZero
-	case bid.TowardPositive:
+	case bid.RoundTowardPositive:
 		return big.ToPositiveInf
-	case bid.TowardNegative:
+	case bid.RoundTowardNegative:
 		return big.ToNegativeInf
 	}
 	return big.ToNearestEven
@@ -45,7 +45,7 @@ func floatFromBigMode(m bid.Mode) big.RoundingMode {
 // at the same position as that of any value in [2^emin, 2^(emin+1)), so such
 // a value is rounded by adding 2^emin, rounding at full precision and
 // subtracting 2^emin again. Above the range, the overflow table applies.
-func floatFromOracle(neg bool, c *big.Int, q int, m bid.Mode, b binary) uint64 {
+func floatFromOracle(neg bool, c *big.Int, q int, m bid.RoundingDirection, b binary) uint64 {
 	width := 1 + b.expBits + b.prec - 1
 	sign := b2u(neg) << (width - 1)
 	if c.Sign() == 0 {
@@ -93,11 +93,11 @@ func floatFromOracle(neg bool, c *big.Int, q int, m bid.Mode, b binary) uint64 {
 	if e > b.emax {
 		toInf := true
 		switch m {
-		case bid.TowardZero:
+		case bid.RoundTowardZero:
 			toInf = false
-		case bid.TowardPositive:
+		case bid.RoundTowardPositive:
 			toInf = !neg
-		case bid.TowardNegative:
+		case bid.RoundTowardNegative:
 			toInf = neg
 		}
 		if toInf {
@@ -112,7 +112,7 @@ func floatFromOracle(neg bool, c *big.Int, q int, m bid.Mode, b binary) uint64 {
 }
 
 // floatFromWant is floatFromOracle for an encoding, with the special values.
-func floatFromWant(f *format, x bits, m bid.Mode, b binary) uint64 {
+func floatFromWant(f *format, x bits, m bid.RoundingDirection, b binary) uint64 {
 	a := f.decode(x)
 	expMask := uint64(1)<<b.expBits - 1
 	switch a.kind {
@@ -125,7 +125,7 @@ func floatFromWant(f *format, x bits, m bid.Mode, b binary) uint64 {
 }
 
 // floatFromGot returns the bits of the kernel's conversion of x to b.
-func floatFromGot(f *format, x bits, m bid.Mode, b binary) uint64 {
+func floatFromGot(f *format, x bits, m bid.RoundingDirection, b binary) uint64 {
 	if b.prec == binary32.prec {
 		return uint64(math.Float32bits(kernel{}.float32From(f, x, m)))
 	}
@@ -133,7 +133,7 @@ func floatFromGot(f *format, x bits, m bid.Mode, b binary) uint64 {
 }
 
 // floatFromCheck compares the kernel with the oracle.
-func floatFromCheck(t *testing.T, f *format, x bits, m bid.Mode, b binary) {
+func floatFromCheck(t *testing.T, f *format, x bits, m bid.RoundingDirection, b binary) {
 	t.Helper()
 	got, want := floatFromGot(f, x, m, b), floatFromWant(f, x, m, b)
 	if got != want {
@@ -163,9 +163,9 @@ func floatFromExpect(t *testing.T, f *format, c *big.Int, q int, b binary, neare
 		for _, m := range floatFromModes {
 			want := nearest
 			switch {
-			case m == bid.TowardZero, m == bid.TowardPositive && neg, m == bid.TowardNegative && !neg:
+			case m == bid.RoundTowardZero, m == bid.RoundTowardPositive && neg, m == bid.RoundTowardNegative && !neg:
 				want = toward
-			case m == bid.TowardPositive || m == bid.TowardNegative || m == bid.AwayFromZero:
+			case m == bid.RoundTowardPositive || m == bid.RoundTowardNegative || m == bid.RoundAwayFromZero:
 				want = away
 			}
 			if neg {
@@ -212,7 +212,7 @@ func TestFloatFromAudit(t *testing.T) {
 	for _, tt := range tests {
 		for _, f := range []*format{dec64, dec128} {
 			x := floatFromEncode(f, false, big.NewInt(tt.c), tt.q)
-			if got := (kernel{}).float64From(f, x, bid.ToNearestEven); got != tt.want {
+			if got := (kernel{}).float64From(f, x, bid.RoundTiesToEven); got != tt.want {
 				t.Errorf("float64(%dE%d) from decimal%d = %v, want %v", tt.c, tt.q, f.width, got, tt.want)
 			}
 		}
@@ -231,7 +231,7 @@ func TestFloatFromAudit(t *testing.T) {
 	for _, tt := range tests32 {
 		for _, f := range []*format{dec64, dec128} {
 			x := floatFromEncode(f, false, big.NewInt(tt.c), tt.q)
-			if got := (kernel{}).float32From(f, x, bid.ToNearestEven); got != tt.want {
+			if got := (kernel{}).float32From(f, x, bid.RoundTiesToEven); got != tt.want {
 				t.Errorf("float32(%dE%d) from decimal%d = %v, want %v", tt.c, tt.q, f.width, got, tt.want)
 			}
 		}
@@ -288,16 +288,16 @@ func TestFloatFromBinaryTies(t *testing.T) {
 					for _, neg := range []bool{false, true} {
 						x := floatFromEncode(f, neg, c, q)
 						sign := b2u(neg) << (b.expBits + b.prec - 1)
-						wants := map[bid.Mode]uint64{
-							bid.ToNearestEven: even,
-							bid.ToNearestAway: away,
-							bid.TowardZero:    lo,
-							bid.AwayFromZero:  hi,
+						wants := map[bid.RoundingDirection]uint64{
+							bid.RoundTiesToEven:   even,
+							bid.RoundTiesToAway:   away,
+							bid.RoundTowardZero:   lo,
+							bid.RoundAwayFromZero: hi,
 						}
 						if neg {
-							wants[bid.TowardPositive], wants[bid.TowardNegative] = lo, hi
+							wants[bid.RoundTowardPositive], wants[bid.RoundTowardNegative] = lo, hi
 						} else {
-							wants[bid.TowardPositive], wants[bid.TowardNegative] = hi, lo
+							wants[bid.RoundTowardPositive], wants[bid.RoundTowardNegative] = hi, lo
 						}
 						for m, want := range wants {
 							if got := floatFromGot(f, x, m, b); got != sign|want {
@@ -355,12 +355,12 @@ func TestFloatFromDoubleRounding(t *testing.T) {
 		c.Add(c, big.NewInt(tt.sign))
 		x := floatFromEncode(f, false, c, -shift)
 
-		got := bid.Float32From128(x, bid.ToNearestEven)
+		got := bid.Float32From128(x, bid.RoundTiesToEven)
 		if got != float32(tt.nearest) {
 			t.Errorf("Float32From128(%s) = %v, want %v", display(f, x), got, tt.nearest)
 		}
 		// Make sure the case is a real trap, not a case any route gets right.
-		via := float32(bid.Float64From128(x, bid.ToNearestEven))
+		via := float32(bid.Float64From128(x, bid.RoundTiesToEven))
 		if via != float32(tt.viaFloat) {
 			t.Errorf("float32(Float64From128(%s)) = %v, want the double-rounded %v", display(f, x), via, tt.viaFloat)
 		}
@@ -498,7 +498,7 @@ func TestFloatFromRangeEdges(t *testing.T) {
 }
 
 // TestFloatFromSpecials checks the special values, signed zeros in every
-// cohort, non-canonical encodings and a Mode outside the five.
+// cohort, non-canonical encodings and a RoundingDirection outside the five.
 func TestFloatFromSpecials(t *testing.T) {
 	const (
 		qNaN64 = 0x7FF8000000000000
@@ -512,7 +512,7 @@ func TestFloatFromSpecials(t *testing.T) {
 			t.Errorf("%s: got %#x, want %#x", name, got, want)
 		}
 	}
-	allModes := append([]bid.Mode{7}, floatFromModes...)
+	allModes := append([]bid.RoundingDirection{7}, floatFromModes...)
 	for _, m := range allModes {
 		// decimal64.
 		for _, sign := range []uint64{0, bid.SignMask64} {
@@ -572,9 +572,9 @@ func TestFloatFromSpecials(t *testing.T) {
 			check("Float32From128(non-canonical, first form)", f32(nc), b2u(neg)<<31)
 		}
 	}
-	// A Mode outside the six behaves as ToNearestEven.
+	// A RoundingDirection outside the six behaves as RoundTiesToEven.
 	tie, _ := bid.Pack64(false, 9007199254740993, 0)
-	if got, want := bid.Float64From64(tie, 7), bid.Float64From64(tie, bid.ToNearestEven); got != want {
+	if got, want := bid.Float64From64(tie, 7), bid.Float64From64(tie, bid.RoundTiesToEven); got != want {
 		t.Errorf("mode 7 = %v, want %v", got, want)
 	}
 }

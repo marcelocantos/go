@@ -81,8 +81,8 @@
 //   - No panic on any input. Every bit pattern of a uint64 or a Uint128
 //     is a valid operand, including non-canonical encodings, signaling
 //     NaNs and NaNs with payloads, and every function returns a result for
-//     it. A [Mode] value outside the six defined modes behaves as
-//     [ToNearestEven].
+//     it. A [RoundingDirection] value outside the six defined modes behaves as
+//     [RoundTiesToEven].
 //   - No mutable global state. The package has no variables that are
 //     written after initialization. Static tables are permitted.
 //   - Exactly one rounding per operation. Every operation computes its
@@ -129,30 +129,30 @@
 //     operand; this package makes it quiet and reports nothing (see
 //     "Conditions").
 //
-// # Rounding modes
+// # Rounding directions
 //
-// Every operation that can be inexact takes a [Mode] parameter, one of the
+// Every operation that can be inexact takes a [RoundingDirection] parameter, one of the
 // five rounding-direction attributes of IEEE 754-2019 clause 4.3 or the
 // round-up direction of the General Decimal Arithmetic specification:
 //
-//	Mode            IEEE 754-2019 attribute   Clause   Rounds to
-//	ToNearestEven   roundTiesToEven           4.3.1    nearest; ties to the even coefficient
-//	ToNearestAway   roundTiesToAway           4.3.1    nearest; ties away from zero
-//	TowardZero      roundTowardZero           4.3.2    the representable value nearest to and no greater in magnitude
-//	AwayFromZero    (none; GDA round-up)      -        the representable value nearest to and no less in magnitude
-//	TowardNegative  roundTowardNegative       4.3.2    the representable value nearest to and no greater than the exact value
-//	TowardPositive  roundTowardPositive       4.3.2    the representable value nearest to and no less than the exact value
+//	Direction            IEEE 754-2019 attribute   Clause   Rounds to
+//	RoundTiesToEven      roundTiesToEven           4.3.1    nearest; ties to the even coefficient
+//	RoundTiesToAway      roundTiesToAway           4.3.1    nearest; ties away from zero
+//	RoundTowardZero      roundTowardZero           4.3.2    the representable value nearest to and no greater in magnitude
+//	RoundAwayFromZero    (none; GDA round-up)      -        the representable value nearest to and no less in magnitude
+//	RoundTowardNegative  roundTowardNegative       4.3.2    the representable value nearest to and no greater than the exact value
+//	RoundTowardPositive  roundTowardPositive       4.3.2    the representable value nearest to and no less than the exact value
 //
-// AwayFromZero is TowardZero's mirror: it rounds every inexact magnitude
+// RoundAwayFromZero is RoundTowardZero's mirror: it rounds every inexact magnitude
 // up, which is how fees and taxes are often specified ("round up to the
 // next cent"). IEEE 754-2019 does not define it, but math/big's
 // RoundingMode, the General Decimal Arithmetic specification, Java, Python
 // and SQL do, and an overflow in it delivers the infinity, as in the
-// nearest modes. The values and their order are math/big's. A Mode outside
-// these six behaves as ToNearestEven; it is not an error.
+// nearest modes. The values and their order are math/big's. A RoundingDirection outside
+// these six behaves as RoundTiesToEven; it is not an error.
 // The language operators round to nearest, ties to even, and nothing else
 // (language proposal design decision 4); the runtime passes the constant
-// [ToNearestEven]. The mode is a parameter rather than a global attribute
+// [RoundTiesToEven]. The mode is a parameter rather than a global attribute
 // because Go has no dynamic rounding state, because directed rounding is
 // how the standard library exposes the round-half-away and directed
 // functions that financial code asks for, and because the oracle that
@@ -317,11 +317,11 @@
 //
 //   - A non-zero sum or difference has the sign of its value.
 //   - An exact zero sum or difference of operands with opposite signs
-//     (for Add) or like signs (for Sub) is +0 under ToNearestEven,
-//     ToNearestAway, TowardZero and TowardPositive, and -0 under
-//     TowardNegative. x + x and x - (-x) keep the sign of x even when x is
+//     (for Add) or like signs (for Sub) is +0 under RoundTiesToEven,
+//     RoundTiesToAway, RoundTowardZero and RoundTowardPositive, and -0 under
+//     RoundTowardNegative. x + x and x - (-x) keep the sign of x even when x is
 //     a zero, under every mode: Add64(-0, -0, m) is -0 and Add64(0, 0,
-//     TowardNegative) is 0.
+//     RoundTowardNegative) is 0.
 //   - A product or quotient, including a zero or infinite one, has the
 //     exclusive-or of the operand signs: Mul64(-0, 5, m) is -0 and
 //     Div64(0, -2, m) is -0.
@@ -329,7 +329,7 @@
 //     z would give under the rules above, with the exact product's sign
 //     being the exclusive-or of the signs of x and y. FMA64(-0, 5, -0, m)
 //     is -0 (a sum of like signs) and FMA64(2, 3, -6, m) is +0 except
-//     under TowardNegative.
+//     under RoundTowardNegative.
 //   - Rem, Mod, RoundToIntegral, Quantize, Reduce, Widen, Narrow, Parse,
 //     the integer-to-decimal and binary-to-decimal conversions and Round
 //     give their result the sign of the (first or only) operand, including
@@ -337,8 +337,8 @@
 //     -0 in every mode. Clause 5.3.1 fixes the sign of a zero remainder as
 //     that of x; GDA's remainder agrees.
 //   - An inexact result that rounds to zero keeps the sign of the exact
-//     result: Mul64(-1E-200, 1E-199, ToNearestEven) is -0E-398, and
-//     Parse64("-1E-399", ToNearestEven) is -0E-398.
+//     result: Mul64(-1E-200, 1E-199, RoundTiesToEven) is -0E-398, and
+//     Parse64("-1E-399", RoundTiesToEven) is -0E-398.
 //   - Min and Max return one operand with its sign; -0 is less than +0
 //     for them (see "Minimum and maximum").
 //   - An infinity produced by overflow or by division by zero has the sign
@@ -350,20 +350,20 @@
 // with an unbounded exponent range exceeds the largest finite magnitude
 // of the format, 9.999999999999999E+384 for decimal64 and
 // 9.999999999999999999999999999999999E+6144 for decimal128 (IEEE 754-2019
-// clause 7.4). Overflow is thus decided after rounding: under TowardZero,
+// clause 7.4). Overflow is thus decided after rounding: under RoundTowardZero,
 // 99999999999999995E+368 rounds to 9999999999999999E+369 and does not
-// overflow, while under ToNearestEven it rounds to 1E+385 and does. A
+// overflow, while under RoundTiesToEven it rounds to 1E+385 and does. A
 // value with an exponent above MaxExp that is no larger than the largest
 // finite value does not overflow; it is padded (see "Exponent of a
 // result"). The default result is fixed by clause 7.4 per mode and per
 // the sign of the intermediate result:
 //
-//	Mode            Positive overflow                  Negative overflow
-//	ToNearestEven   +Infinity                          -Infinity
-//	ToNearestAway   +Infinity                          -Infinity
-//	TowardZero      largest finite value               negative of the largest finite value
-//	TowardPositive  +Infinity                          negative of the largest finite value
-//	TowardNegative  largest finite value               -Infinity
+//	Direction            Positive overflow                  Negative overflow
+//	RoundTiesToEven      +Infinity                          -Infinity
+//	RoundTiesToAway      +Infinity                          -Infinity
+//	RoundTowardZero      largest finite value               negative of the largest finite value
+//	RoundTowardPositive  +Infinity                          negative of the largest finite value
+//	RoundTowardNegative  largest finite value               -Infinity
 //
 // Status-returning functions report Inexact|Overflow. Arithmetic returns
 // the result and reports nothing. GDA's overflow table (its Overflow
@@ -395,8 +395,8 @@
 // A result that rounds to zero from a non-zero exact value has exponent
 // MinExp (the least possible exponent, as for every inexact result) and
 // the sign of the exact value: 0E-398 or -0E-398 in decimal64. Under
-// TowardPositive a positive tiny value never rounds to zero but to 1E-398
-// at least, and symmetrically for TowardNegative and negative values.
+// RoundTowardPositive a positive tiny value never rounds to zero but to 1E-398
+// at least, and symmetrically for RoundTowardNegative and negative values.
 //
 // # NaN and infinity operands
 //
@@ -516,7 +516,7 @@
 // 10^min(Q(x), Q(y)) with magnitude at most |y| / 2 (Rem) or below |y|
 // (Mod), so its coefficient at that exponent has no more digits than the
 // larger operand's, whatever the magnitude of the quotient. Neither takes
-// a Mode. A zero result has the sign of x. Divergence from GDA: GDA's
+// a RoundingDirection. A zero result has the sign of x. Divergence from GDA: GDA's
 // remainder and remainder-near refuse with Division impossible when the
 // integer quotient would have more than Precision digits (GDA notes this
 // as its own deviation from IEEE 754); this package computes the exact
@@ -529,7 +529,7 @@
 // exponent of q: Quantize64 of the exact quotient. It is not an IEEE
 // 754-2019 operation. It is the division of fixed-scale decimal arithmetic,
 // SQL's division to a column's scale and Java's
-// BigDecimal.divide(divisor, scale, mode), and with q = 1 and TowardZero
+// BigDecimal.divide(divisor, scale, mode), and with q = 1 and RoundTowardZero
 // it is GDA's divide-integer. Div64 followed by Quantize64 computes the
 // same thing with two roundings, and the first can move a quotient onto
 // the tie the second decides: 2.009999999999999 / 2 is 1.0049999999999995,
@@ -632,7 +632,7 @@
 //
 // Widen is convertFormat of clause 5.4.2 from decimal64 to decimal128. It
 // is exact for every decimal64 value and preserves the exponent, so it
-// takes no Mode; a NaN keeps its sign and payload and is made quiet.
+// takes no RoundingDirection; a NaN keeps its sign and payload and is made quiet.
 // Narrow is convertFormat from decimal128 to decimal64 with the preferred
 // exponent Q(x): a value representable in decimal64 keeps its exponent
 // when that exponent is in [MinExp64, MaxExp64] and is otherwise encoded
@@ -647,7 +647,7 @@
 // Int64To64, Uint64To64, Int64To128 and Uint64To128 are convertFromInt
 // (clause 5.4.1) with preferred exponent 0. Every int64 and uint64 fits
 // the 34 digits of decimal128, so the decimal128 forms are exact and take
-// no Mode. An int64 or uint64 with more than 16 significant digits rounds
+// no RoundingDirection. An int64 or uint64 with more than 16 significant digits rounds
 // to decimal64 in the given mode, and the inexact result then has 16
 // digits and a positive exponent as the inexact-result rule gives.
 //
@@ -655,7 +655,7 @@
 // convertToIntegerExact{...} operations of clauses 5.4.1 and 5.8, which
 // signal inexact (the plain convertToInteger{...} operations do not): x is
 // rounded to an integer in the given mode and converted. The language
-// conversion uses TowardZero. The Status is
+// conversion uses RoundTowardZero. The Status is
 // Exact when x is an integer in range, Inexact when a non-zero fraction
 // was discarded and the integer is in range, Inexact|Overflow when the
 // rounded integer is outside the range of the result type (the result is
@@ -725,7 +725,7 @@
 // "1.23456789e+06", as a float64 prints, and 1.5E+3, whose quantum plain
 // notation cannot show, is "1.5e+03". AppendSci64 and AppendSci128 write the character form itself,
 // in which the conformance suites are written. Parse reads both back to
-// the canonical encoding of the operand. They are exact and take no Mode.
+// the canonical encoding of the operand. They are exact and take no RoundingDirection.
 //
 // # Rounding from exact parts
 //
@@ -743,13 +743,13 @@
 // one digit of coeff is discarded. When sticky is set and no digit is
 // discarded, the result is that of rounding (coeff + ε) × 10^exp for an
 // arbitrarily small ε > 0: the directed modes move away from coeff where
-// the direction demands (TowardPositive of 1 with sticky set is
+// the direction demands (RoundTowardPositive of 1 with sticky set is
 // 1.000000000000001), the nearest modes do not, and the Status is
 // Inexact. The result is inexact, so it has Precision digits like every
-// inexact result: ToNearestEven of 1 with sticky set is 1.000000000000000,
+// inexact result: RoundTiesToEven of 1 with sticky set is 1.000000000000000,
 // not 1. A coeff of zero with sticky set is an arbitrarily small
 // non-zero value of sign neg: it rounds to the zero of that sign at MinExp
-// under the nearest modes, TowardZero and the directed mode away from its
+// under the nearest modes, RoundTowardZero and the directed mode away from its
 // sign, to the smallest subnormal of its sign under the directed mode
 // toward its sign, and reports Inexact|Underflow in every mode.
 //
@@ -760,8 +760,8 @@
 // an implementation checked against them is checked independently. One
 // example per line, in the form
 //
-//	Function(operands, Mode) = result
-//	Function(operands, Mode) = result, Status
+//	Function(operands, RoundingDirection) = result
+//	Function(operands, RoundingDirection) = result, Status
 //
 // Decimal operands and results are in the character form of AppendSci.
 // Two forms that AppendSci never writes are used for operands and for the
@@ -774,56 +774,56 @@
 //
 // Exponent of an exact result (preferred exponent and cohort rule):
 //
-//	Add64(1.0, 2.00, ToNearestEven) = 3.00
-//	Add64(12, 7.00, ToNearestEven) = 19.00
-//	Add64(1E+2, 1E+4, ToNearestEven) = 1.01E+4
-//	Add64(1E+5, 1, ToNearestEven) = 100001
-//	Sub64(1.3, 1.07, ToNearestEven) = 0.23
-//	Sub64(1.30, 1.3, ToNearestEven) = 0.00
-//	Mul64(1.20, 3, ToNearestEven) = 3.60
-//	Mul64(7, 3, ToNearestEven) = 21
-//	Mul64(654321, 654321, ToNearestEven) = 428135971041
-//	Mul64(1234567890123456, 10, ToNearestEven) = 1.234567890123456E+16
-//	Div64(1, 4, ToNearestEven) = 0.25
-//	Div64(8.00, 2, ToNearestEven) = 4.00
-//	Div64(2.400, 2.0, ToNearestEven) = 1.20
-//	Div64(1000, 100, ToNearestEven) = 10
-//	Div64(1000, 1, ToNearestEven) = 1000
-//	Div64(2.40E+6, 2, ToNearestEven) = 1.20E+6
-//	Div64(12, 12, ToNearestEven) = 1
-//	FMA64(2, 3, 4, ToNearestEven) = 10
-//	FMA64(1.5, 2, 0.25, ToNearestEven) = 3.25
-//	FMA64(2.0, 3, 4.00, ToNearestEven) = 10.00
-//	FMA64(1.000000000000001, 1.000000000000001, -1, ToNearestEven) = 2.000000000000001E-15
+//	Add64(1.0, 2.00, RoundTiesToEven) = 3.00
+//	Add64(12, 7.00, RoundTiesToEven) = 19.00
+//	Add64(1E+2, 1E+4, RoundTiesToEven) = 1.01E+4
+//	Add64(1E+5, 1, RoundTiesToEven) = 100001
+//	Sub64(1.3, 1.07, RoundTiesToEven) = 0.23
+//	Sub64(1.30, 1.3, RoundTiesToEven) = 0.00
+//	Mul64(1.20, 3, RoundTiesToEven) = 3.60
+//	Mul64(7, 3, RoundTiesToEven) = 21
+//	Mul64(654321, 654321, RoundTiesToEven) = 428135971041
+//	Mul64(1234567890123456, 10, RoundTiesToEven) = 1.234567890123456E+16
+//	Div64(1, 4, RoundTiesToEven) = 0.25
+//	Div64(8.00, 2, RoundTiesToEven) = 4.00
+//	Div64(2.400, 2.0, RoundTiesToEven) = 1.20
+//	Div64(1000, 100, RoundTiesToEven) = 10
+//	Div64(1000, 1, RoundTiesToEven) = 1000
+//	Div64(2.40E+6, 2, RoundTiesToEven) = 1.20E+6
+//	Div64(12, 12, RoundTiesToEven) = 1
+//	FMA64(2, 3, 4, RoundTiesToEven) = 10
+//	FMA64(1.5, 2, 0.25, RoundTiesToEven) = 3.25
+//	FMA64(2.0, 3, 4.00, RoundTiesToEven) = 10.00
+//	FMA64(1.000000000000001, 1.000000000000001, -1, RoundTiesToEven) = 2.000000000000001E-15
 //	Rem64(10, 3) = 1
 //	Rem64(10.0, 3) = 1.0
 //	Rem64(10, 3.00) = 1.00
 //	Mod64(10, 3) = 1
 //	Mod64(10.0, 3) = 1.0
-//	RoundToIntegral64(1E+3, ToNearestEven) = 1E+3
-//	RoundToIntegral64(100.0, ToNearestEven) = 100
-//	RoundToIntegral64(1.0E+6, ToNearestEven) = 1.0E+6
-//	RoundToIntegral64(7.89E+77, ToNearestEven) = 7.89E+77
-//	RoundToIntegral64(0.00, ToNearestEven) = 0
-//	RoundToIntegral64(0E+2, ToNearestEven) = 0E+2
-//	Quantize64(2.17, 0.001, ToNearestEven) = 2.170
-//	Quantize64(2.17, 0.01, ToNearestEven) = 2.17
-//	Quantize64(217, 0.1, ToNearestEven) = 217.0
-//	Quantize64(217, 1, ToNearestEven) = 217
-//	Quantize64(2.17, 0.00, ToNearestEven) = 2.17
-//	Quantize64(1E+15, 1, ToNearestEven) = 1000000000000000
-//	QuoQuantize64(18375.0000000, 12, 0.01, ToNearestAway) = 1531.25
-//	QuoQuantize64(0.06, 12, 0.01, ToNearestAway) = 0.01
-//	QuoQuantize64(0.06, 12, 0.01, ToNearestEven) = 0.00
-//	QuoQuantize64(1, 3, 0.01, AwayFromZero) = 0.34
-//	QuoQuantize64(-1, 3, 0.01, AwayFromZero) = -0.34
-//	QuoQuantize64(2.009999999999999, 2, 0.01, ToNearestAway) = 1.00
-//	Div64(2.009999999999999, 2, ToNearestEven) = 1.005000000000000
-//	Quantize64(1.005000000000000, 0.01, ToNearestAway) = 1.01
-//	QuoQuantize64(17, 5, 1, TowardZero) = 3
-//	QuoQuantize64(1, 3, 1E-16, ToNearestEven) = 0.3333333333333333
-//	QuoQuantize64(1, 1, 1E-16, ToNearestEven) = NaN
-//	QuoQuantize128(1, 3, 1E-34, ToNearestEven) = 0.3333333333333333333333333333333333
+//	RoundToIntegral64(1E+3, RoundTiesToEven) = 1E+3
+//	RoundToIntegral64(100.0, RoundTiesToEven) = 100
+//	RoundToIntegral64(1.0E+6, RoundTiesToEven) = 1.0E+6
+//	RoundToIntegral64(7.89E+77, RoundTiesToEven) = 7.89E+77
+//	RoundToIntegral64(0.00, RoundTiesToEven) = 0
+//	RoundToIntegral64(0E+2, RoundTiesToEven) = 0E+2
+//	Quantize64(2.17, 0.001, RoundTiesToEven) = 2.170
+//	Quantize64(2.17, 0.01, RoundTiesToEven) = 2.17
+//	Quantize64(217, 0.1, RoundTiesToEven) = 217.0
+//	Quantize64(217, 1, RoundTiesToEven) = 217
+//	Quantize64(2.17, 0.00, RoundTiesToEven) = 2.17
+//	Quantize64(1E+15, 1, RoundTiesToEven) = 1000000000000000
+//	QuoQuantize64(18375.0000000, 12, 0.01, RoundTiesToAway) = 1531.25
+//	QuoQuantize64(0.06, 12, 0.01, RoundTiesToAway) = 0.01
+//	QuoQuantize64(0.06, 12, 0.01, RoundTiesToEven) = 0.00
+//	QuoQuantize64(1, 3, 0.01, RoundAwayFromZero) = 0.34
+//	QuoQuantize64(-1, 3, 0.01, RoundAwayFromZero) = -0.34
+//	QuoQuantize64(2.009999999999999, 2, 0.01, RoundTiesToAway) = 1.00
+//	Div64(2.009999999999999, 2, RoundTiesToEven) = 1.005000000000000
+//	Quantize64(1.005000000000000, 0.01, RoundTiesToAway) = 1.01
+//	QuoQuantize64(17, 5, 1, RoundTowardZero) = 3
+//	QuoQuantize64(1, 3, 1E-16, RoundTiesToEven) = 0.3333333333333333
+//	QuoQuantize64(1, 1, 1E-16, RoundTiesToEven) = NaN
+//	QuoQuantize128(1, 3, 1E-34, RoundTiesToEven) = 0.3333333333333333333333333333333333
 //	Reduce64(2.1) = 2.1
 //	Reduce64(-2.0) = -2
 //	Reduce64(1.200) = 1.2
@@ -836,191 +836,191 @@
 //	Widen(1.50) = 1.50
 //	Widen(0E-398) = 0E-398
 //	Widen(1.0E+370) = 1.0E+370
-//	Narrow(1.50, ToNearestEven) = 1.50
-//	Narrow(1E+370, ToNearestEven) = 1.0E+370
-//	Narrow(1E+384, ToNearestEven) = 1.000000000000000E+384
-//	Narrow(0E+1000, ToNearestEven) = 0E+369
-//	Narrow(-0E-1000, ToNearestEven) = -0E-398
-//	Narrow(1E-398, ToNearestEven) = 1E-398
-//	Narrow(1.23456789E-390, ToNearestEven) = 1.23456789E-390
-//	Int64To64(123, ToNearestEven) = 123
-//	Int64To64(-1000, ToNearestEven) = -1000
-//	Int64To64(0, ToNearestEven) = 0
+//	Narrow(1.50, RoundTiesToEven) = 1.50
+//	Narrow(1E+370, RoundTiesToEven) = 1.0E+370
+//	Narrow(1E+384, RoundTiesToEven) = 1.000000000000000E+384
+//	Narrow(0E+1000, RoundTiesToEven) = 0E+369
+//	Narrow(-0E-1000, RoundTiesToEven) = -0E-398
+//	Narrow(1E-398, RoundTiesToEven) = 1E-398
+//	Narrow(1.23456789E-390, RoundTiesToEven) = 1.23456789E-390
+//	Int64To64(123, RoundTiesToEven) = 123
+//	Int64To64(-1000, RoundTiesToEven) = -1000
+//	Int64To64(0, RoundTiesToEven) = 0
 //	Int64To128(-9223372036854775808) = -9223372036854775808
 //	Uint64To128(18446744073709551615) = 18446744073709551615
 //	Min64(1.0, 1) = 1.0
 //	Min64(1, 1.0) = 1.0
 //	Max64(1.0, 1) = 1
-//	Parse64("1.50", ToNearestEven) = 1.50, Exact
-//	Parse64("1.5E+3", ToNearestEven) = 1.5E+3, Exact
-//	Parse64("1.5e3", ToNearestEven) = 1.5E+3, Exact
-//	Parse64("123E+1", ToNearestEven) = 1.23E+3, Exact
-//	Parse64("1.00E5", ToNearestEven) = 1.00E+5, Exact
-//	Parse64("+1", ToNearestEven) = 1, Exact
-//	Parse64(".5", ToNearestEven) = 0.5, Exact
-//	Parse64("5.", ToNearestEven) = 5, Exact
-//	Parse64("0.000001", ToNearestEven) = 0.000001, Exact
-//	Parse64("0.0000001", ToNearestEven) = 1E-7, Exact
-//	Parse64("10E-7", ToNearestEven) = 0.0000010, Exact
-//	Parse64("12345678901234560", ToNearestEven) = 1.234567890123456E+16, Exact
-//	Parse64("0.1000000000000000000", ToNearestEven) = 0.1000000000000000, Exact
-//	Parse64("100", ToNearestEven) = 100, Exact
-//	Parse64("1E+2", ToNearestEven) = 1E+2, Exact
-//	Parse64("1.0E+2", ToNearestEven) = 1.0E+2, Exact
-//	Round64(false, 1, 0, false, ToNearestEven) = 1, Exact
-//	Round64(false, 10000000000000000, 0, false, ToNearestEven) = 1.000000000000000E+16, Exact
-//	Round64(false, 100, -400, false, ToNearestEven) = 1E-398, Exact
+//	Parse64("1.50", RoundTiesToEven) = 1.50, Exact
+//	Parse64("1.5E+3", RoundTiesToEven) = 1.5E+3, Exact
+//	Parse64("1.5e3", RoundTiesToEven) = 1.5E+3, Exact
+//	Parse64("123E+1", RoundTiesToEven) = 1.23E+3, Exact
+//	Parse64("1.00E5", RoundTiesToEven) = 1.00E+5, Exact
+//	Parse64("+1", RoundTiesToEven) = 1, Exact
+//	Parse64(".5", RoundTiesToEven) = 0.5, Exact
+//	Parse64("5.", RoundTiesToEven) = 5, Exact
+//	Parse64("0.000001", RoundTiesToEven) = 0.000001, Exact
+//	Parse64("0.0000001", RoundTiesToEven) = 1E-7, Exact
+//	Parse64("10E-7", RoundTiesToEven) = 0.0000010, Exact
+//	Parse64("12345678901234560", RoundTiesToEven) = 1.234567890123456E+16, Exact
+//	Parse64("0.1000000000000000000", RoundTiesToEven) = 0.1000000000000000, Exact
+//	Parse64("100", RoundTiesToEven) = 100, Exact
+//	Parse64("1E+2", RoundTiesToEven) = 1E+2, Exact
+//	Parse64("1.0E+2", RoundTiesToEven) = 1.0E+2, Exact
+//	Round64(false, 1, 0, false, RoundTiesToEven) = 1, Exact
+//	Round64(false, 10000000000000000, 0, false, RoundTiesToEven) = 1.000000000000000E+16, Exact
+//	Round64(false, 100, -400, false, RoundTiesToEven) = 1E-398, Exact
 //
 // Exponent of an inexact result (least possible exponent, Precision
 // digits) and the modes on a tie and on a direction:
 //
-//	Div64(1, 3, ToNearestEven) = 0.3333333333333333
-//	Div64(2, 3, ToNearestEven) = 0.6666666666666667
-//	Div64(1, 3, TowardPositive) = 0.3333333333333334
-//	Div64(1, 3, TowardZero) = 0.3333333333333333
-//	Div64(-1, 3, TowardNegative) = -0.3333333333333334
-//	Div64(-1, 3, TowardPositive) = -0.3333333333333333
-//	Div64(1E+300, 3, ToNearestEven) = 3.333333333333333E+299
-//	Add64(1E+16, 1, ToNearestEven) = 1.000000000000000E+16
-//	Add64(9999999999999999, 1, ToNearestEven) = 1.000000000000000E+16
-//	Add64(1E+16, 5, ToNearestEven) = 1.000000000000000E+16
-//	Add64(1E+16, 15, ToNearestEven) = 1.000000000000002E+16
-//	Add64(1E+16, 5, ToNearestAway) = 1.000000000000001E+16
-//	Add64(1E+16, 5, TowardZero) = 1.000000000000000E+16
-//	Add64(1E+16, 1, AwayFromZero) = 1.000000000000001E+16
-//	Add64(-1E+16, -1, AwayFromZero) = -1.000000000000001E+16
-//	Add64(1E+16, 5, TowardPositive) = 1.000000000000001E+16
-//	Add64(1E+16, 5, TowardNegative) = 1.000000000000000E+16
-//	Add64(-1E+16, -5, ToNearestEven) = -1.000000000000000E+16
-//	Add64(-1E+16, -5, ToNearestAway) = -1.000000000000001E+16
-//	Add64(-1E+16, -5, TowardZero) = -1.000000000000000E+16
-//	Add64(-1E+16, -5, TowardPositive) = -1.000000000000000E+16
-//	Add64(-1E+16, -5, TowardNegative) = -1.000000000000001E+16
-//	Add64(1.0E+370, 1, ToNearestEven) = 1.000000000000000E+370
-//	Mul64(1234567890123456, 11, ToNearestEven) = 1.358024679135802E+16
-//	Int64To64(9223372036854775807, ToNearestEven) = 9.223372036854776E+18
-//	Int64To64(-9223372036854775808, ToNearestEven) = -9.223372036854776E+18
-//	Int64To64(-9223372036854775808, TowardZero) = -9.223372036854775E+18
-//	Int64To64(-9223372036854775808, TowardPositive) = -9.223372036854775E+18
-//	Uint64To64(18446744073709551615, ToNearestEven) = 1.844674407370955E+19
-//	Uint64To64(18446744073709551615, TowardPositive) = 1.844674407370956E+19
-//	Narrow(0.3333333333333333333333333333333333, ToNearestEven) = 0.3333333333333333
-//	Narrow(0.6666666666666666666666666666666667, ToNearestEven) = 0.6666666666666667
-//	Narrow(1.0000000000000005, ToNearestEven) = 1.000000000000000
-//	Narrow(1.0000000000000015, ToNearestEven) = 1.000000000000002
-//	Narrow(1.0000000000000005, ToNearestAway) = 1.000000000000001
-//	Narrow(-1.0000000000000005, TowardNegative) = -1.000000000000001
-//	Narrow(-1.0000000000000005, TowardZero) = -1.000000000000000
-//	Parse64("12345678901234567", ToNearestEven) = 1.234567890123457E+16, Inexact
-//	Parse64("12345678901234565", ToNearestEven) = 1.234567890123456E+16, Inexact
-//	Parse64("12345678901234565", ToNearestAway) = 1.234567890123457E+16, Inexact
-//	Parse64("0.33333333333333333", ToNearestEven) = 0.3333333333333333, Inexact
-//	Round64(false, 12345678901234567, 0, false, ToNearestEven) = 1.234567890123457E+16, Inexact
-//	Round64(false, 12345678901234565, 0, false, ToNearestEven) = 1.234567890123456E+16, Inexact
-//	Round64(false, 12345678901234565, 0, true, ToNearestEven) = 1.234567890123457E+16, Inexact
-//	Round64(false, 1, 0, true, ToNearestEven) = 1.000000000000000, Inexact
-//	Round64(false, 1, 0, true, TowardPositive) = 1.000000000000001, Inexact
-//	Round64(true, 1, 0, true, TowardPositive) = -1.000000000000000, Inexact
-//	Round64(true, 1, 0, true, TowardNegative) = -1.000000000000001, Inexact
-//	Round64(false, 18446744073709551615, 0, false, ToNearestEven) = 1.844674407370955E+19, Inexact
+//	Div64(1, 3, RoundTiesToEven) = 0.3333333333333333
+//	Div64(2, 3, RoundTiesToEven) = 0.6666666666666667
+//	Div64(1, 3, RoundTowardPositive) = 0.3333333333333334
+//	Div64(1, 3, RoundTowardZero) = 0.3333333333333333
+//	Div64(-1, 3, RoundTowardNegative) = -0.3333333333333334
+//	Div64(-1, 3, RoundTowardPositive) = -0.3333333333333333
+//	Div64(1E+300, 3, RoundTiesToEven) = 3.333333333333333E+299
+//	Add64(1E+16, 1, RoundTiesToEven) = 1.000000000000000E+16
+//	Add64(9999999999999999, 1, RoundTiesToEven) = 1.000000000000000E+16
+//	Add64(1E+16, 5, RoundTiesToEven) = 1.000000000000000E+16
+//	Add64(1E+16, 15, RoundTiesToEven) = 1.000000000000002E+16
+//	Add64(1E+16, 5, RoundTiesToAway) = 1.000000000000001E+16
+//	Add64(1E+16, 5, RoundTowardZero) = 1.000000000000000E+16
+//	Add64(1E+16, 1, RoundAwayFromZero) = 1.000000000000001E+16
+//	Add64(-1E+16, -1, RoundAwayFromZero) = -1.000000000000001E+16
+//	Add64(1E+16, 5, RoundTowardPositive) = 1.000000000000001E+16
+//	Add64(1E+16, 5, RoundTowardNegative) = 1.000000000000000E+16
+//	Add64(-1E+16, -5, RoundTiesToEven) = -1.000000000000000E+16
+//	Add64(-1E+16, -5, RoundTiesToAway) = -1.000000000000001E+16
+//	Add64(-1E+16, -5, RoundTowardZero) = -1.000000000000000E+16
+//	Add64(-1E+16, -5, RoundTowardPositive) = -1.000000000000000E+16
+//	Add64(-1E+16, -5, RoundTowardNegative) = -1.000000000000001E+16
+//	Add64(1.0E+370, 1, RoundTiesToEven) = 1.000000000000000E+370
+//	Mul64(1234567890123456, 11, RoundTiesToEven) = 1.358024679135802E+16
+//	Int64To64(9223372036854775807, RoundTiesToEven) = 9.223372036854776E+18
+//	Int64To64(-9223372036854775808, RoundTiesToEven) = -9.223372036854776E+18
+//	Int64To64(-9223372036854775808, RoundTowardZero) = -9.223372036854775E+18
+//	Int64To64(-9223372036854775808, RoundTowardPositive) = -9.223372036854775E+18
+//	Uint64To64(18446744073709551615, RoundTiesToEven) = 1.844674407370955E+19
+//	Uint64To64(18446744073709551615, RoundTowardPositive) = 1.844674407370956E+19
+//	Narrow(0.3333333333333333333333333333333333, RoundTiesToEven) = 0.3333333333333333
+//	Narrow(0.6666666666666666666666666666666667, RoundTiesToEven) = 0.6666666666666667
+//	Narrow(1.0000000000000005, RoundTiesToEven) = 1.000000000000000
+//	Narrow(1.0000000000000015, RoundTiesToEven) = 1.000000000000002
+//	Narrow(1.0000000000000005, RoundTiesToAway) = 1.000000000000001
+//	Narrow(-1.0000000000000005, RoundTowardNegative) = -1.000000000000001
+//	Narrow(-1.0000000000000005, RoundTowardZero) = -1.000000000000000
+//	Parse64("12345678901234567", RoundTiesToEven) = 1.234567890123457E+16, Inexact
+//	Parse64("12345678901234565", RoundTiesToEven) = 1.234567890123456E+16, Inexact
+//	Parse64("12345678901234565", RoundTiesToAway) = 1.234567890123457E+16, Inexact
+//	Parse64("0.33333333333333333", RoundTiesToEven) = 0.3333333333333333, Inexact
+//	Round64(false, 12345678901234567, 0, false, RoundTiesToEven) = 1.234567890123457E+16, Inexact
+//	Round64(false, 12345678901234565, 0, false, RoundTiesToEven) = 1.234567890123456E+16, Inexact
+//	Round64(false, 12345678901234565, 0, true, RoundTiesToEven) = 1.234567890123457E+16, Inexact
+//	Round64(false, 1, 0, true, RoundTiesToEven) = 1.000000000000000, Inexact
+//	Round64(false, 1, 0, true, RoundTowardPositive) = 1.000000000000001, Inexact
+//	Round64(true, 1, 0, true, RoundTowardPositive) = -1.000000000000000, Inexact
+//	Round64(true, 1, 0, true, RoundTowardNegative) = -1.000000000000001, Inexact
+//	Round64(false, 18446744073709551615, 0, false, RoundTiesToEven) = 1.844674407370955E+19, Inexact
 //
 // Exponent clamping of exact results and of zeros:
 //
-//	Mul64(1E+200, 1E+170, ToNearestEven) = 1.0E+370
-//	Mul64(5E+369, 2, ToNearestEven) = 1.0E+370
-//	Mul64(1E+200, 1E+184, ToNearestEven) = 1.000000000000000E+384
-//	Add64(1.0E+370, 1.0E+370, ToNearestEven) = 2.0E+370
-//	Mul64(1E-200, 1E-198, ToNearestEven) = 1E-398
-//	Mul64(1.23456789E-200, 1E-190, ToNearestEven) = 1.23456789E-390
-//	Mul64(0E+300, 1E+300, ToNearestEven) = 0E+369
-//	Mul64(0E-300, 1E-300, ToNearestEven) = 0E-398
-//	Div64(0, 1E+300, ToNearestEven) = 0E-300
-//	Div64(0, 1E-300, ToNearestEven) = 0E+300
-//	Div64(0, 1E-398, ToNearestEven) = 0E+369
-//	Div64(0E-398, 1E+300, ToNearestEven) = 0E-398
-//	Add64(0E+5, 0E+3, ToNearestEven) = 0E+3
-//	Parse64("1E+370", ToNearestEven) = 1.0E+370, Exact
-//	Parse64("1E+384", ToNearestEven) = 1.000000000000000E+384, Exact
-//	Parse64("0E+400", ToNearestEven) = 0E+369, Exact
-//	Parse64("-0E+400", ToNearestEven) = -0E+369, Exact
-//	Parse64("0E-500", ToNearestEven) = 0E-398, Exact
-//	Parse64("0E+99999999999", ToNearestEven) = 0E+369, Exact
-//	Parse64("100E-400", ToNearestEven) = 1E-398, Exact
-//	Round64(false, 1, 370, false, ToNearestEven) = 1.0E+370, Exact
-//	Round64(false, 0, 400, false, ToNearestEven) = 0E+369, Exact
-//	Round64(true, 0, -500, false, ToNearestEven) = -0E-398, Exact
-//	Parse128("1E+6111", ToNearestEven) = 1E+6111, Exact
-//	Parse128("1E+6112", ToNearestEven) = 1.0E+6112, Exact
-//	Parse128("1E+6144", ToNearestEven) = 1.000000000000000000000000000000000E+6144, Exact
-//	Parse128("0E-7000", ToNearestEven) = 0E-6176, Exact
-//	Mul128(1E+3000, 1E+3112, ToNearestEven) = 1.0E+6112
+//	Mul64(1E+200, 1E+170, RoundTiesToEven) = 1.0E+370
+//	Mul64(5E+369, 2, RoundTiesToEven) = 1.0E+370
+//	Mul64(1E+200, 1E+184, RoundTiesToEven) = 1.000000000000000E+384
+//	Add64(1.0E+370, 1.0E+370, RoundTiesToEven) = 2.0E+370
+//	Mul64(1E-200, 1E-198, RoundTiesToEven) = 1E-398
+//	Mul64(1.23456789E-200, 1E-190, RoundTiesToEven) = 1.23456789E-390
+//	Mul64(0E+300, 1E+300, RoundTiesToEven) = 0E+369
+//	Mul64(0E-300, 1E-300, RoundTiesToEven) = 0E-398
+//	Div64(0, 1E+300, RoundTiesToEven) = 0E-300
+//	Div64(0, 1E-300, RoundTiesToEven) = 0E+300
+//	Div64(0, 1E-398, RoundTiesToEven) = 0E+369
+//	Div64(0E-398, 1E+300, RoundTiesToEven) = 0E-398
+//	Add64(0E+5, 0E+3, RoundTiesToEven) = 0E+3
+//	Parse64("1E+370", RoundTiesToEven) = 1.0E+370, Exact
+//	Parse64("1E+384", RoundTiesToEven) = 1.000000000000000E+384, Exact
+//	Parse64("0E+400", RoundTiesToEven) = 0E+369, Exact
+//	Parse64("-0E+400", RoundTiesToEven) = -0E+369, Exact
+//	Parse64("0E-500", RoundTiesToEven) = 0E-398, Exact
+//	Parse64("0E+99999999999", RoundTiesToEven) = 0E+369, Exact
+//	Parse64("100E-400", RoundTiesToEven) = 1E-398, Exact
+//	Round64(false, 1, 370, false, RoundTiesToEven) = 1.0E+370, Exact
+//	Round64(false, 0, 400, false, RoundTiesToEven) = 0E+369, Exact
+//	Round64(true, 0, -500, false, RoundTiesToEven) = -0E-398, Exact
+//	Parse128("1E+6111", RoundTiesToEven) = 1E+6111, Exact
+//	Parse128("1E+6112", RoundTiesToEven) = 1.0E+6112, Exact
+//	Parse128("1E+6144", RoundTiesToEven) = 1.000000000000000000000000000000000E+6144, Exact
+//	Parse128("0E-7000", RoundTiesToEven) = 0E-6176, Exact
+//	Mul128(1E+3000, 1E+3112, RoundTiesToEven) = 1.0E+6112
 //	Reduce128(1.00E+6113) = 1.00E+6113
 //
 // Sign of an exact zero sum or difference under each mode, and the x + x
 // rule:
 //
-//	Add64(1, -1, ToNearestEven) = 0
-//	Add64(1, -1, ToNearestAway) = 0
-//	Add64(1, -1, TowardZero) = 0
-//	Add64(1, -1, TowardPositive) = 0
-//	Add64(1, -1, TowardNegative) = -0
-//	Add64(-1, 1, TowardNegative) = -0
-//	Sub64(1, 1, ToNearestEven) = 0
-//	Sub64(1, 1, ToNearestAway) = 0
-//	Sub64(1, 1, TowardZero) = 0
-//	Sub64(1, 1, TowardPositive) = 0
-//	Sub64(1, 1, TowardNegative) = -0
-//	Sub64(-1, -1, TowardNegative) = -0
-//	Add64(1.00, -1, ToNearestEven) = 0.00
-//	Add64(1E+3, -1E+3, TowardNegative) = -0E+3
-//	Add64(0, -0, ToNearestEven) = 0
-//	Add64(0, -0, TowardNegative) = -0
-//	Add64(-0, 0, ToNearestEven) = 0
-//	Add64(-0, 0, TowardNegative) = -0
-//	Sub64(0, 0, ToNearestEven) = 0
-//	Sub64(0, 0, TowardNegative) = -0
-//	Sub64(-0, -0, ToNearestEven) = 0
-//	Sub64(-0, -0, TowardNegative) = -0
-//	Add64(0, 0, ToNearestEven) = 0
-//	Add64(0, 0, TowardNegative) = 0
-//	Add64(-0, -0, ToNearestEven) = -0
-//	Add64(-0, -0, TowardNegative) = -0
-//	Sub64(0, -0, ToNearestEven) = 0
-//	Sub64(0, -0, TowardNegative) = 0
-//	Sub64(-0, 0, ToNearestEven) = -0
-//	Sub64(-0, 0, TowardPositive) = -0
-//	Add64(1E-398, -1E-398, ToNearestEven) = 0E-398
-//	Add64(1E-398, -1E-398, TowardNegative) = -0E-398
+//	Add64(1, -1, RoundTiesToEven) = 0
+//	Add64(1, -1, RoundTiesToAway) = 0
+//	Add64(1, -1, RoundTowardZero) = 0
+//	Add64(1, -1, RoundTowardPositive) = 0
+//	Add64(1, -1, RoundTowardNegative) = -0
+//	Add64(-1, 1, RoundTowardNegative) = -0
+//	Sub64(1, 1, RoundTiesToEven) = 0
+//	Sub64(1, 1, RoundTiesToAway) = 0
+//	Sub64(1, 1, RoundTowardZero) = 0
+//	Sub64(1, 1, RoundTowardPositive) = 0
+//	Sub64(1, 1, RoundTowardNegative) = -0
+//	Sub64(-1, -1, RoundTowardNegative) = -0
+//	Add64(1.00, -1, RoundTiesToEven) = 0.00
+//	Add64(1E+3, -1E+3, RoundTowardNegative) = -0E+3
+//	Add64(0, -0, RoundTiesToEven) = 0
+//	Add64(0, -0, RoundTowardNegative) = -0
+//	Add64(-0, 0, RoundTiesToEven) = 0
+//	Add64(-0, 0, RoundTowardNegative) = -0
+//	Sub64(0, 0, RoundTiesToEven) = 0
+//	Sub64(0, 0, RoundTowardNegative) = -0
+//	Sub64(-0, -0, RoundTiesToEven) = 0
+//	Sub64(-0, -0, RoundTowardNegative) = -0
+//	Add64(0, 0, RoundTiesToEven) = 0
+//	Add64(0, 0, RoundTowardNegative) = 0
+//	Add64(-0, -0, RoundTiesToEven) = -0
+//	Add64(-0, -0, RoundTowardNegative) = -0
+//	Sub64(0, -0, RoundTiesToEven) = 0
+//	Sub64(0, -0, RoundTowardNegative) = 0
+//	Sub64(-0, 0, RoundTiesToEven) = -0
+//	Sub64(-0, 0, RoundTowardPositive) = -0
+//	Add64(1E-398, -1E-398, RoundTiesToEven) = 0E-398
+//	Add64(1E-398, -1E-398, RoundTowardNegative) = -0E-398
 //
 // Sign of a zero product, quotient and fused result:
 //
-//	Mul64(-0, 5, TowardZero) = -0
-//	Mul64(0, -3.0, ToNearestEven) = -0.0
-//	Mul64(0.9, -0, ToNearestEven) = -0.0
-//	Mul64(-0, -1E+5, ToNearestEven) = 0E+5
-//	Mul64(-0, 5, TowardNegative) = -0
-//	Div64(0, -2, ToNearestEven) = -0
-//	Div64(-0, 2, ToNearestEven) = -0
-//	Div64(-0, -2, ToNearestEven) = 0
-//	Div64(0.00, 5, ToNearestEven) = 0.00
-//	Div64(0, 5, TowardNegative) = 0
-//	FMA64(2, 3, -6, ToNearestEven) = 0
-//	FMA64(2, 3, -6, ToNearestAway) = 0
-//	FMA64(2, 3, -6, TowardZero) = 0
-//	FMA64(2, 3, -6, TowardPositive) = 0
-//	FMA64(2, 3, -6, TowardNegative) = -0
-//	FMA64(-2, 3, 6, ToNearestEven) = 0
-//	FMA64(-2, 3, 6, TowardNegative) = -0
-//	FMA64(0, 5, -0, ToNearestEven) = 0
-//	FMA64(0, 5, -0, TowardNegative) = -0
-//	FMA64(-0, 5, 0, ToNearestEven) = 0
-//	FMA64(-0, 5, -0, ToNearestEven) = -0
-//	FMA64(-0, 5, -0, TowardNegative) = -0
-//	FMA64(0, 5, 0, TowardNegative) = 0
-//	FMA64(2.0, 3, -6.00, ToNearestEven) = 0.00
-//	FMA64(2, 3, -6.0, ToNearestEven) = 0.0
-//	FMA64(-1, 0, 0, ToNearestEven) = 0
-//	FMA64(-1, 0, 0, TowardNegative) = -0
+//	Mul64(-0, 5, RoundTowardZero) = -0
+//	Mul64(0, -3.0, RoundTiesToEven) = -0.0
+//	Mul64(0.9, -0, RoundTiesToEven) = -0.0
+//	Mul64(-0, -1E+5, RoundTiesToEven) = 0E+5
+//	Mul64(-0, 5, RoundTowardNegative) = -0
+//	Div64(0, -2, RoundTiesToEven) = -0
+//	Div64(-0, 2, RoundTiesToEven) = -0
+//	Div64(-0, -2, RoundTiesToEven) = 0
+//	Div64(0.00, 5, RoundTiesToEven) = 0.00
+//	Div64(0, 5, RoundTowardNegative) = 0
+//	FMA64(2, 3, -6, RoundTiesToEven) = 0
+//	FMA64(2, 3, -6, RoundTiesToAway) = 0
+//	FMA64(2, 3, -6, RoundTowardZero) = 0
+//	FMA64(2, 3, -6, RoundTowardPositive) = 0
+//	FMA64(2, 3, -6, RoundTowardNegative) = -0
+//	FMA64(-2, 3, 6, RoundTiesToEven) = 0
+//	FMA64(-2, 3, 6, RoundTowardNegative) = -0
+//	FMA64(0, 5, -0, RoundTiesToEven) = 0
+//	FMA64(0, 5, -0, RoundTowardNegative) = -0
+//	FMA64(-0, 5, 0, RoundTiesToEven) = 0
+//	FMA64(-0, 5, -0, RoundTiesToEven) = -0
+//	FMA64(-0, 5, -0, RoundTowardNegative) = -0
+//	FMA64(0, 5, 0, RoundTowardNegative) = 0
+//	FMA64(2.0, 3, -6.00, RoundTiesToEven) = 0.00
+//	FMA64(2, 3, -6.0, RoundTiesToEven) = 0.0
+//	FMA64(-1, 0, 0, RoundTiesToEven) = 0
+//	FMA64(-1, 0, 0, RoundTowardNegative) = -0
 //
 // Sign of a zero from the single-operand and remainder operations and
 // from inexact rounding to zero:
@@ -1032,165 +1032,165 @@
 //	Rem64(0.00, 3) = 0.00
 //	Mod64(-6, 3) = -0
 //	Mod64(6, -3) = 0
-//	RoundToIntegral64(-0.4, ToNearestEven) = -0
-//	RoundToIntegral64(-0.5, ToNearestEven) = -0
-//	RoundToIntegral64(-0.1, TowardZero) = -0
-//	RoundToIntegral64(-0.1, TowardPositive) = -0
-//	RoundToIntegral64(0.1, TowardNegative) = 0
-//	RoundToIntegral64(-0.00, ToNearestEven) = -0
-//	RoundToIntegral64(-1E-398, TowardPositive) = -0
-//	Quantize64(-0.1, 1, ToNearestEven) = -0
-//	Quantize64(-0, 1E+5, ToNearestEven) = -0E+5
-//	Quantize64(0, 1E-17, ToNearestEven) = 0E-17
-//	Quantize64(-0, 1E-20, TowardZero) = -0E-20
-//	Quantize64(0E+369, 1E-398, ToNearestEven) = 0E-398
-//	Quantize64(-0.001, 0.01, TowardPositive) = -0.00
-//	Quantize64(0.001, 0.01, ToNearestEven) = 0.00
+//	RoundToIntegral64(-0.4, RoundTiesToEven) = -0
+//	RoundToIntegral64(-0.5, RoundTiesToEven) = -0
+//	RoundToIntegral64(-0.1, RoundTowardZero) = -0
+//	RoundToIntegral64(-0.1, RoundTowardPositive) = -0
+//	RoundToIntegral64(0.1, RoundTowardNegative) = 0
+//	RoundToIntegral64(-0.00, RoundTiesToEven) = -0
+//	RoundToIntegral64(-1E-398, RoundTowardPositive) = -0
+//	Quantize64(-0.1, 1, RoundTiesToEven) = -0
+//	Quantize64(-0, 1E+5, RoundTiesToEven) = -0E+5
+//	Quantize64(0, 1E-17, RoundTiesToEven) = 0E-17
+//	Quantize64(-0, 1E-20, RoundTowardZero) = -0E-20
+//	Quantize64(0E+369, 1E-398, RoundTiesToEven) = 0E-398
+//	Quantize64(-0.001, 0.01, RoundTowardPositive) = -0.00
+//	Quantize64(0.001, 0.01, RoundTiesToEven) = 0.00
 //	Reduce64(-0.00) = -0
-//	Mul64(-1E-200, 1E-199, ToNearestEven) = -0E-398
-//	Div64(-1E-398, 3, ToNearestEven) = -0E-398
-//	Parse64("-1E-399", ToNearestEven) = -0E-398, Inexact|Underflow
-//	Parse64("-0", ToNearestEven) = -0, Exact
-//	Parse64("-0.00", ToNearestEven) = -0.00, Exact
-//	Parse64("-0E-500", ToNearestEven) = -0E-398, Exact
-//	Float64To64(-0, ToNearestEven) = -0
+//	Mul64(-1E-200, 1E-199, RoundTiesToEven) = -0E-398
+//	Div64(-1E-398, 3, RoundTiesToEven) = -0E-398
+//	Parse64("-1E-399", RoundTiesToEven) = -0E-398, Inexact|Underflow
+//	Parse64("-0", RoundTiesToEven) = -0, Exact
+//	Parse64("-0.00", RoundTiesToEven) = -0.00, Exact
+//	Parse64("-0E-500", RoundTiesToEven) = -0E-398, Exact
+//	Float64To64(-0, RoundTiesToEven) = -0
 //
 // Overflow under every mode, both signs, decided after rounding:
 //
-//	Mul64(1E+200, 1E+200, ToNearestEven) = Infinity
-//	Mul64(1E+200, 1E+200, ToNearestAway) = Infinity
-//	Mul64(1E+200, 1E+200, TowardZero) = 9.999999999999999E+384
-//	Mul64(1E+200, 1E+200, TowardPositive) = Infinity
-//	Mul64(1E+200, 1E+200, TowardNegative) = 9.999999999999999E+384
-//	Mul64(-1E+200, 1E+200, ToNearestEven) = -Infinity
-//	Mul64(-1E+200, 1E+200, ToNearestAway) = -Infinity
-//	Mul64(-1E+200, 1E+200, TowardZero) = -9.999999999999999E+384
-//	Mul64(-1E+200, 1E+200, TowardPositive) = -9.999999999999999E+384
-//	Mul64(-1E+200, 1E+200, TowardNegative) = -Infinity
-//	Mul64(1E+200, 1E+185, ToNearestEven) = Infinity
-//	Mul64(1E+200, 1E+185, TowardNegative) = 9.999999999999999E+384
-//	Add64(9.999999999999999E+384, 1E+369, ToNearestEven) = Infinity
-//	Add64(9.999999999999999E+384, 1E+369, TowardZero) = 9.999999999999999E+384
-//	Add64(9.999999999999999E+384, 1E+368, ToNearestEven) = 9.999999999999999E+384
-//	Add64(9.999999999999999E+384, 5E+368, ToNearestEven) = Infinity
-//	Add64(9.999999999999999E+384, 5E+368, TowardPositive) = Infinity
-//	Add64(-9.999999999999999E+384, -5E+368, TowardPositive) = -9.999999999999999E+384
-//	Div64(1E+300, 1E-300, ToNearestEven) = Infinity
-//	FMA64(1E+200, 1E+200, -1E+300, ToNearestEven) = Infinity
-//	Parse64("1E+385", ToNearestEven) = Infinity, Inexact|Overflow
-//	Parse64("1E+385", TowardZero) = 9.999999999999999E+384, Inexact|Overflow
-//	Parse64("-1E+385", TowardPositive) = -9.999999999999999E+384, Inexact|Overflow
-//	Parse64("-1E+385", TowardNegative) = -Infinity, Inexact|Overflow
-//	Parse64("99999999999999995E+368", ToNearestEven) = Infinity, Inexact|Overflow
-//	Parse64("99999999999999995E+368", TowardZero) = 9.999999999999999E+384, Inexact
-//	Parse64("9999999999999999E+369", ToNearestEven) = 9.999999999999999E+384, Exact
-//	Parse64("1E+99999999999", ToNearestEven) = Infinity, Inexact|Overflow
-//	Round64(false, 1, 400, false, ToNearestEven) = Infinity, Inexact|Overflow
-//	Round64(false, 1, 400, false, TowardZero) = 9.999999999999999E+384, Inexact|Overflow
-//	Round64(true, 1, 400, false, TowardPositive) = -9.999999999999999E+384, Inexact|Overflow
-//	Round64(true, 1, 400, false, TowardNegative) = -Infinity, Inexact|Overflow
-//	Narrow(1E+500, ToNearestEven) = Infinity
-//	Narrow(1E+500, TowardZero) = 9.999999999999999E+384
-//	Narrow(-1E+500, TowardPositive) = -9.999999999999999E+384
-//	Int64To64(9223372036854775807, TowardPositive) = 9.223372036854776E+18
-//	Mul128(1E+3000, 1E+3145, ToNearestEven) = Infinity
-//	Mul128(1E+3000, 1E+3145, TowardZero) = 9.999999999999999999999999999999999E+6144
-//	Mul128(-1E+3000, 1E+3145, TowardPositive) = -9.999999999999999999999999999999999E+6144
-//	Mul128(-1E+3000, 1E+3145, TowardNegative) = -Infinity
-//	Parse128("1E+6145", ToNearestEven) = Infinity, Inexact|Overflow
+//	Mul64(1E+200, 1E+200, RoundTiesToEven) = Infinity
+//	Mul64(1E+200, 1E+200, RoundTiesToAway) = Infinity
+//	Mul64(1E+200, 1E+200, RoundTowardZero) = 9.999999999999999E+384
+//	Mul64(1E+200, 1E+200, RoundTowardPositive) = Infinity
+//	Mul64(1E+200, 1E+200, RoundTowardNegative) = 9.999999999999999E+384
+//	Mul64(-1E+200, 1E+200, RoundTiesToEven) = -Infinity
+//	Mul64(-1E+200, 1E+200, RoundTiesToAway) = -Infinity
+//	Mul64(-1E+200, 1E+200, RoundTowardZero) = -9.999999999999999E+384
+//	Mul64(-1E+200, 1E+200, RoundTowardPositive) = -9.999999999999999E+384
+//	Mul64(-1E+200, 1E+200, RoundTowardNegative) = -Infinity
+//	Mul64(1E+200, 1E+185, RoundTiesToEven) = Infinity
+//	Mul64(1E+200, 1E+185, RoundTowardNegative) = 9.999999999999999E+384
+//	Add64(9.999999999999999E+384, 1E+369, RoundTiesToEven) = Infinity
+//	Add64(9.999999999999999E+384, 1E+369, RoundTowardZero) = 9.999999999999999E+384
+//	Add64(9.999999999999999E+384, 1E+368, RoundTiesToEven) = 9.999999999999999E+384
+//	Add64(9.999999999999999E+384, 5E+368, RoundTiesToEven) = Infinity
+//	Add64(9.999999999999999E+384, 5E+368, RoundTowardPositive) = Infinity
+//	Add64(-9.999999999999999E+384, -5E+368, RoundTowardPositive) = -9.999999999999999E+384
+//	Div64(1E+300, 1E-300, RoundTiesToEven) = Infinity
+//	FMA64(1E+200, 1E+200, -1E+300, RoundTiesToEven) = Infinity
+//	Parse64("1E+385", RoundTiesToEven) = Infinity, Inexact|Overflow
+//	Parse64("1E+385", RoundTowardZero) = 9.999999999999999E+384, Inexact|Overflow
+//	Parse64("-1E+385", RoundTowardPositive) = -9.999999999999999E+384, Inexact|Overflow
+//	Parse64("-1E+385", RoundTowardNegative) = -Infinity, Inexact|Overflow
+//	Parse64("99999999999999995E+368", RoundTiesToEven) = Infinity, Inexact|Overflow
+//	Parse64("99999999999999995E+368", RoundTowardZero) = 9.999999999999999E+384, Inexact
+//	Parse64("9999999999999999E+369", RoundTiesToEven) = 9.999999999999999E+384, Exact
+//	Parse64("1E+99999999999", RoundTiesToEven) = Infinity, Inexact|Overflow
+//	Round64(false, 1, 400, false, RoundTiesToEven) = Infinity, Inexact|Overflow
+//	Round64(false, 1, 400, false, RoundTowardZero) = 9.999999999999999E+384, Inexact|Overflow
+//	Round64(true, 1, 400, false, RoundTowardPositive) = -9.999999999999999E+384, Inexact|Overflow
+//	Round64(true, 1, 400, false, RoundTowardNegative) = -Infinity, Inexact|Overflow
+//	Narrow(1E+500, RoundTiesToEven) = Infinity
+//	Narrow(1E+500, RoundTowardZero) = 9.999999999999999E+384
+//	Narrow(-1E+500, RoundTowardPositive) = -9.999999999999999E+384
+//	Int64To64(9223372036854775807, RoundTowardPositive) = 9.223372036854776E+18
+//	Mul128(1E+3000, 1E+3145, RoundTiesToEven) = Infinity
+//	Mul128(1E+3000, 1E+3145, RoundTowardZero) = 9.999999999999999999999999999999999E+6144
+//	Mul128(-1E+3000, 1E+3145, RoundTowardPositive) = -9.999999999999999999999999999999999E+6144
+//	Mul128(-1E+3000, 1E+3145, RoundTowardNegative) = -Infinity
+//	Parse128("1E+6145", RoundTiesToEven) = Infinity, Inexact|Overflow
 //
 // Underflow: exact subnormals, inexact subnormals, rounding to zero and
 // rounding up to the smallest normal:
 //
-//	Parse64("1E-398", ToNearestEven) = 1E-398, Exact
-//	Parse64("1.23456789E-390", ToNearestEven) = 1.23456789E-390, Exact
-//	Parse64("1.234567891E-390", ToNearestEven) = 1.23456789E-390, Inexact|Underflow
-//	Parse64("1.234567891E-390", TowardPositive) = 1.23456790E-390, Inexact|Underflow
-//	Parse64("1E-399", ToNearestEven) = 0E-398, Inexact|Underflow
-//	Parse64("1E-399", TowardPositive) = 1E-398, Inexact|Underflow
-//	Parse64("1E-399", TowardNegative) = 0E-398, Inexact|Underflow
-//	Parse64("-1E-399", TowardPositive) = -0E-398, Inexact|Underflow
-//	Parse64("-1E-399", TowardNegative) = -1E-398, Inexact|Underflow
-//	Parse64("5E-399", ToNearestEven) = 0E-398, Inexact|Underflow
-//	Parse64("5E-399", ToNearestAway) = 1E-398, Inexact|Underflow
-//	Parse64("15E-399", ToNearestEven) = 2E-398, Inexact|Underflow
-//	Parse64("25E-399", ToNearestEven) = 2E-398, Inexact|Underflow
-//	Parse64("25E-399", ToNearestAway) = 3E-398, Inexact|Underflow
-//	Parse64("9.999999999999999E-384", ToNearestEven) = 1.000000000000000E-383, Inexact|Underflow
-//	Parse64("9.999999999999999E-384", TowardZero) = 9.99999999999999E-384, Inexact|Underflow
-//	Parse64("1E-99999999999", ToNearestEven) = 0E-398, Inexact|Underflow
-//	Round64(false, 15, -399, false, ToNearestEven) = 2E-398, Inexact|Underflow
-//	Round64(false, 1, -399, false, TowardPositive) = 1E-398, Inexact|Underflow
-//	Round64(false, 1, -399, false, ToNearestEven) = 0E-398, Inexact|Underflow
-//	Round64(false, 0, 0, true, ToNearestEven) = 0E-398, Inexact|Underflow
-//	Round64(false, 0, 0, true, TowardPositive) = 1E-398, Inexact|Underflow
-//	Round64(true, 0, 0, true, TowardPositive) = -0E-398, Inexact|Underflow
-//	Round64(true, 0, 0, true, TowardNegative) = -1E-398, Inexact|Underflow
-//	Div64(1E-398, 3, ToNearestEven) = 0E-398
-//	Div64(2E-398, 3, ToNearestEven) = 1E-398
-//	Div64(1E-398, 3, TowardPositive) = 1E-398
-//	Div64(-1E-398, 3, TowardNegative) = -1E-398
-//	Div64(1.234567891E-380, 1E+10, ToNearestEven) = 1.23456789E-390
-//	Mul64(1E-200, 1E-199, ToNearestEven) = 0E-398
-//	Mul64(5E-200, 1E-199, ToNearestEven) = 0E-398
-//	Mul64(5E-200, 1E-199, ToNearestAway) = 1E-398
-//	Mul64(1.5E-200, 1E-198, ToNearestEven) = 2E-398
-//	Mul64(2.5E-200, 1E-198, ToNearestEven) = 2E-398
-//	Narrow(1E-400, ToNearestEven) = 0E-398
-//	Narrow(1E-400, TowardPositive) = 1E-398
-//	Narrow(1.5E-398, ToNearestEven) = 2E-398
-//	Parse128("1E-6176", ToNearestEven) = 1E-6176, Exact
-//	Parse128("1E-6177", ToNearestEven) = 0E-6176, Inexact|Underflow
-//	Parse128("1E-6177", TowardPositive) = 1E-6176, Inexact|Underflow
-//	Mul128(1E-3000, 1E-3176, ToNearestEven) = 1E-6176
+//	Parse64("1E-398", RoundTiesToEven) = 1E-398, Exact
+//	Parse64("1.23456789E-390", RoundTiesToEven) = 1.23456789E-390, Exact
+//	Parse64("1.234567891E-390", RoundTiesToEven) = 1.23456789E-390, Inexact|Underflow
+//	Parse64("1.234567891E-390", RoundTowardPositive) = 1.23456790E-390, Inexact|Underflow
+//	Parse64("1E-399", RoundTiesToEven) = 0E-398, Inexact|Underflow
+//	Parse64("1E-399", RoundTowardPositive) = 1E-398, Inexact|Underflow
+//	Parse64("1E-399", RoundTowardNegative) = 0E-398, Inexact|Underflow
+//	Parse64("-1E-399", RoundTowardPositive) = -0E-398, Inexact|Underflow
+//	Parse64("-1E-399", RoundTowardNegative) = -1E-398, Inexact|Underflow
+//	Parse64("5E-399", RoundTiesToEven) = 0E-398, Inexact|Underflow
+//	Parse64("5E-399", RoundTiesToAway) = 1E-398, Inexact|Underflow
+//	Parse64("15E-399", RoundTiesToEven) = 2E-398, Inexact|Underflow
+//	Parse64("25E-399", RoundTiesToEven) = 2E-398, Inexact|Underflow
+//	Parse64("25E-399", RoundTiesToAway) = 3E-398, Inexact|Underflow
+//	Parse64("9.999999999999999E-384", RoundTiesToEven) = 1.000000000000000E-383, Inexact|Underflow
+//	Parse64("9.999999999999999E-384", RoundTowardZero) = 9.99999999999999E-384, Inexact|Underflow
+//	Parse64("1E-99999999999", RoundTiesToEven) = 0E-398, Inexact|Underflow
+//	Round64(false, 15, -399, false, RoundTiesToEven) = 2E-398, Inexact|Underflow
+//	Round64(false, 1, -399, false, RoundTowardPositive) = 1E-398, Inexact|Underflow
+//	Round64(false, 1, -399, false, RoundTiesToEven) = 0E-398, Inexact|Underflow
+//	Round64(false, 0, 0, true, RoundTiesToEven) = 0E-398, Inexact|Underflow
+//	Round64(false, 0, 0, true, RoundTowardPositive) = 1E-398, Inexact|Underflow
+//	Round64(true, 0, 0, true, RoundTowardPositive) = -0E-398, Inexact|Underflow
+//	Round64(true, 0, 0, true, RoundTowardNegative) = -1E-398, Inexact|Underflow
+//	Div64(1E-398, 3, RoundTiesToEven) = 0E-398
+//	Div64(2E-398, 3, RoundTiesToEven) = 1E-398
+//	Div64(1E-398, 3, RoundTowardPositive) = 1E-398
+//	Div64(-1E-398, 3, RoundTowardNegative) = -1E-398
+//	Div64(1.234567891E-380, 1E+10, RoundTiesToEven) = 1.23456789E-390
+//	Mul64(1E-200, 1E-199, RoundTiesToEven) = 0E-398
+//	Mul64(5E-200, 1E-199, RoundTiesToEven) = 0E-398
+//	Mul64(5E-200, 1E-199, RoundTiesToAway) = 1E-398
+//	Mul64(1.5E-200, 1E-198, RoundTiesToEven) = 2E-398
+//	Mul64(2.5E-200, 1E-198, RoundTiesToEven) = 2E-398
+//	Narrow(1E-400, RoundTiesToEven) = 0E-398
+//	Narrow(1E-400, RoundTowardPositive) = 1E-398
+//	Narrow(1.5E-398, RoundTiesToEven) = 2E-398
+//	Parse128("1E-6176", RoundTiesToEven) = 1E-6176, Exact
+//	Parse128("1E-6177", RoundTiesToEven) = 0E-6176, Inexact|Underflow
+//	Parse128("1E-6177", RoundTowardPositive) = 1E-6176, Inexact|Underflow
+//	Mul128(1E-3000, 1E-3176, RoundTiesToEven) = 1E-6176
 //
 // Invalid operations and the defined infinity cases:
 //
-//	Add64(Infinity, -Infinity, ToNearestEven) = NaN
-//	Add64(-Infinity, Infinity, ToNearestEven) = NaN
-//	Sub64(Infinity, Infinity, ToNearestEven) = NaN
-//	Sub64(-Infinity, -Infinity, ToNearestEven) = NaN
-//	Add64(Infinity, Infinity, ToNearestEven) = Infinity
-//	Add64(-Infinity, -Infinity, ToNearestEven) = -Infinity
-//	Sub64(-Infinity, Infinity, ToNearestEven) = -Infinity
-//	Add64(Infinity, -9.999999999999999E+384, ToNearestEven) = Infinity
-//	Sub64(1, Infinity, ToNearestEven) = -Infinity
-//	Mul64(0, Infinity, ToNearestEven) = NaN
-//	Mul64(-Infinity, 0, ToNearestEven) = NaN
-//	Mul64(0.00, -Infinity, ToNearestEven) = NaN
-//	Mul64(Infinity, -2, ToNearestEven) = -Infinity
-//	Mul64(-1, Infinity, ToNearestEven) = -Infinity
-//	Mul64(Infinity, Infinity, ToNearestEven) = Infinity
-//	Mul64(-Infinity, -Infinity, ToNearestEven) = Infinity
-//	Div64(0, 0, ToNearestEven) = NaN
-//	Div64(-0, 0, ToNearestEven) = NaN
-//	Div64(Infinity, Infinity, ToNearestEven) = NaN
-//	Div64(-Infinity, Infinity, ToNearestEven) = NaN
-//	Div64(1, 0, ToNearestEven) = Infinity
-//	Div64(1, -0, ToNearestEven) = -Infinity
-//	Div64(-1, 0, ToNearestEven) = -Infinity
-//	Div64(-1, -0, ToNearestEven) = Infinity
-//	Div64(1E-398, 0, TowardZero) = Infinity
-//	Div64(Infinity, 0, ToNearestEven) = Infinity
-//	Div64(Infinity, -0, ToNearestEven) = -Infinity
-//	Div64(Infinity, 5, ToNearestEven) = Infinity
-//	Div64(Infinity, -5, ToNearestEven) = -Infinity
-//	Div64(1, Infinity, ToNearestEven) = 0E-398
-//	Div64(-1, Infinity, ToNearestEven) = -0E-398
-//	Div64(1, -Infinity, ToNearestEven) = -0E-398
-//	Div64(-1000, -Infinity, TowardNegative) = 0E-398
-//	Div64(0, Infinity, ToNearestEven) = 0E-398
-//	Div64(-0, Infinity, ToNearestEven) = -0E-398
-//	FMA64(0, Infinity, 1, ToNearestEven) = NaN
-//	FMA64(Infinity, 0, 1, ToNearestEven) = NaN
-//	FMA64(Infinity, 0, NaN, ToNearestEven) = NaN
-//	FMA64(Infinity, 1, -Infinity, ToNearestEven) = NaN
-//	FMA64(-Infinity, 1, Infinity, ToNearestEven) = NaN
-//	FMA64(Infinity, 1, Infinity, ToNearestEven) = Infinity
-//	FMA64(Infinity, -1, -Infinity, ToNearestEven) = -Infinity
-//	FMA64(1E+200, 1E+200, -Infinity, ToNearestEven) = -Infinity
-//	FMA64(1, 1, Infinity, ToNearestEven) = Infinity
-//	FMA64(1, 1, NaN, ToNearestEven) = NaN
+//	Add64(Infinity, -Infinity, RoundTiesToEven) = NaN
+//	Add64(-Infinity, Infinity, RoundTiesToEven) = NaN
+//	Sub64(Infinity, Infinity, RoundTiesToEven) = NaN
+//	Sub64(-Infinity, -Infinity, RoundTiesToEven) = NaN
+//	Add64(Infinity, Infinity, RoundTiesToEven) = Infinity
+//	Add64(-Infinity, -Infinity, RoundTiesToEven) = -Infinity
+//	Sub64(-Infinity, Infinity, RoundTiesToEven) = -Infinity
+//	Add64(Infinity, -9.999999999999999E+384, RoundTiesToEven) = Infinity
+//	Sub64(1, Infinity, RoundTiesToEven) = -Infinity
+//	Mul64(0, Infinity, RoundTiesToEven) = NaN
+//	Mul64(-Infinity, 0, RoundTiesToEven) = NaN
+//	Mul64(0.00, -Infinity, RoundTiesToEven) = NaN
+//	Mul64(Infinity, -2, RoundTiesToEven) = -Infinity
+//	Mul64(-1, Infinity, RoundTiesToEven) = -Infinity
+//	Mul64(Infinity, Infinity, RoundTiesToEven) = Infinity
+//	Mul64(-Infinity, -Infinity, RoundTiesToEven) = Infinity
+//	Div64(0, 0, RoundTiesToEven) = NaN
+//	Div64(-0, 0, RoundTiesToEven) = NaN
+//	Div64(Infinity, Infinity, RoundTiesToEven) = NaN
+//	Div64(-Infinity, Infinity, RoundTiesToEven) = NaN
+//	Div64(1, 0, RoundTiesToEven) = Infinity
+//	Div64(1, -0, RoundTiesToEven) = -Infinity
+//	Div64(-1, 0, RoundTiesToEven) = -Infinity
+//	Div64(-1, -0, RoundTiesToEven) = Infinity
+//	Div64(1E-398, 0, RoundTowardZero) = Infinity
+//	Div64(Infinity, 0, RoundTiesToEven) = Infinity
+//	Div64(Infinity, -0, RoundTiesToEven) = -Infinity
+//	Div64(Infinity, 5, RoundTiesToEven) = Infinity
+//	Div64(Infinity, -5, RoundTiesToEven) = -Infinity
+//	Div64(1, Infinity, RoundTiesToEven) = 0E-398
+//	Div64(-1, Infinity, RoundTiesToEven) = -0E-398
+//	Div64(1, -Infinity, RoundTiesToEven) = -0E-398
+//	Div64(-1000, -Infinity, RoundTowardNegative) = 0E-398
+//	Div64(0, Infinity, RoundTiesToEven) = 0E-398
+//	Div64(-0, Infinity, RoundTiesToEven) = -0E-398
+//	FMA64(0, Infinity, 1, RoundTiesToEven) = NaN
+//	FMA64(Infinity, 0, 1, RoundTiesToEven) = NaN
+//	FMA64(Infinity, 0, NaN, RoundTiesToEven) = NaN
+//	FMA64(Infinity, 1, -Infinity, RoundTiesToEven) = NaN
+//	FMA64(-Infinity, 1, Infinity, RoundTiesToEven) = NaN
+//	FMA64(Infinity, 1, Infinity, RoundTiesToEven) = Infinity
+//	FMA64(Infinity, -1, -Infinity, RoundTiesToEven) = -Infinity
+//	FMA64(1E+200, 1E+200, -Infinity, RoundTiesToEven) = -Infinity
+//	FMA64(1, 1, Infinity, RoundTiesToEven) = Infinity
+//	FMA64(1, 1, NaN, RoundTiesToEven) = NaN
 //	Rem64(Infinity, 1) = NaN
 //	Rem64(-Infinity, Infinity) = NaN
 //	Rem64(1, 0) = NaN
@@ -1205,38 +1205,38 @@
 //	Mod64(0, 0) = NaN
 //	Mod64(1, Infinity) = 1
 //	Mod64(-0, Infinity) = -0
-//	RoundToIntegral64(Infinity, ToNearestEven) = Infinity
-//	RoundToIntegral64(-Infinity, TowardZero) = -Infinity
-//	RoundToIntegral64(NaN, ToNearestEven) = NaN
-//	Quantize64(Infinity, Infinity, ToNearestEven) = Infinity
-//	Quantize64(-Infinity, Infinity, ToNearestEven) = -Infinity
-//	Quantize64(Infinity, -Infinity, ToNearestEven) = Infinity
-//	Quantize64(Infinity, 1, ToNearestEven) = NaN
-//	Quantize64(2, Infinity, ToNearestEven) = NaN
-//	Quantize64(1E+16, 1, ToNearestEven) = NaN
-//	Quantize64(1234567890123456, 0.1, ToNearestEven) = NaN
-//	Quantize64(-123456789012345.6, 0.01, ToNearestEven) = NaN
-//	Quantize64(1, 1E-398, ToNearestEven) = NaN
-//	Quantize64(9.999999999999999E+384, 1E+368, ToNearestEven) = NaN
-//	Quantize64(NaN, 1, ToNearestEven) = NaN
-//	Quantize64(1, NaN, ToNearestEven) = NaN
-//	Quantize128(1E+34, 1, ToNearestEven) = NaN
-//	Quantize128(1E+33, 1, ToNearestEven) = 1000000000000000000000000000000000
+//	RoundToIntegral64(Infinity, RoundTiesToEven) = Infinity
+//	RoundToIntegral64(-Infinity, RoundTowardZero) = -Infinity
+//	RoundToIntegral64(NaN, RoundTiesToEven) = NaN
+//	Quantize64(Infinity, Infinity, RoundTiesToEven) = Infinity
+//	Quantize64(-Infinity, Infinity, RoundTiesToEven) = -Infinity
+//	Quantize64(Infinity, -Infinity, RoundTiesToEven) = Infinity
+//	Quantize64(Infinity, 1, RoundTiesToEven) = NaN
+//	Quantize64(2, Infinity, RoundTiesToEven) = NaN
+//	Quantize64(1E+16, 1, RoundTiesToEven) = NaN
+//	Quantize64(1234567890123456, 0.1, RoundTiesToEven) = NaN
+//	Quantize64(-123456789012345.6, 0.01, RoundTiesToEven) = NaN
+//	Quantize64(1, 1E-398, RoundTiesToEven) = NaN
+//	Quantize64(9.999999999999999E+384, 1E+368, RoundTiesToEven) = NaN
+//	Quantize64(NaN, 1, RoundTiesToEven) = NaN
+//	Quantize64(1, NaN, RoundTiesToEven) = NaN
+//	Quantize128(1E+34, 1, RoundTiesToEven) = NaN
+//	Quantize128(1E+33, 1, RoundTiesToEven) = 1000000000000000000000000000000000
 //	Reduce64(Infinity) = Infinity
 //	Reduce64(-Infinity) = -Infinity
 //	Reduce64(NaN) = NaN
 //	Widen(NaN) = NaN
 //	Widen(sNaN) = NaN
 //	Widen(-Infinity) = -Infinity
-//	Narrow(NaN, ToNearestEven) = NaN
-//	Narrow(-Infinity, ToNearestEven) = -Infinity
-//	Add64(1, NaN, ToNearestEven) = NaN
-//	Add64(NaN, Infinity, ToNearestEven) = NaN
-//	Sub64(1, NaN, ToNearestEven) = NaN
-//	Add64(sNaN, 1, ToNearestEven) = NaN
-//	Add64(-NaN, 1, ToNearestEven) = -NaN
-//	Mul64(NaN, 0, ToNearestEven) = NaN
-//	Div64(NaN, 0, ToNearestEven) = NaN
+//	Narrow(NaN, RoundTiesToEven) = NaN
+//	Narrow(-Infinity, RoundTiesToEven) = -Infinity
+//	Add64(1, NaN, RoundTiesToEven) = NaN
+//	Add64(NaN, Infinity, RoundTiesToEven) = NaN
+//	Sub64(1, NaN, RoundTiesToEven) = NaN
+//	Add64(sNaN, 1, RoundTiesToEven) = NaN
+//	Add64(-NaN, 1, RoundTiesToEven) = -NaN
+//	Mul64(NaN, 0, RoundTiesToEven) = NaN
+//	Div64(NaN, 0, RoundTiesToEven) = NaN
 //	Rem64(1, NaN) = NaN
 //	Min64(NaN, 1) = NaN
 //	Max64(1, NaN) = NaN
@@ -1246,43 +1246,43 @@
 // sNaN or -sNaN followed by digits has that payload in its trailing
 // significand field, which for an operand may be non-canonical:
 //
-//	Add64(NaN123, 1, ToNearestEven) = NaN123
-//	Add64(1, -sNaN7, ToNearestEven) = -NaN7
-//	Sub64(1, NaN5, ToNearestEven) = NaN5
-//	Sub64(1, -NaN5, ToNearestEven) = -NaN5
-//	Sub64(-NaN5, NaN6, ToNearestEven) = -NaN5
-//	Add64(NaN1, NaN2, ToNearestEven) = NaN1
-//	Add64(NaN1, sNaN2, ToNearestEven) = NaN2
-//	Add64(sNaN1, sNaN2, ToNearestEven) = NaN1
-//	Add64(Infinity, -NaN3, ToNearestEven) = -NaN3
-//	Add64(NaN999999999999999, 1, ToNearestEven) = NaN999999999999999
-//	Add64(NaN1000000000000000, 1, ToNearestEven) = NaN
-//	Add64(-sNaN1000000000000000, 1, ToNearestEven) = -NaN
-//	Mul64(-NaN8, Infinity, ToNearestEven) = -NaN8
-//	Mul64(0, NaN8, ToNearestEven) = NaN8
-//	Div64(0, NaN9, ToNearestEven) = NaN9
-//	Div64(sNaN9, -NaN10, ToNearestEven) = NaN9
-//	FMA64(NaN1, NaN2, NaN3, ToNearestEven) = NaN1
-//	FMA64(NaN1, NaN2, sNaN3, ToNearestEven) = NaN3
-//	FMA64(1, sNaN2, sNaN3, ToNearestEven) = NaN2
-//	FMA64(0, Infinity, NaN4, ToNearestEven) = NaN4
-//	FMA64(Infinity, 0, 1, ToNearestEven) = NaN
+//	Add64(NaN123, 1, RoundTiesToEven) = NaN123
+//	Add64(1, -sNaN7, RoundTiesToEven) = -NaN7
+//	Sub64(1, NaN5, RoundTiesToEven) = NaN5
+//	Sub64(1, -NaN5, RoundTiesToEven) = -NaN5
+//	Sub64(-NaN5, NaN6, RoundTiesToEven) = -NaN5
+//	Add64(NaN1, NaN2, RoundTiesToEven) = NaN1
+//	Add64(NaN1, sNaN2, RoundTiesToEven) = NaN2
+//	Add64(sNaN1, sNaN2, RoundTiesToEven) = NaN1
+//	Add64(Infinity, -NaN3, RoundTiesToEven) = -NaN3
+//	Add64(NaN999999999999999, 1, RoundTiesToEven) = NaN999999999999999
+//	Add64(NaN1000000000000000, 1, RoundTiesToEven) = NaN
+//	Add64(-sNaN1000000000000000, 1, RoundTiesToEven) = -NaN
+//	Mul64(-NaN8, Infinity, RoundTiesToEven) = -NaN8
+//	Mul64(0, NaN8, RoundTiesToEven) = NaN8
+//	Div64(0, NaN9, RoundTiesToEven) = NaN9
+//	Div64(sNaN9, -NaN10, RoundTiesToEven) = NaN9
+//	FMA64(NaN1, NaN2, NaN3, RoundTiesToEven) = NaN1
+//	FMA64(NaN1, NaN2, sNaN3, RoundTiesToEven) = NaN3
+//	FMA64(1, sNaN2, sNaN3, RoundTiesToEven) = NaN2
+//	FMA64(0, Infinity, NaN4, RoundTiesToEven) = NaN4
+//	FMA64(Infinity, 0, 1, RoundTiesToEven) = NaN
 //	Rem64(NaN6, 0) = NaN6
 //	Rem64(Infinity, -sNaN6) = -NaN6
 //	Mod64(1, -NaN6) = -NaN6
-//	RoundToIntegral64(-sNaN12, TowardZero) = -NaN12
-//	Quantize64(NaN3, Infinity, ToNearestEven) = NaN3
-//	Quantize64(Infinity, sNaN4, ToNearestEven) = NaN4
+//	RoundToIntegral64(-sNaN12, RoundTowardZero) = -NaN12
+//	Quantize64(NaN3, Infinity, RoundTiesToEven) = NaN3
+//	Quantize64(Infinity, sNaN4, RoundTiesToEven) = NaN4
 //	Reduce64(-sNaN999999999999999) = -NaN999999999999999
 //	Min64(1, -NaN4) = -NaN4
 //	Min64(NaN4, sNaN5) = NaN5
 //	Max64(-sNaN4, NaN5) = -NaN4
-//	Add128(NaN999999999999999999999999999999999, 1, ToNearestEven) = NaN999999999999999999999999999999999
-//	Add128(NaN1000000000000000000000000000000000, 1, ToNearestEven) = NaN
+//	Add128(NaN999999999999999999999999999999999, 1, RoundTiesToEven) = NaN999999999999999999999999999999999
+//	Add128(NaN1000000000000000000000000000000000, 1, RoundTiesToEven) = NaN
 //	Widen(-sNaN999999999999999) = -NaN999999999999999
-//	Narrow(NaN999999999999999, ToNearestEven) = NaN999999999999999
-//	Narrow(-NaN1000000000000000, ToNearestEven) = -NaN
-//	Narrow(sNaN99999999999999999999, ToNearestEven) = NaN
+//	Narrow(NaN999999999999999, RoundTiesToEven) = NaN999999999999999
+//	Narrow(-NaN1000000000000000, RoundTiesToEven) = -NaN
+//	Narrow(sNaN99999999999999999999, RoundTiesToEven) = NaN
 //
 // Remainder and modulo, including quotients GDA refuses:
 //
@@ -1340,41 +1340,41 @@
 //
 // Rounding to an integral value and quantizing under the modes:
 //
-//	RoundToIntegral64(2.1, ToNearestEven) = 2
-//	RoundToIntegral64(1.5, ToNearestEven) = 2
-//	RoundToIntegral64(2.5, ToNearestEven) = 2
-//	RoundToIntegral64(2.5, ToNearestAway) = 3
-//	RoundToIntegral64(-1.5, ToNearestEven) = -2
-//	RoundToIntegral64(-1.5, ToNearestAway) = -2
-//	RoundToIntegral64(-1.5, TowardZero) = -1
-//	RoundToIntegral64(-1.5, TowardPositive) = -1
-//	RoundToIntegral64(-1.5, TowardNegative) = -2
-//	RoundToIntegral64(101.5, ToNearestEven) = 102
-//	RoundToIntegral64(-101.5, ToNearestEven) = -102
-//	RoundToIntegral64(0.5, ToNearestEven) = 0
-//	RoundToIntegral64(0.5, ToNearestAway) = 1
-//	RoundToIntegral64(-0.5, ToNearestAway) = -1
-//	RoundToIntegral64(999999999999999.9, ToNearestEven) = 1000000000000000
-//	RoundToIntegral64(9999999999999999, ToNearestEven) = 9999999999999999
-//	RoundToIntegral64(1E-398, ToNearestEven) = 0
-//	RoundToIntegral64(-1E-398, TowardNegative) = -1
-//	Quantize64(2.17, 0.1, ToNearestEven) = 2.2
-//	Quantize64(2.17, 1, ToNearestEven) = 2
-//	Quantize64(2.17, 1E+1, ToNearestEven) = 0E+1
-//	Quantize64(2.17, 0E+1, ToNearestEven) = 0E+1
-//	Quantize64(2.5, 1, ToNearestEven) = 2
-//	Quantize64(2.5, 1, ToNearestAway) = 3
-//	Quantize64(-2.5, 1, ToNearestEven) = -2
-//	Quantize64(-2.5, 1, TowardNegative) = -3
-//	Quantize64(150, 1E+2, ToNearestEven) = 2E+2
-//	Quantize64(250, 1E+2, ToNearestEven) = 2E+2
-//	Quantize64(250, 1E+2, ToNearestAway) = 3E+2
-//	Quantize64(-250, 1E+2, TowardZero) = -2E+2
-//	Quantize64(0.001, 0.01, TowardPositive) = 0.01
-//	Quantize64(0.1, 1E-10, ToNearestEven) = 0.1000000000
-//	Quantize64(1, 1E+2, ToNearestEven) = 0E+2
-//	Quantize64(1E-398, 1E-397, ToNearestEven) = 0E-397
-//	Quantize64(1E-398, 1E-397, TowardPositive) = 1E-397
+//	RoundToIntegral64(2.1, RoundTiesToEven) = 2
+//	RoundToIntegral64(1.5, RoundTiesToEven) = 2
+//	RoundToIntegral64(2.5, RoundTiesToEven) = 2
+//	RoundToIntegral64(2.5, RoundTiesToAway) = 3
+//	RoundToIntegral64(-1.5, RoundTiesToEven) = -2
+//	RoundToIntegral64(-1.5, RoundTiesToAway) = -2
+//	RoundToIntegral64(-1.5, RoundTowardZero) = -1
+//	RoundToIntegral64(-1.5, RoundTowardPositive) = -1
+//	RoundToIntegral64(-1.5, RoundTowardNegative) = -2
+//	RoundToIntegral64(101.5, RoundTiesToEven) = 102
+//	RoundToIntegral64(-101.5, RoundTiesToEven) = -102
+//	RoundToIntegral64(0.5, RoundTiesToEven) = 0
+//	RoundToIntegral64(0.5, RoundTiesToAway) = 1
+//	RoundToIntegral64(-0.5, RoundTiesToAway) = -1
+//	RoundToIntegral64(999999999999999.9, RoundTiesToEven) = 1000000000000000
+//	RoundToIntegral64(9999999999999999, RoundTiesToEven) = 9999999999999999
+//	RoundToIntegral64(1E-398, RoundTiesToEven) = 0
+//	RoundToIntegral64(-1E-398, RoundTowardNegative) = -1
+//	Quantize64(2.17, 0.1, RoundTiesToEven) = 2.2
+//	Quantize64(2.17, 1, RoundTiesToEven) = 2
+//	Quantize64(2.17, 1E+1, RoundTiesToEven) = 0E+1
+//	Quantize64(2.17, 0E+1, RoundTiesToEven) = 0E+1
+//	Quantize64(2.5, 1, RoundTiesToEven) = 2
+//	Quantize64(2.5, 1, RoundTiesToAway) = 3
+//	Quantize64(-2.5, 1, RoundTiesToEven) = -2
+//	Quantize64(-2.5, 1, RoundTowardNegative) = -3
+//	Quantize64(150, 1E+2, RoundTiesToEven) = 2E+2
+//	Quantize64(250, 1E+2, RoundTiesToEven) = 2E+2
+//	Quantize64(250, 1E+2, RoundTiesToAway) = 3E+2
+//	Quantize64(-250, 1E+2, RoundTowardZero) = -2E+2
+//	Quantize64(0.001, 0.01, RoundTowardPositive) = 0.01
+//	Quantize64(0.1, 1E-10, RoundTiesToEven) = 0.1000000000
+//	Quantize64(1, 1E+2, RoundTiesToEven) = 0E+2
+//	Quantize64(1E-398, 1E-397, RoundTiesToEven) = 0E-397
+//	Quantize64(1E-398, 1E-397, RoundTowardPositive) = 1E-397
 //
 // Comparisons, total order, same quantum and min/max:
 //
@@ -1500,128 +1500,128 @@
 //
 // Integer conversions:
 //
-//	Int64From64(1E+2, TowardZero) = 100, Exact
-//	Int64From64(-0, TowardZero) = 0, Exact
-//	Int64From64(1.5, TowardZero) = 1, Inexact
-//	Int64From64(-1.5, TowardZero) = -1, Inexact
-//	Int64From64(1.5, ToNearestEven) = 2, Inexact
-//	Int64From64(2.5, ToNearestEven) = 2, Inexact
-//	Int64From64(2.5, ToNearestAway) = 3, Inexact
-//	Int64From64(-1.5, TowardNegative) = -2, Inexact
-//	Int64From64(-1.5, TowardPositive) = -1, Inexact
-//	Int64From64(0.001, TowardZero) = 0, Inexact
-//	Int64From64(-0.001, TowardZero) = 0, Inexact
-//	Int64From64(1E-398, TowardPositive) = 1, Inexact
-//	Int64From64(9.223372036854775E+18, TowardZero) = 9223372036854775000, Exact
-//	Int64From64(9.223372036854776E+18, TowardZero) = 9223372036854775807, Inexact|Overflow
-//	Int64From64(1E+19, TowardZero) = 9223372036854775807, Inexact|Overflow
-//	Int64From64(-1E+19, TowardZero) = -9223372036854775808, Inexact|Overflow
-//	Int64From64(Infinity, TowardZero) = 9223372036854775807, Invalid
-//	Int64From64(-Infinity, TowardZero) = -9223372036854775808, Invalid
-//	Int64From64(NaN, TowardZero) = 0, Invalid
-//	Int64From64(sNaN, TowardZero) = 0, Invalid
-//	Int64From128(9223372036854775807, TowardZero) = 9223372036854775807, Exact
-//	Int64From128(-9223372036854775808, TowardZero) = -9223372036854775808, Exact
-//	Int64From128(9223372036854775807.5, TowardZero) = 9223372036854775807, Inexact
-//	Int64From128(9223372036854775807.5, ToNearestEven) = 9223372036854775807, Inexact|Overflow
-//	Int64From128(9223372036854775808, TowardZero) = 9223372036854775807, Inexact|Overflow
-//	Int64From128(-9223372036854775808.5, TowardZero) = -9223372036854775808, Inexact
-//	Uint64From64(1.844674407370955E+19, TowardZero) = 18446744073709550000, Exact
-//	Uint64From64(2E+19, TowardZero) = 18446744073709551615, Inexact|Overflow
-//	Uint64From64(-1, TowardZero) = 0, Inexact|Overflow
-//	Uint64From64(-1.5, TowardZero) = 0, Inexact|Overflow
-//	Uint64From64(-0.5, TowardZero) = 0, Inexact
-//	Uint64From64(-0.5, ToNearestEven) = 0, Inexact
-//	Uint64From64(-0.5, ToNearestAway) = 0, Inexact|Overflow
-//	Uint64From64(-0, TowardZero) = 0, Exact
-//	Uint64From64(-Infinity, TowardZero) = 0, Invalid
-//	Uint64From64(Infinity, TowardZero) = 18446744073709551615, Invalid
-//	Uint64From64(NaN, TowardZero) = 0, Invalid
-//	Uint64From128(18446744073709551615, TowardZero) = 18446744073709551615, Exact
-//	Uint64From128(18446744073709551616, TowardZero) = 18446744073709551615, Inexact|Overflow
+//	Int64From64(1E+2, RoundTowardZero) = 100, Exact
+//	Int64From64(-0, RoundTowardZero) = 0, Exact
+//	Int64From64(1.5, RoundTowardZero) = 1, Inexact
+//	Int64From64(-1.5, RoundTowardZero) = -1, Inexact
+//	Int64From64(1.5, RoundTiesToEven) = 2, Inexact
+//	Int64From64(2.5, RoundTiesToEven) = 2, Inexact
+//	Int64From64(2.5, RoundTiesToAway) = 3, Inexact
+//	Int64From64(-1.5, RoundTowardNegative) = -2, Inexact
+//	Int64From64(-1.5, RoundTowardPositive) = -1, Inexact
+//	Int64From64(0.001, RoundTowardZero) = 0, Inexact
+//	Int64From64(-0.001, RoundTowardZero) = 0, Inexact
+//	Int64From64(1E-398, RoundTowardPositive) = 1, Inexact
+//	Int64From64(9.223372036854775E+18, RoundTowardZero) = 9223372036854775000, Exact
+//	Int64From64(9.223372036854776E+18, RoundTowardZero) = 9223372036854775807, Inexact|Overflow
+//	Int64From64(1E+19, RoundTowardZero) = 9223372036854775807, Inexact|Overflow
+//	Int64From64(-1E+19, RoundTowardZero) = -9223372036854775808, Inexact|Overflow
+//	Int64From64(Infinity, RoundTowardZero) = 9223372036854775807, Invalid
+//	Int64From64(-Infinity, RoundTowardZero) = -9223372036854775808, Invalid
+//	Int64From64(NaN, RoundTowardZero) = 0, Invalid
+//	Int64From64(sNaN, RoundTowardZero) = 0, Invalid
+//	Int64From128(9223372036854775807, RoundTowardZero) = 9223372036854775807, Exact
+//	Int64From128(-9223372036854775808, RoundTowardZero) = -9223372036854775808, Exact
+//	Int64From128(9223372036854775807.5, RoundTowardZero) = 9223372036854775807, Inexact
+//	Int64From128(9223372036854775807.5, RoundTiesToEven) = 9223372036854775807, Inexact|Overflow
+//	Int64From128(9223372036854775808, RoundTowardZero) = 9223372036854775807, Inexact|Overflow
+//	Int64From128(-9223372036854775808.5, RoundTowardZero) = -9223372036854775808, Inexact
+//	Uint64From64(1.844674407370955E+19, RoundTowardZero) = 18446744073709550000, Exact
+//	Uint64From64(2E+19, RoundTowardZero) = 18446744073709551615, Inexact|Overflow
+//	Uint64From64(-1, RoundTowardZero) = 0, Inexact|Overflow
+//	Uint64From64(-1.5, RoundTowardZero) = 0, Inexact|Overflow
+//	Uint64From64(-0.5, RoundTowardZero) = 0, Inexact
+//	Uint64From64(-0.5, RoundTiesToEven) = 0, Inexact
+//	Uint64From64(-0.5, RoundTiesToAway) = 0, Inexact|Overflow
+//	Uint64From64(-0, RoundTowardZero) = 0, Exact
+//	Uint64From64(-Infinity, RoundTowardZero) = 0, Invalid
+//	Uint64From64(Infinity, RoundTowardZero) = 18446744073709551615, Invalid
+//	Uint64From64(NaN, RoundTowardZero) = 0, Invalid
+//	Uint64From128(18446744073709551615, RoundTowardZero) = 18446744073709551615, Exact
+//	Uint64From128(18446744073709551616, RoundTowardZero) = 18446744073709551615, Inexact|Overflow
 //
 // Binary floating-point conversions (binary values as Go literals):
 //
-//	Float64To64(0.5, ToNearestEven) = 0.5
-//	Float64To64(2, ToNearestEven) = 2
-//	Float64To64(0.125, ToNearestEven) = 0.125
-//	Float64To64(1e20, ToNearestEven) = 1.000000000000000E+20
-//	Float64To128(1e20, ToNearestEven) = 100000000000000000000
-//	Float64To64(0.1, ToNearestEven) = 0.1000000000000000
-//	Float64To64(0.1, TowardPositive) = 0.1000000000000001
-//	Float64To64(0.1, TowardZero) = 0.1000000000000000
-//	Float64To128(0.1, ToNearestEven) = 0.1000000000000000055511151231257827
-//	Float64To128(0.1, TowardPositive) = 0.1000000000000000055511151231257828
-//	Float64To64(0.3, ToNearestEven) = 0.3000000000000000
-//	Float64To64(1e23, ToNearestEven) = 9.999999999999999E+22
-//	Float64To128(1e23, ToNearestEven) = 99999999999999991611392
-//	Float64To64(1.7976931348623157e308, ToNearestEven) = 1.797693134862316E+308
-//	Float64To64(1.7976931348623157e308, TowardZero) = 1.797693134862315E+308
-//	Float64To64(5e-324, ToNearestEven) = 4.940656458412465E-324
-//	Float64To64(5e-324, TowardPositive) = 4.940656458412466E-324
-//	Float64To64(+Inf, ToNearestEven) = Infinity
-//	Float64To64(-Inf, ToNearestEven) = -Infinity
-//	Float64To64(NaN, ToNearestEven) = NaN
-//	Float32To64(0.1, ToNearestEven) = 0.1000000014901161
-//	Float32To128(0.1, ToNearestEven) = 0.100000001490116119384765625
-//	Float32To64(16777216, ToNearestEven) = 16777216
-//	Float64From64(0.5, ToNearestEven) = 0.5
-//	Float64From64(0.1, ToNearestEven) = 0.1
-//	Float64From64(123.456, ToNearestEven) = 123.456
-//	Float64From64(-0, ToNearestEven) = -0
-//	Float64From64(0E+369, ToNearestEven) = 0
-//	Float64From64(9007199254740993, ToNearestEven) = 9007199254740992
-//	Float64From64(9007199254740995, ToNearestEven) = 9007199254740996
-//	Float64From64(9007199254740995, TowardZero) = 9007199254740994
-//	Float64From64(1E+309, ToNearestEven) = +Inf
-//	Float64From64(1E+309, TowardZero) = 1.7976931348623157e308
-//	Float64From64(-1E+309, TowardPositive) = -1.7976931348623157e308
-//	Float64From64(-1E+309, TowardNegative) = -Inf
-//	Float64From128(1E-400, ToNearestEven) = 0
-//	Float64From128(-1E-400, ToNearestEven) = -0
-//	Float64From128(-1E-400, TowardNegative) = -5e-324
-//	Float64From64(1E-398, TowardPositive) = 5e-324
-//	Float64From64(1E-398, ToNearestEven) = 0
-//	Float64From64(Infinity, ToNearestEven) = +Inf
-//	Float64From64(-Infinity, ToNearestEven) = -Inf
-//	Float64From64(NaN, ToNearestEven) = NaN
-//	Float32From64(0.1, ToNearestEven) = 0.1
-//	Float32From64(1E+39, ToNearestEven) = +Inf
-//	Float32From64(1E+39, TowardZero) = 3.4028235e38
-//	Float32From64(16777217, ToNearestEven) = 16777216
-//	Float32From64(16777219, ToNearestEven) = 16777220
+//	Float64To64(0.5, RoundTiesToEven) = 0.5
+//	Float64To64(2, RoundTiesToEven) = 2
+//	Float64To64(0.125, RoundTiesToEven) = 0.125
+//	Float64To64(1e20, RoundTiesToEven) = 1.000000000000000E+20
+//	Float64To128(1e20, RoundTiesToEven) = 100000000000000000000
+//	Float64To64(0.1, RoundTiesToEven) = 0.1000000000000000
+//	Float64To64(0.1, RoundTowardPositive) = 0.1000000000000001
+//	Float64To64(0.1, RoundTowardZero) = 0.1000000000000000
+//	Float64To128(0.1, RoundTiesToEven) = 0.1000000000000000055511151231257827
+//	Float64To128(0.1, RoundTowardPositive) = 0.1000000000000000055511151231257828
+//	Float64To64(0.3, RoundTiesToEven) = 0.3000000000000000
+//	Float64To64(1e23, RoundTiesToEven) = 9.999999999999999E+22
+//	Float64To128(1e23, RoundTiesToEven) = 99999999999999991611392
+//	Float64To64(1.7976931348623157e308, RoundTiesToEven) = 1.797693134862316E+308
+//	Float64To64(1.7976931348623157e308, RoundTowardZero) = 1.797693134862315E+308
+//	Float64To64(5e-324, RoundTiesToEven) = 4.940656458412465E-324
+//	Float64To64(5e-324, RoundTowardPositive) = 4.940656458412466E-324
+//	Float64To64(+Inf, RoundTiesToEven) = Infinity
+//	Float64To64(-Inf, RoundTiesToEven) = -Infinity
+//	Float64To64(NaN, RoundTiesToEven) = NaN
+//	Float32To64(0.1, RoundTiesToEven) = 0.1000000014901161
+//	Float32To128(0.1, RoundTiesToEven) = 0.100000001490116119384765625
+//	Float32To64(16777216, RoundTiesToEven) = 16777216
+//	Float64From64(0.5, RoundTiesToEven) = 0.5
+//	Float64From64(0.1, RoundTiesToEven) = 0.1
+//	Float64From64(123.456, RoundTiesToEven) = 123.456
+//	Float64From64(-0, RoundTiesToEven) = -0
+//	Float64From64(0E+369, RoundTiesToEven) = 0
+//	Float64From64(9007199254740993, RoundTiesToEven) = 9007199254740992
+//	Float64From64(9007199254740995, RoundTiesToEven) = 9007199254740996
+//	Float64From64(9007199254740995, RoundTowardZero) = 9007199254740994
+//	Float64From64(1E+309, RoundTiesToEven) = +Inf
+//	Float64From64(1E+309, RoundTowardZero) = 1.7976931348623157e308
+//	Float64From64(-1E+309, RoundTowardPositive) = -1.7976931348623157e308
+//	Float64From64(-1E+309, RoundTowardNegative) = -Inf
+//	Float64From128(1E-400, RoundTiesToEven) = 0
+//	Float64From128(-1E-400, RoundTiesToEven) = -0
+//	Float64From128(-1E-400, RoundTowardNegative) = -5e-324
+//	Float64From64(1E-398, RoundTowardPositive) = 5e-324
+//	Float64From64(1E-398, RoundTiesToEven) = 0
+//	Float64From64(Infinity, RoundTiesToEven) = +Inf
+//	Float64From64(-Infinity, RoundTiesToEven) = -Inf
+//	Float64From64(NaN, RoundTiesToEven) = NaN
+//	Float32From64(0.1, RoundTiesToEven) = 0.1
+//	Float32From64(1E+39, RoundTiesToEven) = +Inf
+//	Float32From64(1E+39, RoundTowardZero) = 3.4028235e38
+//	Float32From64(16777217, RoundTiesToEven) = 16777216
+//	Float32From64(16777219, RoundTiesToEven) = 16777220
 //
 // Character conversions, including the grammar's edges:
 //
-//	Parse64("0.00", ToNearestEven) = 0.00, Exact
-//	Parse64("0", ToNearestEven) = 0, Exact
-//	Parse64("0E+1", ToNearestEven) = 0E+1, Exact
-//	Parse64("1E-7", ToNearestEven) = 1E-7, Exact
-//	Parse64("1e5", ToNearestEven) = 1E+5, Exact
-//	Parse64("inf", ToNearestEven) = Infinity, Exact
-//	Parse64("-Infinity", ToNearestEven) = -Infinity, Exact
-//	Parse64("+INF", ToNearestEven) = Infinity, Exact
-//	Parse64("nan", ToNearestEven) = NaN, Exact
-//	Parse64("-NaN", ToNearestEven) = NaN, Exact
-//	Parse64("snan", ToNearestEven) = NaN, Exact
-//	Parse64("sNaN", ToNearestEven) = NaN, Exact
-//	Parse64("", ToNearestEven) = NaN, Syntax
-//	Parse64("-", ToNearestEven) = NaN, Syntax
-//	Parse64(".", ToNearestEven) = NaN, Syntax
-//	Parse64("1e", ToNearestEven) = NaN, Syntax
-//	Parse64("1e+", ToNearestEven) = NaN, Syntax
-//	Parse64("e5", ToNearestEven) = NaN, Syntax
-//	Parse64(" 1", ToNearestEven) = NaN, Syntax
-//	Parse64("1 ", ToNearestEven) = NaN, Syntax
-//	Parse64("1_000", ToNearestEven) = NaN, Syntax
-//	Parse64("0x10", ToNearestEven) = NaN, Syntax
-//	Parse64("1.2.3", ToNearestEven) = NaN, Syntax
-//	Parse64("nan123", ToNearestEven) = NaN, Syntax
-//	Parse64("infinit", ToNearestEven) = NaN, Syntax
-//	Parse64("Infinity1", ToNearestEven) = NaN, Syntax
-//	Parse128("0.1000000000000000055511151231257827", ToNearestEven) = 0.1000000000000000055511151231257827, Exact
-//	Parse128("12345678901234567890123456789012345", ToNearestEven) = 1.234567890123456789012345678901234E+34, Inexact
-//	Parse128("12345678901234567890123456789012345", ToNearestAway) = 1.234567890123456789012345678901235E+34, Inexact
+//	Parse64("0.00", RoundTiesToEven) = 0.00, Exact
+//	Parse64("0", RoundTiesToEven) = 0, Exact
+//	Parse64("0E+1", RoundTiesToEven) = 0E+1, Exact
+//	Parse64("1E-7", RoundTiesToEven) = 1E-7, Exact
+//	Parse64("1e5", RoundTiesToEven) = 1E+5, Exact
+//	Parse64("inf", RoundTiesToEven) = Infinity, Exact
+//	Parse64("-Infinity", RoundTiesToEven) = -Infinity, Exact
+//	Parse64("+INF", RoundTiesToEven) = Infinity, Exact
+//	Parse64("nan", RoundTiesToEven) = NaN, Exact
+//	Parse64("-NaN", RoundTiesToEven) = NaN, Exact
+//	Parse64("snan", RoundTiesToEven) = NaN, Exact
+//	Parse64("sNaN", RoundTiesToEven) = NaN, Exact
+//	Parse64("", RoundTiesToEven) = NaN, Syntax
+//	Parse64("-", RoundTiesToEven) = NaN, Syntax
+//	Parse64(".", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1e", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1e+", RoundTiesToEven) = NaN, Syntax
+//	Parse64("e5", RoundTiesToEven) = NaN, Syntax
+//	Parse64(" 1", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1 ", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1_000", RoundTiesToEven) = NaN, Syntax
+//	Parse64("0x10", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1.2.3", RoundTiesToEven) = NaN, Syntax
+//	Parse64("nan123", RoundTiesToEven) = NaN, Syntax
+//	Parse64("infinit", RoundTiesToEven) = NaN, Syntax
+//	Parse64("Infinity1", RoundTiesToEven) = NaN, Syntax
+//	Parse128("0.1000000000000000055511151231257827", RoundTiesToEven) = 0.1000000000000000055511151231257827, Exact
+//	Parse128("12345678901234567890123456789012345", RoundTiesToEven) = 1.234567890123456789012345678901234E+34, Inexact
+//	Parse128("12345678901234567890123456789012345", RoundTiesToAway) = 1.234567890123456789012345678901235E+34, Inexact
 //
 // # Representation of decimal128
 //
@@ -1668,7 +1668,7 @@
 // single core over Uint128 coefficients and a 256-bit product with the
 // format parameters passed by pointer. All four agreed bit for bit with
 // each other in all six rounding modes, and with a math/big reference in
-// ToNearestEven, on 4096 random operand pairs per width (70% with
+// RoundTiesToEven, on 4096 random operand pairs per width (70% with
 // exponents within 4 of each other, 20% spread over ±(Precision+10),
 // 10% equal) and on the special values. The strawman is the runtime of
 // this tree's decimal64 and decimal128 operators, timed through the
@@ -1825,7 +1825,7 @@
 //     and the package has no generic code. The two rejected forms are not
 //     to be reintroduced piecemeal.
 //  5. Width-independent code (the rounding-direction decision, the digit
-//     estimate from a bit length, the Mode and Status types, the exact
+//     estimate from a bit length, the RoundingDirection and Status types, the exact
 //     arithmetic of the binary conversion) is ordinary Go in ordinary
 //     files, written once. The width-specific files hold only what mentions
 //     a coefficient, a product or a format constant.

@@ -46,16 +46,16 @@ func ubdMulShort128(x, y UBD128) (UBD128, bool) {
 // the ones that reach it, after ubdMulShort128, are products of 112 bits or
 // more, most of which round, and the two-word path rounds them in one call
 // where ubdMulLong128 was a second (14.3 ns against 11.6). ubdMulRnd128,
-// which has no caller in compiled code, calls this for ToNearestEven and
+// which has no caller in compiled code, calls this for RoundTiesToEven and
 // ubdMulLong128 for every other mode.
 func ubdMulTTE128(x, y UBD128) UBD128 {
 	if r, ok := ubdMulShort128(x, y); ok {
 		return r
 	}
-	const mode = ToNearestEven
+	const mode = RoundTiesToEven
 	// A special has the 0x1F prefix in its coefficient's high word, which
 	// the tag test finds.
-	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || mode > ToNearestAway {
+	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || mode > RoundTiesToAway {
 		return ubdMulLong128(x, y, mode)
 	}
 	xhi, yhi := x.Hi&UBDCoeffMaskHi, y.Hi&UBDCoeffMaskHi
@@ -130,7 +130,7 @@ func ubdMulTTE128(x, y UBD128) UBD128 {
 		qh += c
 		rl, c = bits.Sub64(rl, d.Lo&ge, 0)
 		rh, _ = bits.Sub64(rh, d.Hi&ge, c)
-		if rl|rh == 0 && mode == ToNearestEven {
+		if rl|rh == 0 && mode == RoundTiesToEven {
 			ql &^= 1 // a tie: the even neighbour is the one below
 		}
 		s, exp = Uint128{Hi: qh, Lo: ql}, exp+j
@@ -146,7 +146,7 @@ func ubdMulTTE128(x, y UBD128) UBD128 {
 // times a zero the canonical NaN, an infinity times anything else the
 // infinity of the product's sign); every other product is rounded by
 // ubdRound128.
-func ubdMulLong128(x, y UBD128, mode Mode) UBD128 {
+func ubdMulLong128(x, y UBD128, mode RoundingDirection) UBD128 {
 	var yneg, yok bool
 	var yw uint64
 	var ye int

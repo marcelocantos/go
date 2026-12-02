@@ -50,7 +50,7 @@ import (
 // nearest value, not which side of the exact value it fell on, so it cannot
 // decide a directed rounding or a tie without the same exact comparison.
 // Those modes are unreachable from the language operators, which use
-// ToNearestEven, so this costs them nothing.
+// RoundTiesToEven, so this costs them nothing.
 //
 // float32 rounds once on both paths: scaling and the decimal each extract 24
 // bits from the exact value directly.
@@ -85,13 +85,13 @@ import (
 // Float64To64 returns f converted to decimal64, rounded in mode from the
 // exact binary value of f, with clause 5.4.2's preferred exponent: 0 for
 // an exact result and the least possible for an inexact one.
-func Float64To64(f float64, mode Mode) uint64 {
+func Float64To64(f float64, mode RoundingDirection) uint64 {
 	kind, neg, m, e := float64Parts(f)
 	return fromFloat64(kind, neg, m, e, mode)
 }
 
 // Float64To128 is Float64To64 with a decimal128 result.
-func Float64To128(f float64, mode Mode) Uint128 {
+func Float64To128(f float64, mode RoundingDirection) Uint128 {
 	return fromUBD(UBDFloat64To128(f, mode))
 }
 
@@ -101,13 +101,13 @@ func Float64To128(f float64, mode Mode) Uint128 {
 // exact decimal expansion of a float32 can have far more than Precision64
 // significant digits (float32(0.1) has 27, and the smallest subnormal more
 // than a hundred), so the conversion is rounded in general.
-func Float32To64(f float32, mode Mode) uint64 {
+func Float32To64(f float32, mode RoundingDirection) uint64 {
 	kind, neg, m, e := float32Parts(f)
 	return fromFloat64(kind, neg, m, e, mode)
 }
 
 // Float32To128 is Float32To64 with a decimal128 result.
-func Float32To128(f float32, mode Mode) Uint128 {
+func Float32To128(f float32, mode RoundingDirection) Uint128 {
 	return fromUBD(UBDFloat32To128(f, mode))
 }
 
@@ -178,21 +178,21 @@ func float32Parts(f float32) (kind Kind, neg bool, m uint64, e int) {
 }
 
 // binaryRounding returns the direction of the magnitude of a value of sign
-// neg that mode selects. A Mode outside the six behaves as ToNearestEven.
-func binaryRounding(mode Mode, neg bool) strconv.Rounding {
+// neg that mode selects. A RoundingDirection outside the six behaves as RoundTiesToEven.
+func binaryRounding(mode RoundingDirection, neg bool) strconv.Rounding {
 	switch mode {
-	case ToNearestAway:
+	case RoundTiesToAway:
 		return strconv.RoundNearestAway
-	case TowardZero:
+	case RoundTowardZero:
 		return strconv.RoundTowardZero
-	case AwayFromZero:
+	case RoundAwayFromZero:
 		return strconv.RoundAwayFromZero
-	case TowardPositive:
+	case RoundTowardPositive:
 		if neg {
 			return strconv.RoundTowardZero
 		}
 		return strconv.RoundAwayFromZero
-	case TowardNegative:
+	case RoundTowardNegative:
 		if neg {
 			return strconv.RoundAwayFromZero
 		}
@@ -227,7 +227,7 @@ func float32Special(kind Kind, neg bool) float32 {
 // exact decimal value of x, with float64's overflow, gradual underflow and
 // signed zeros. A NaN result is the quiet float64 NaN with the sign bit
 // clear.
-func Float64From64(x uint64, mode Mode) float64 {
+func Float64From64(x uint64, mode RoundingDirection) float64 {
 	kind, neg, c, exp := Unpack64(x)
 	if kind != KindFinite {
 		return float64Special(kind, neg)
@@ -236,7 +236,7 @@ func Float64From64(x uint64, mode Mode) float64 {
 }
 
 // Float64From128 is Float64From64 for decimal128.
-func Float64From128(x Uint128, mode Mode) float64 {
+func Float64From128(x Uint128, mode RoundingDirection) float64 {
 	kind, neg, c, exp := Unpack128(x)
 	if kind != KindFinite {
 		return float64Special(kind, neg)
@@ -247,7 +247,7 @@ func Float64From128(x Uint128, mode Mode) float64 {
 // Float32From64 is Float64From64 with a float32 result. It rounds once,
 // from the exact decimal value to float32; it is not float32(Float64From64(x)),
 // which would round twice.
-func Float32From64(x uint64, mode Mode) float32 {
+func Float32From64(x uint64, mode RoundingDirection) float32 {
 	kind, neg, c, exp := Unpack64(x)
 	if kind != KindFinite {
 		return float32Special(kind, neg)
@@ -256,7 +256,7 @@ func Float32From64(x uint64, mode Mode) float32 {
 }
 
 // Float32From128 is Float32From64 for decimal128.
-func Float32From128(x Uint128, mode Mode) float32 {
+func Float32From128(x Uint128, mode RoundingDirection) float32 {
 	kind, neg, c, exp := Unpack128(x)
 	if kind != KindFinite {
 		return float32Special(kind, neg)

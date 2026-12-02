@@ -103,7 +103,7 @@ type opSpec struct {
 
 var both = []*format{dec64, dec128}
 
-func binaryOp(name, tie string, fn func(im impl, f *format, x, y bits, m bid.Mode) bits) opSpec {
+func binaryOp(name, tie string, fn func(im impl, f *format, x, y bits, m bid.RoundingDirection) bits) opSpec {
 	return opSpec{name: name, widths: both, draw: func(g *gen) testCase {
 		f := g.f
 		x, y := g.pair(tie)
@@ -184,10 +184,10 @@ var ops = []opSpec{
 		case 0:
 			// Minus the rounded product: the sum is the product's rounding
 			// error, or an exact zero.
-			p := f.mul(x, y, bid.ToNearestEven)
+			p := f.mul(x, y, bid.RoundTiesToEven)
 			z = f.withSign(p, !f.signbit(p))
 		case 1:
-			z = f.encode(g.near(f.decode(f.mul(x, y, bid.TowardZero))))
+			z = f.encode(g.near(f.decode(f.mul(x, y, bid.RoundTowardZero))))
 		default:
 			z = g.dec()
 		}
@@ -661,7 +661,7 @@ func TestReferenceModel(t *testing.T) {
 						if o.f.decode(want).kind == notANumber {
 							want = o.f.encode(nan)
 						}
-						if back, s := o.f.parse(o.f.format(*o.dec), bid.ToNearestEven); back != want || s != bid.Exact {
+						if back, s := o.f.parse(o.f.format(*o.dec), bid.RoundTiesToEven); back != want || s != bid.Exact {
 							t.Errorf("%s(%s) = %s does not survive the character form", st.name, c.args, o.text)
 						}
 					}
@@ -715,7 +715,7 @@ func TestReferenceProperties(t *testing.T) {
 					if dec128.key(widen(x)) != dec64.key(x) {
 						t.Errorf("Key128(Widen(%s)) != Key64", display(f, x))
 					}
-					if w := narrow(widen(x), bid.ToNearestEven); a.kind != notANumber && w != dec64.encode(a) {
+					if w := narrow(widen(x), bid.RoundTiesToEven); a.kind != notANumber && w != dec64.encode(a) {
 						t.Errorf("Narrow(Widen(%s)) = %s", display(f, x), display(dec64, w))
 					}
 				}

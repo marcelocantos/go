@@ -130,7 +130,7 @@ func TestDiv64Words(t *testing.T) {
 	var k kernel
 	f := dec64
 	rng := rand.New(rand.NewPCG(*seedFlag, streamSeed("div64words")))
-	modes := append(append([]bid.Mode{}, allModes...), 5)
+	modes := append(append([]bid.RoundingDirection{}, allModes...), 5)
 	n := 0
 	checkBits := func(x, y bits) {
 		for _, m := range modes {

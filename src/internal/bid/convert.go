@@ -39,7 +39,7 @@ func Widen(x uint64) Uint128 {
 
 // Narrow returns x converted to decimal64, rounded in mode (IEEE 754-2019
 // clause 5.4.2, convertFormat), with preferred exponent Q(x).
-func Narrow(x Uint128, mode Mode) uint64 {
+func Narrow(x Uint128, mode RoundingDirection) uint64 {
 	kind, neg, coeff, exp := Unpack128(x)
 	switch kind {
 	case KindNaN:
@@ -64,7 +64,7 @@ func Narrow(x Uint128, mode Mode) uint64 {
 
 // Int64To64 returns x converted to decimal64, rounded in mode
 // (IEEE 754-2019 clause 5.4.1, convertFromInt), with preferred exponent 0.
-func Int64To64(x int64, mode Mode) uint64 {
+func Int64To64(x int64, mode RoundingDirection) uint64 {
 	return int64To64(x, mode)
 }
 
@@ -79,7 +79,7 @@ func Int64To128(x int64) Uint128 {
 
 // Uint64To64 returns x converted to decimal64, rounded in mode, with
 // preferred exponent 0.
-func Uint64To64(x uint64, mode Mode) uint64 {
+func Uint64To64(x uint64, mode RoundingDirection) uint64 {
 	return uint64To64(x, mode)
 }
 
@@ -94,13 +94,13 @@ func Uint64To128(x uint64) Uint128 {
 // int64 (IEEE 754-2019 clause 5.4.1 and 5.8, convertToInteger), with the
 // Status of "Integer conversions" in the package documentation: Exact,
 // Inexact, Inexact|Overflow with a saturated result, or Invalid for a NaN
-// or an infinity. The language conversion uses TowardZero.
-func Int64From64(x uint64, mode Mode) (int64, Status) {
+// or an infinity. The language conversion uses RoundTowardZero.
+func Int64From64(x uint64, mode RoundingDirection) (int64, Status) {
 	return int64From64(x, mode)
 }
 
 // Int64From128 is Int64From64 for decimal128.
-func Int64From128(x Uint128, mode Mode) (int64, Status) {
+func Int64From128(x Uint128, mode RoundingDirection) (int64, Status) {
 	return int64Result(ubdIntParts128(toUBD(x), mode))
 }
 
@@ -109,11 +109,11 @@ func Int64From128(x Uint128, mode Mode) (int64, Status) {
 // is below the range and saturates to 0 with Inexact|Overflow, while a
 // negative value that rounds to zero, such as -0.5 toward zero, is in
 // range and gives 0 with Inexact.
-func Uint64From64(x uint64, mode Mode) (uint64, Status) {
+func Uint64From64(x uint64, mode RoundingDirection) (uint64, Status) {
 	return uint64From64(x, mode)
 }
 
 // Uint64From128 is Uint64From64 for decimal128.
-func Uint64From128(x Uint128, mode Mode) (uint64, Status) {
+func Uint64From128(x Uint128, mode RoundingDirection) (uint64, Status) {
 	return uint64Result(ubdIntParts128(toUBD(x), mode))
 }

@@ -836,20 +836,20 @@ func quoteArgs(args []string) string {
 
 // vecDirection maps a decTest rounding name to the kernel's rounding
 // direction.
-func vecDirection(name string) (bid.Mode, bool) {
+func vecDirection(name string) (bid.RoundingDirection, bool) {
 	switch name {
 	case "half_even":
-		return bid.ToNearestEven, true
+		return bid.RoundTiesToEven, true
 	case "half_up":
-		return bid.ToNearestAway, true
+		return bid.RoundTiesToAway, true
 	case "down":
-		return bid.TowardZero, true
+		return bid.RoundTowardZero, true
 	case "up":
-		return bid.AwayFromZero, true
+		return bid.RoundAwayFromZero, true
 	case "ceiling":
-		return bid.TowardPositive, true
+		return bid.RoundTowardPositive, true
 	case "floor":
-		return bid.TowardNegative, true
+		return bid.RoundTowardNegative, true
 	}
 	return 0, false
 }
@@ -926,7 +926,7 @@ func vecOperand(f *format, s string) (bits, string) {
 		}
 		return bits{}, "operand: not representable in the format"
 	}
-	x, st := f.parse(s, bid.ToNearestEven)
+	x, st := f.parse(s, bid.RoundTiesToEven)
 	switch {
 	case st&bid.Syntax != 0:
 		return bits{}, "operand: outside the contract's numeral grammar"
@@ -948,7 +948,7 @@ type decOp struct {
 	n     int  // operands
 	hasRD bool // takes the context's rounding direction
 	text  bool // the result is text rather than a decimal
-	run   func(im impl, f *format, a []bits, m bid.Mode) decRes
+	run   func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes
 }
 
 func resBits(x bits) decRes { return decRes{x: x} }
@@ -984,80 +984,96 @@ func totalCmp(im impl, f *format, x, y bits) int {
 // remainder is the truncating remainder (Mod), remainderNear the IEEE
 // remainder (Rem), tointegralx and tointegral round to an integral value.
 var decOps = map[string]decOp{
-	"add":      {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.add(f, a[0], a[1], m)) }},
-	"subtract": {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.sub(f, a[0], a[1], m)) }},
-	"multiply": {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.mul(f, a[0], a[1], m)) }},
-	"divide":   {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.div(f, a[0], a[1], m)) }},
-	"fma": {3, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"add": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.add(f, a[0], a[1], m))
+	}},
+	"subtract": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.sub(f, a[0], a[1], m))
+	}},
+	"multiply": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.mul(f, a[0], a[1], m))
+	}},
+	"divide": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.div(f, a[0], a[1], m))
+	}},
+	"fma": {3, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.fma(f, a[0], a[1], a[2], m))
 	}},
-	"remainder":     {2, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.mod(f, a[0], a[1])) }},
-	"remaindernear": {2, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.rem(f, a[0], a[1])) }},
-	"tointegralx": {1, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"remainder": {2, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.mod(f, a[0], a[1]))
+	}},
+	"remaindernear": {2, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.rem(f, a[0], a[1]))
+	}},
+	"tointegralx": {1, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.roundToIntegral(f, a[0], m))
 	}},
-	"tointegral": {1, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"tointegral": {1, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.roundToIntegral(f, a[0], m))
 	}},
-	"quantize": {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"quantize": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.quantize(f, a[0], a[1], m))
 	}},
-	"reduce": {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.reduce(f, a[0])) }},
-	"samequantum": {2, false, true, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"reduce": {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes { return resBits(im.reduce(f, a[0])) }},
+	"samequantum": {2, false, true, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBool(im.sameQuantum(f, a[0], a[1]))
 	}},
 	// class (IEEE 754-2019 clause 5.7.2), with GDA's names for the classes.
-	"class": {1, false, true, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"class": {1, false, true, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return decRes{text: decClassNames[implClass(im, f, a[0])]}
 	}},
-	"compare": {2, false, true, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"compare": {2, false, true, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resCmp(im.compare(f, a[0], a[1]))
 	}},
 	// comparesig differs from compare only in what it signals.
-	"comparesig": {2, false, true, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"comparesig": {2, false, true, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resCmp(im.compare(f, a[0], a[1]))
 	}},
-	"comparetotal": {2, false, true, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"comparetotal": {2, false, true, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resCmp(totalCmp(im, f, a[0], a[1]), true)
 	}},
-	"comparetotmag": {2, false, true, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"comparetotmag": {2, false, true, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resCmp(totalCmp(im, f, im.abs(f, a[0]), im.abs(f, a[1])), true)
 	}},
-	"max":        {2, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.max(f, a[0], a[1])) }},
-	"min":        {2, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.min(f, a[0], a[1])) }},
-	"abs":        {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.abs(f, a[0])) }},
-	"copyabs":    {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.abs(f, a[0])) }},
-	"copynegate": {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.neg(f, a[0])) }},
+	"max": {2, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.max(f, a[0], a[1]))
+	}},
+	"min": {2, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.min(f, a[0], a[1]))
+	}},
+	"abs":        {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes { return resBits(im.abs(f, a[0])) }},
+	"copyabs":    {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes { return resBits(im.abs(f, a[0])) }},
+	"copynegate": {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes { return resBits(im.neg(f, a[0])) }},
 	// The functions of math/decimal that are not the kernel's (see
 	// elementary). They round TiesToEven only.
-	"squareroot": {1, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"squareroot": {1, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemUnary(f, "Sqrt", a[0]) })
 	}},
-	"exp": {1, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"exp": {1, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemUnary(f, "Exp", a[0]) })
 	}},
-	"ln": {1, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"ln": {1, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemUnary(f, "Log", a[0]) })
 	}},
-	"log10": {1, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"log10": {1, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemUnary(f, "Log10", a[0]) })
 	}},
-	"power": {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"power": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemPow(f, a[0], a[1]) })
 	}},
-	"logb": {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"logb": {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemUnary(f, "Logb", a[0]) })
 	}},
-	"nextplus": {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"nextplus": {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemNextafter(f, a[0], elemConst(f, "Infinity")) })
 	}},
-	"nextminus": {1, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"nextminus": {1, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemNextafter(f, a[0], elemConst(f, "-Infinity")) })
 	}},
-	"nexttoward": {2, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"nexttoward": {2, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemNextafter(f, a[0], a[1]) })
 	}},
-	"scaleb": {2, true, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"scaleb": {2, true, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		// GDA takes the count as a decimal, which must be an integer
 		// with exponent 0 and no more than 2 × (Emax + precision).
 		// Ldexp takes an int, so only such a count can be passed.
@@ -1071,7 +1087,7 @@ var decOps = map[string]decOp{
 		}
 		return elementary(im, m, func() bits { return elemCount(f, "Ldexp", a[0], n) })
 	}},
-	"copysign": {2, false, false, func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"copysign": {2, false, false, func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.copySign(f, a[0], a[1]))
 	}},
 }
@@ -1111,7 +1127,7 @@ func evalDec(im impl, v *decVector) vecOutcome {
 	if len(v.args) != spec.n {
 		return vecSkip("malformed line")
 	}
-	rd := bid.ToNearestEven
+	rd := bid.RoundTiesToEven
 	if spec.hasRD {
 		if rd, ok = vecDirection(v.ctx.rounding); !ok {
 			return vecSkip("context: rounding direction outside the contract")
@@ -1151,7 +1167,7 @@ func evalDec(im impl, v *decVector) vecOutcome {
 		// 5.4.2 and 5.2), but an expected result is the vector's claim about
 		// a result, and one written outside the range is an error in it.
 		var st bid.Status
-		if want, st = f.parse(v.result, bid.ToNearestEven); st != bid.Exact || vecOutOfRange(f, v.result) {
+		if want, st = f.parse(v.result, bid.RoundTiesToEven); st != bid.Exact || vecOutOfRange(f, v.result) {
 			return vecSkip("result: not representable in the format")
 		}
 	}
@@ -1225,11 +1241,11 @@ const skipNextafterEqual = "contract: Nextafter(x, y) is x when x == y, as math.
 
 // elementary runs fn, a call of one of those functions, for a vector whose
 // rounding direction is m.
-func elementary(im impl, m bid.Mode, fn func() bits) decRes {
+func elementary(im impl, m bid.RoundingDirection, fn func() bits) decRes {
 	if _, ok := im.(reference); ok {
 		return decRes{skip: "reference: the model has no elementary functions"}
 	}
-	if m != bid.ToNearestEven {
+	if m != bid.RoundTiesToEven {
 		return decRes{skip: "context: math/decimal's functions round TiesToEven only"}
 	}
 	return resBits(fn())
@@ -1327,7 +1343,7 @@ func elemPow(f *format, x, y bits) bits {
 
 // elemConst returns the integer s in the format.
 func elemConst(f *format, s string) bits {
-	x, _ := f.parse(s, bid.ToNearestEven)
+	x, _ := f.parse(s, bid.RoundTiesToEven)
 	return x
 }
 
@@ -1401,7 +1417,7 @@ func minMaxDivergence(f *format, x, y, want, got bits) string {
 // documented divergences and nothing wider.
 func TestMinMaxDivergence(t *testing.T) {
 	d := func(s string) bits {
-		x, st := dec64.parse(s, bid.ToNearestEven)
+		x, st := dec64.parse(s, bid.RoundTiesToEven)
 		if st != bid.Exact {
 			t.Fatalf("parse %q: %v", s, st)
 		}
@@ -1564,18 +1580,18 @@ func parseIntelLine(text string, n int) (*intelVector, bool) {
 	return v, true
 }
 
-func intelDirection(code string) (bid.Mode, bool) {
+func intelDirection(code string) (bid.RoundingDirection, bool) {
 	switch code {
 	case "0":
-		return bid.ToNearestEven, true
+		return bid.RoundTiesToEven, true
 	case "1":
-		return bid.TowardNegative, true
+		return bid.RoundTowardNegative, true
 	case "2":
-		return bid.TowardPositive, true
+		return bid.RoundTowardPositive, true
 	case "3":
-		return bid.TowardZero, true
+		return bid.RoundTowardZero, true
 	case "4":
-		return bid.ToNearestAway, true
+		return bid.RoundTiesToAway, true
 	}
 	return 0, false
 }
@@ -1651,7 +1667,7 @@ func intelDecimal(f *format, tok string) (bits, string) {
 		x = f.encode(value{kind: infinite})
 	default:
 		var st bid.Status
-		if x, st = f.parse(tok, bid.ToNearestEven); st&bid.Syntax != 0 {
+		if x, st = f.parse(tok, bid.RoundTiesToEven); st&bid.Syntax != 0 {
 			return bits{}, "operand: text outside the contract's numeral grammar"
 		}
 		return x, ""
@@ -1726,12 +1742,12 @@ var (
 
 // intelIntDirections maps the rounding part of a conversion to integer's
 // name to the kernel's rounding direction.
-var intelIntDirections = map[string]bid.Mode{
-	"int":    bid.TowardZero,
-	"rnint":  bid.ToNearestEven,
-	"rninta": bid.ToNearestAway,
-	"floor":  bid.TowardNegative,
-	"ceil":   bid.TowardPositive,
+var intelIntDirections = map[string]bid.RoundingDirection{
+	"int":    bid.RoundTowardZero,
+	"rnint":  bid.RoundTiesToEven,
+	"rninta": bid.RoundTiesToAway,
+	"floor":  bid.RoundTowardNegative,
+	"ceil":   bid.RoundTowardPositive,
 }
 
 // intelPredicates are the comparison predicates of clause 5.11, named as the
@@ -1827,7 +1843,7 @@ type intelCall struct {
 	op   string    // the function name after the format prefix
 	f    *format   // the format of the result (the prefix of the name)
 	args []*format // the format of each operand: f unless the name has d and q letters
-	rd   bid.Mode
+	rd   bid.RoundingDirection
 	// rounded says that the function is correctly rounded, so that a
 	// vector whose expected result is within half a unit of the exact
 	// one can be run (see split).
@@ -2004,15 +2020,15 @@ func (c *intelCall) eval() vecOutcome {
 	case "round_integral_exact", "nearbyint":
 		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], rd) })
 	case "round_integral_nearest_even":
-		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.ToNearestEven) })
+		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.RoundTiesToEven) })
 	case "round_integral_nearest_away":
-		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.ToNearestAway) })
+		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.RoundTiesToAway) })
 	case "round_integral_zero":
-		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.TowardZero) })
+		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.RoundTowardZero) })
 	case "round_integral_positive":
-		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.TowardPositive) })
+		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.RoundTowardPositive) })
 	case "round_integral_negative":
-		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.TowardNegative) })
+		return c.arith(1, func(a []bits) bits { return im.roundToIntegral(f, a[0], bid.RoundTowardNegative) })
 	case "minnum":
 		return c.minMax(false)
 	case "maxnum":
@@ -2077,7 +2093,7 @@ func (c *intelCall) eval() vecOutcome {
 	case "llrint":
 		return c.toInt(false, 64, true, rd)
 	case "llround":
-		return c.toInt(false, 64, false, bid.ToNearestAway)
+		return c.toInt(false, 64, false, bid.RoundTiesToAway)
 	}
 	if fn, ok := intelClassOps[op]; ok {
 		return c.predicate(1, func(a []bits) bool { return fn(im, f, a[0]) })
@@ -2171,7 +2187,7 @@ func (c *intelCall) elementary(n int, hasRD bool, fn func(a []bits) bits) vecOut
 	if _, ok := c.im.(reference); ok {
 		return vecSkip("reference: the model has no elementary functions")
 	}
-	if hasRD && c.rd != bid.ToNearestEven {
+	if hasRD && c.rd != bid.RoundTiesToEven {
 		return vecSkip("rounding direction: math/decimal's functions round TiesToEven only")
 	}
 	c.rounded = true
@@ -2184,7 +2200,7 @@ func (c *intelCall) scale() vecOutcome {
 	if _, ok := c.im.(reference); ok {
 		return vecSkip("reference: the model has no elementary functions")
 	}
-	if c.rd != bid.ToNearestEven {
+	if c.rd != bid.RoundTiesToEven {
 		return vecSkip("rounding direction: math/decimal's functions round TiesToEven only")
 	}
 	ops, res, _, skip := c.split(2)
@@ -2428,7 +2444,7 @@ func (c *intelCall) convertWidth() vecOutcome {
 // toInt runs the conversions to an integer of the given width, signedness
 // and rounding. A conversion whose name has an x raises inexact; the others
 // do not, so their inexact flag is not expected.
-func (c *intelCall) toInt(unsigned bool, n int, inexact bool, rd bid.Mode) vecOutcome {
+func (c *intelCall) toInt(unsigned bool, n int, inexact bool, rd bid.RoundingDirection) vecOutcome {
 	ops, res, want, skip := c.split(1)
 	if skip != "" {
 		return vecSkip(skip)
@@ -2871,18 +2887,18 @@ func parseFPgenLine(text string, n int) (v *fpgenVector, ok bool) {
 
 // fpgenDirection maps an FPgen rounding code to the kernel's rounding
 // direction. h> is the Cairo files' spelling of =^.
-func fpgenDirection(code string) (bid.Mode, bool) {
+func fpgenDirection(code string) (bid.RoundingDirection, bool) {
 	switch code {
 	case "=0":
-		return bid.ToNearestEven, true
+		return bid.RoundTiesToEven, true
 	case "=^", "h>":
-		return bid.ToNearestAway, true
+		return bid.RoundTiesToAway, true
 	case "0":
-		return bid.TowardZero, true
+		return bid.RoundTowardZero, true
 	case ">":
-		return bid.TowardPositive, true
+		return bid.RoundTowardPositive, true
 	case "<":
-		return bid.TowardNegative, true
+		return bid.RoundTowardNegative, true
 	}
 	return 0, false
 }
@@ -2955,21 +2971,29 @@ func fpgenTrapTaken(traps, flags string) string {
 // which skips the rounding directions other than TiesToEven and the
 // reference model.
 var fpgenOps = map[string]decOp{
-	"+": {n: 2, run: func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.add(f, a[0], a[1], m)) }},
-	"-": {n: 2, run: func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.sub(f, a[0], a[1], m)) }},
-	"*": {n: 2, run: func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.mul(f, a[0], a[1], m)) }},
-	"/": {n: 2, run: func(im impl, f *format, a []bits, m bid.Mode) decRes { return resBits(im.div(f, a[0], a[1], m)) }},
-	"*+": {n: 3, run: func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"+": {n: 2, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.add(f, a[0], a[1], m))
+	}},
+	"-": {n: 2, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.sub(f, a[0], a[1], m))
+	}},
+	"*": {n: 2, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.mul(f, a[0], a[1], m))
+	}},
+	"/": {n: 2, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
+		return resBits(im.div(f, a[0], a[1], m))
+	}},
+	"*+": {n: 3, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.fma(f, a[0], a[1], a[2], m))
 	}},
-	"*-": {n: 3, run: func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"*-": {n: 3, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		c := a[2]
 		if !vecRef.isNaN(f, c) {
 			c = vecRef.neg(f, c)
 		}
 		return resBits(im.fma(f, a[0], a[1], c, m))
 	}},
-	"V": {n: 1, run: func(im impl, f *format, a []bits, m bid.Mode) decRes {
+	"V": {n: 1, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return elementary(im, m, func() bits { return elemUnary(f, "Sqrt", a[0]) })
 	}},
 }
@@ -3386,7 +3410,7 @@ t012 add 1 2 -> 3
 		"t008": "op: non-IEEE operation",
 		"t009": "operand: outside the contract's numeral grammar",
 		"t010": "pass",
-		"t011": "pass", // decTest's up is AwayFromZero
+		"t011": "pass", // decTest's up is RoundAwayFromZero
 		"t016": "context: rounding direction outside the contract",
 		"t012": "context: precision not 16 or 34",
 		"t013": "fail", // a wrong expectation must fail, not skip
@@ -4128,10 +4152,10 @@ func checkDPDEncode(t *testing.T, width int, id, from, hex string) bool {
 	if neg, sig, p, ok := nanForm(from); ok {
 		b = bidNaN(width, neg, sig, p)
 	} else if width == 64 {
-		x, _ := bid.Parse64(from, bid.ToNearestEven)
+		x, _ := bid.Parse64(from, bid.RoundTiesToEven)
 		b = bid.Uint128{Lo: x}
 	} else {
-		b, _ = bid.Parse128(from, bid.ToNearestEven)
+		b, _ = bid.Parse128(from, bid.RoundTiesToEven)
 	}
 	var got bid.Uint128
 	if width == 64 {

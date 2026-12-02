@@ -114,7 +114,7 @@ func (r result) pack64() uint64 {
 		sticky = sticky || !exact
 		e += int64(k)
 	}
-	x, _ := bid.Round64(r.neg, c.Lo, clampExp(e), sticky, bid.ToNearestEven)
+	x, _ := bid.Round64(r.neg, c.Lo, clampExp(e), sticky, bid.RoundTiesToEven)
 	return x
 }
 

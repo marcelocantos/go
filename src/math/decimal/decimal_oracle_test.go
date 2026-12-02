@@ -122,7 +122,7 @@ type dwidth struct {
 	unaries  map[string]func(x bid.Uint128) bid.Uint128 // Quantum, Payload, NaNWithPayload, SignalingNaNWithPayload
 	kunaries map[string]func(x bid.Uint128) bid.Uint128 // the kernel functions they call, by helper name
 	rti      map[string]func(x bid.Uint128) bid.Uint128 // by helper name
-	krti     func(x bid.Uint128, m bid.Mode) bid.Uint128
+	krti     func(x bid.Uint128, m bid.RoundingDirection) bid.Uint128
 	pack     func(v dval) (bid.Uint128, bool)
 	unpack   func(x bid.Uint128) dval
 }
@@ -167,10 +167,10 @@ func widthTable() []*dwidth {
 		},
 		kmod:   func(x, y bid.Uint128) bid.Uint128 { return u64(bid.Mod64(x.Lo, y.Lo)) },
 		krem:   func(x, y bid.Uint128) bid.Uint128 { return u64(bid.Rem64(x.Lo, y.Lo)) },
-		kfma:   func(x, y, z bid.Uint128) bid.Uint128 { return u64(bid.FMA64(x.Lo, y.Lo, z.Lo, bid.ToNearestEven)) },
-		kquant: func(x, y bid.Uint128) bid.Uint128 { return u64(bid.Quantize64(x.Lo, y.Lo, bid.ToNearestEven)) },
+		kfma:   func(x, y, z bid.Uint128) bid.Uint128 { return u64(bid.FMA64(x.Lo, y.Lo, z.Lo, bid.RoundTiesToEven)) },
+		kquant: func(x, y bid.Uint128) bid.Uint128 { return u64(bid.Quantize64(x.Lo, y.Lo, bid.RoundTiesToEven)) },
 		ksame:  func(x, y bid.Uint128) bool { return bid.SameQuantum64(x.Lo, y.Lo) },
-		krti:   func(x bid.Uint128, m bid.Mode) bid.Uint128 { return u64(bid.RoundToIntegral64(x.Lo, m)) },
+		krti:   func(x bid.Uint128, m bid.RoundingDirection) bid.Uint128 { return u64(bid.RoundToIntegral64(x.Lo, m)) },
 		unaries: map[string]func(bid.Uint128) bid.Uint128{
 			"Quantum": func(x bid.Uint128) bid.Uint128 {
 				return u64(decimal.BID64bits(decimal.Quantum[decimal64](decimal.BID64frombits(x.Lo))))
@@ -238,8 +238,8 @@ func widthTable() []*dwidth {
 		same:   func(x, y bid.Uint128) bool { return decimal.SameQuantum[decimal128](d(x), d(y)) },
 		kmod:   bid.Mod128,
 		krem:   bid.Rem128,
-		kfma:   func(x, y, z bid.Uint128) bid.Uint128 { return bid.FMA128(x, y, z, bid.ToNearestEven) },
-		kquant: func(x, y bid.Uint128) bid.Uint128 { return bid.Quantize128(x, y, bid.ToNearestEven) },
+		kfma:   func(x, y, z bid.Uint128) bid.Uint128 { return bid.FMA128(x, y, z, bid.RoundTiesToEven) },
+		kquant: func(x, y bid.Uint128) bid.Uint128 { return bid.Quantize128(x, y, bid.RoundTiesToEven) },
 		ksame:  bid.SameQuantum128,
 		krti:   bid.RoundToIntegral128,
 		unaries: map[string]func(bid.Uint128) bid.Uint128{
@@ -284,12 +284,12 @@ func widthTable() []*dwidth {
 	return []*dwidth{w64, w128}
 }
 
-var rtiModeOf = map[string]bid.Mode{
-	"Trunc":       bid.TowardZero,
-	"Floor":       bid.TowardNegative,
-	"Ceil":        bid.TowardPositive,
-	"Round":       bid.ToNearestAway,
-	"RoundToEven": bid.ToNearestEven,
+var rtiModeOf = map[string]bid.RoundingDirection{
+	"Trunc":       bid.RoundTowardZero,
+	"Floor":       bid.RoundTowardNegative,
+	"Ceil":        bid.RoundTowardPositive,
+	"Round":       bid.RoundTiesToAway,
+	"RoundToEven": bid.RoundTiesToEven,
 }
 
 // operands is the sample the helpers are run on. It holds the cases the
@@ -388,21 +388,21 @@ func scaleTo(v dval, e int) *big.Int {
 // roundQuo returns the quotient n/d of non-negative n and positive d
 // rounded to an integer in mode; neg is the sign of the value n/d stands
 // for (it decides the direction of the directed modes).
-func roundQuo(n, d *big.Int, neg bool, mode bid.Mode) *big.Int {
+func roundQuo(n, d *big.Int, neg bool, mode bid.RoundingDirection) *big.Int {
 	q, r := new(big.Int).QuoRem(n, d, new(big.Int))
 	if r.Sign() == 0 {
 		return q
 	}
 	up := false
 	switch mode {
-	case bid.TowardZero:
-	case bid.TowardPositive:
+	case bid.RoundTowardZero:
+	case bid.RoundTowardPositive:
 		up = !neg
-	case bid.TowardNegative:
+	case bid.RoundTowardNegative:
 		up = neg
 	default:
 		c := new(big.Int).Lsh(r, 1).Cmp(d)
-		up = c > 0 || (c == 0 && (mode == bid.ToNearestAway || q.Bit(0) == 1))
+		up = c > 0 || (c == 0 && (mode == bid.RoundTiesToAway || q.Bit(0) == 1))
 	}
 	if up {
 		q.Add(q, big.NewInt(1))
@@ -469,7 +469,7 @@ func (w *dwidth) isSignaling(x bid.Uint128) bool {
 }
 
 // wantQuantize is the exact quantize of x to the exponent of y in mode.
-func (w *dwidth) wantQuantize(x dval, ey int, mode bid.Mode) dval {
+func (w *dwidth) wantQuantize(x dval, ey int, mode bid.RoundingDirection) dval {
 	var c *big.Int
 	if x.exp >= ey {
 		c = scaleTo(x, ey)
@@ -492,11 +492,11 @@ func (w *dwidth) wantQuantizeOp(x, y dval) dval {
 	case x.kind == bid.KindInf || y.kind == bid.KindInf:
 		return nanVal()
 	}
-	return w.wantQuantize(x, y.exp, bid.ToNearestEven)
+	return w.wantQuantize(x, y.exp, bid.RoundTiesToEven)
 }
 
 // wantRoundToIntegral is the exact roundToIntegral of x in mode.
-func (w *dwidth) wantRoundToIntegral(x dval, mode bid.Mode) dval {
+func (w *dwidth) wantRoundToIntegral(x dval, mode bid.RoundingDirection) dval {
 	if x.kind != bid.KindFinite {
 		if x.kind == bid.KindNaN {
 			return nanVal()
@@ -523,9 +523,9 @@ func (w *dwidth) wantRem(x, y dval, nearest bool) dval {
 	}
 	e := min(x.exp, y.exp)
 	X, Y := scaleTo(x, e), scaleTo(y, e)
-	mode := bid.TowardZero
+	mode := bid.RoundTowardZero
 	if nearest {
-		mode = bid.ToNearestEven
+		mode = bid.RoundTiesToEven
 	}
 	n := roundQuo(X, Y, false, mode)
 	r := new(big.Int).Sub(X, new(big.Int).Mul(n, Y))
@@ -588,7 +588,7 @@ func (w *dwidth) wantFMA(x, y, z dval) (got dval, ok bool) {
 		// on the exact value, repeated from the exact value each time.
 		digits := len(sum.String())
 		k := digits - w.prec
-		sum = roundQuo(sum, pow10(k), neg, bid.ToNearestEven)
+		sum = roundQuo(sum, pow10(k), neg, bid.RoundTiesToEven)
 		e += k
 	}
 	if e > w.maxExp || e < w.minExp {

@@ -15,7 +15,7 @@ package bid_test
 // The model shares no code with the kernel. It writes down its own format
 // parameters and its own BID codec, and computes every result as an exact
 // value n/d × 10^e before rounding it once in round. It uses only the
-// kernel's API types (Uint128, Mode, Status, Key, Kind) and their
+// kernel's API types (Uint128, RoundingDirection, Status, Key, Kind) and their
 // constants, so that its results can be compared with the kernel's.
 //
 // The model favours being obviously correct over being fast; it is fast
@@ -295,11 +295,11 @@ func (f *format) largest(neg bool) value {
 	return value{kind: finite, neg: neg, coeff: new(big.Int).Set(f.maxCoeff), exp: f.maxExp}
 }
 
-// normMode maps a Mode outside the six to ToNearestEven, as the contract
+// normMode maps a RoundingDirection outside the six to RoundTiesToEven, as the contract
 // requires.
-func normMode(m bid.Mode) bid.Mode {
-	if m > bid.TowardPositive {
-		return bid.ToNearestEven
+func normMode(m bid.RoundingDirection) bid.RoundingDirection {
+	if m > bid.RoundTowardPositive {
+		return bid.RoundTiesToEven
 	}
 	return m
 }
@@ -307,24 +307,24 @@ func normMode(m bid.Mode) bid.Mode {
 // roundQuo returns num/den rounded to an integer in mode, for num >= 0 and
 // den > 0, where neg is the sign of the value being rounded, and reports
 // whether a non-zero remainder was discarded.
-func roundQuo(num, den *big.Int, neg bool, mode bid.Mode) (*big.Int, bool) {
+func roundQuo(num, den *big.Int, neg bool, mode bid.RoundingDirection) (*big.Int, bool) {
 	q, r := new(big.Int).QuoRem(num, den, new(big.Int))
 	if r.Sign() == 0 {
 		return q, false
 	}
 	up := false
 	switch normMode(mode) {
-	case bid.ToNearestEven:
+	case bid.RoundTiesToEven:
 		c := new(big.Int).Lsh(r, 1).Cmp(den)
 		up = c > 0 || c == 0 && q.Bit(0) == 1
-	case bid.ToNearestAway:
+	case bid.RoundTiesToAway:
 		up = new(big.Int).Lsh(r, 1).Cmp(den) >= 0
-	case bid.TowardZero:
-	case bid.AwayFromZero:
+	case bid.RoundTowardZero:
+	case bid.RoundAwayFromZero:
 		up = true
-	case bid.TowardPositive:
+	case bid.RoundTowardPositive:
 		up = !neg
-	case bid.TowardNegative:
+	case bid.RoundTowardNegative:
 		up = neg
 	}
 	if up {
@@ -336,15 +336,15 @@ func roundQuo(num, den *big.Int, neg bool, mode bid.Mode) (*big.Int, bool) {
 // overflowed returns the default result of an overflow of sign neg in mode
 // (IEEE 754-2019 clause 7.4): an infinity under the nearest modes and in
 // the direction of the overflow, the largest finite value otherwise.
-func (f *format) overflowed(neg bool, mode bid.Mode) value {
+func (f *format) overflowed(neg bool, mode bid.RoundingDirection) value {
 	switch normMode(mode) {
-	case bid.TowardZero:
+	case bid.RoundTowardZero:
 		return f.largest(neg)
-	case bid.TowardPositive:
+	case bid.RoundTowardPositive:
 		if neg {
 			return f.largest(true)
 		}
-	case bid.TowardNegative:
+	case bid.RoundTowardNegative:
 		if !neg {
 			return f.largest(false)
 		}
@@ -357,7 +357,7 @@ func (f *format) overflowed(neg bool, mode bid.Mode) value {
 // and the Status the contract gives it; n >= 0 and d > 0. A zero n is an
 // exact zero of sign neg. Every rule of the contract's sections "Exponent
 // of a result", "Overflow" and "Underflow and subnormal results" is here.
-func (f *format) round(neg bool, n, d *big.Int, e, pref int, mode bid.Mode) (value, bid.Status) {
+func (f *format) round(neg bool, n, d *big.Int, e, pref int, mode bid.RoundingDirection) (value, bid.Status) {
 	if n.Sign() == 0 {
 		return value{kind: finite, neg: neg, coeff: new(big.Int), exp: clamp(pref, f.minExp, f.maxExp)}, bid.Exact
 	}

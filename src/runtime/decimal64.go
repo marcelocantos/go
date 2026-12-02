@@ -23,10 +23,10 @@ import (
 	"unsafe"
 )
 
-func dadd64(x, y uint64) uint64 { return to64(bid.Add64(from64(x), from64(y), bid.ToNearestEven)) }
-func dsub64(x, y uint64) uint64 { return to64(bid.Sub64(from64(x), from64(y), bid.ToNearestEven)) }
-func dmul64(x, y uint64) uint64 { return to64(bid.Mul64(from64(x), from64(y), bid.ToNearestEven)) }
-func ddiv64(x, y uint64) uint64 { return to64(bid.Div64(from64(x), from64(y), bid.ToNearestEven)) }
+func dadd64(x, y uint64) uint64 { return to64(bid.Add64(from64(x), from64(y), bid.RoundTiesToEven)) }
+func dsub64(x, y uint64) uint64 { return to64(bid.Sub64(from64(x), from64(y), bid.RoundTiesToEven)) }
+func dmul64(x, y uint64) uint64 { return to64(bid.Mul64(from64(x), from64(y), bid.RoundTiesToEven)) }
+func ddiv64(x, y uint64) uint64 { return to64(bid.Div64(from64(x), from64(y), bid.RoundTiesToEven)) }
 
 func deq64(x, y uint64) bool { return bid.Equal64(from64(x), from64(y)) }
 func dlt64(x, y uint64) bool { return bid.Less64(from64(x), from64(y)) }

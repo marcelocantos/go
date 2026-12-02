@@ -20,12 +20,12 @@ import "math/bits"
 
 // Add64 returns x + y rounded in mode (IEEE 754-2019 clause 5.4.1,
 // addition).
-func Add64(x, y uint64, mode Mode) uint64 {
+func Add64(x, y uint64, mode RoundingDirection) uint64 {
 	return add64(x, y, mode)
 }
 
 // Add128 is Add64 for decimal128.
-func Add128(x, y Uint128, mode Mode) Uint128 {
+func Add128(x, y Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(ubdAddRnd128(toUBD(x), toUBD(y), mode))
 }
 
@@ -33,47 +33,47 @@ func Add128(x, y Uint128, mode Mode) Uint128 {
 // subtraction). It is Add64(x, Neg64(y), mode) except that a NaN y is not
 // negated: the result for it is y made quiet, with the sign of y (see
 // "NaN results" in the package documentation).
-func Sub64(x, y uint64, mode Mode) uint64 {
+func Sub64(x, y uint64, mode RoundingDirection) uint64 {
 	return sub64(x, y, mode)
 }
 
 // Sub128 is Sub64 for decimal128.
-func Sub128(x, y Uint128, mode Mode) Uint128 {
+func Sub128(x, y Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(ubdSubRnd128(toUBD(x), toUBD(y), mode))
 }
 
 // Mul64 returns x × y rounded in mode (IEEE 754-2019 clause 5.4.1,
 // multiplication).
-func Mul64(x, y uint64, mode Mode) uint64 {
+func Mul64(x, y uint64, mode RoundingDirection) uint64 {
 	return mul64(x, y, mode)
 }
 
 // Mul128 is Mul64 for decimal128.
-func Mul128(x, y Uint128, mode Mode) Uint128 {
+func Mul128(x, y Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(ubdMulRnd128(toUBD(x), toUBD(y), mode))
 }
 
 // Div64 returns x / y rounded in mode (IEEE 754-2019 clause 5.4.1,
 // division), including the signed infinity for a finite non-zero x and a
 // zero y (clause 7.3).
-func Div64(x, y uint64, mode Mode) uint64 {
+func Div64(x, y uint64, mode RoundingDirection) uint64 {
 	return div64(x, y, mode)
 }
 
 // Div128 is Div64 for decimal128.
-func Div128(x, y Uint128, mode Mode) Uint128 {
+func Div128(x, y Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(ubdDivRnd128(toUBD(x), toUBD(y), mode))
 }
 
 // FMA64 returns x × y + z with a single rounding in mode (IEEE 754-2019
 // clause 5.4.1, fusedMultiplyAdd). The product is exact; no rounding
 // happens between it and the addition.
-func FMA64(x, y, z uint64, mode Mode) uint64 {
+func FMA64(x, y, z uint64, mode RoundingDirection) uint64 {
 	return fmaLong64(x, y, z, mode)
 }
 
 // FMA128 is FMA64 for decimal128.
-func FMA128(x, y, z Uint128, mode Mode) Uint128 {
+func FMA128(x, y, z Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(UBDFMA128(toUBD(x), toUBD(y), toUBD(z), mode))
 }
 
@@ -112,12 +112,12 @@ func Mod128(x, y Uint128) Uint128 {
 // preserved and 0.00 rounds to 0. The standard's roundToIntegralExact
 // variant differs only by signaling inexact, which this package does not
 // expose; a caller that needs to know compares the result with x.
-func RoundToIntegral64(x uint64, mode Mode) uint64 {
+func RoundToIntegral64(x uint64, mode RoundingDirection) uint64 {
 	return roundToIntegral64(x, mode)
 }
 
 // RoundToIntegral128 is RoundToIntegral64 for decimal128.
-func RoundToIntegral128(x Uint128, mode Mode) Uint128 {
+func RoundToIntegral128(x Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(UBDRoundToIntegral128(toUBD(x), mode))
 }
 
@@ -126,12 +126,12 @@ func RoundToIntegral128(x Uint128, mode Mode) Uint128 {
 // are ignored. The exponent of a finite result is always that of y, so
 // Quantize64 never adjusts an exponent out of range; when the result
 // coefficient would not fit, the result is NaN.
-func Quantize64(x, y uint64, mode Mode) uint64 {
+func Quantize64(x, y uint64, mode RoundingDirection) uint64 {
 	return quantize64(x, y, mode)
 }
 
 // Quantize128 is Quantize64 for decimal128.
-func Quantize128(x, y Uint128, mode Mode) Uint128 {
+func Quantize128(x, y Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(ubdQuantizeRnd128(toUBD(x), toUBD(y), mode))
 }
 
@@ -139,16 +139,16 @@ func Quantize128(x, y Uint128, mode Mode) Uint128 {
 // Quantize64 of the exact quotient, with no rounding to the precision first.
 // It is not an IEEE 754-2019 operation; it is the division to a fixed scale
 // of SQL's DECIMAL, Java's BigDecimal.divide(divisor, scale, mode) and the
-// General Decimal Arithmetic's divide-integer (q = 1, TowardZero), which a
+// General Decimal Arithmetic's divide-integer (q = 1, RoundTowardZero), which a
 // division followed by Quantize64 can get wrong by rounding twice. When the
 // rounded coefficient does not fit at that exponent, the result is NaN, as
 // for Quantize64.
-func QuoQuantize64(x, y, q uint64, mode Mode) uint64 {
+func QuoQuantize64(x, y, q uint64, mode RoundingDirection) uint64 {
 	return quoQuantize64(x, y, q, mode)
 }
 
 // QuoQuantize128 is QuoQuantize64 for decimal128.
-func QuoQuantize128(x, y, q Uint128, mode Mode) Uint128 {
+func QuoQuantize128(x, y, q Uint128, mode RoundingDirection) Uint128 {
 	return fromUBD(UBDQuoQuantize128(toUBD(x), toUBD(y), toUBD(q), mode))
 }
 

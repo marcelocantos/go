@@ -20,7 +20,7 @@ import (
 )
 
 // parseModes is every mode, with one out of range.
-var parseModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.TowardPositive, bid.TowardNegative, 9}
+var parseModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardPositive, bid.RoundTowardNegative, 9}
 
 // TestAppendDigitPairs covers every pair at every interior decimal position,
 // including zeros in the low word, and the boundaries between digit lengths.
@@ -64,7 +64,7 @@ func TestAppendDigitPairs(t *testing.T) {
 
 // checkParse compares the kernel's Parse of s with the reference's in
 // every mode and every width.
-func checkParse(t *testing.T, s string, modes []bid.Mode) {
+func checkParse(t *testing.T, s string, modes []bid.RoundingDirection) {
 	t.Helper()
 	for _, f := range []*format{dec64, dec128} {
 		for _, m := range modes {
@@ -144,7 +144,7 @@ func TestParseLongExponentCompensation(t *testing.T) {
 		{"-0." + zeros(500) + "E+99999999999999999999", "-0E+369", bid.Exact},
 	}
 	for _, tt := range tests {
-		x, st := bid.Parse64(tt.s, bid.ToNearestEven)
+		x, st := bid.Parse64(tt.s, bid.RoundTiesToEven)
 		if got := string(bid.AppendSci64(nil, x)); got != tt.want || st != tt.st {
 			t.Errorf("Parse64(%.40q...) = %s %s, want %s %s", tt.s, got, showStatus(st), tt.want, showStatus(tt.st))
 		}
@@ -338,7 +338,7 @@ func FuzzParseReference(f *testing.F) {
 			return
 		}
 		s := fuzzString(sign, intPart, fracPart, intRep, fracRep, hasPoint, expMark, expSign, expPart, expRep, mutate)
-		checkParse(t, s, []bid.Mode{bid.Mode(mode % 7)})
+		checkParse(t, s, []bid.RoundingDirection{bid.RoundingDirection(mode % 7)})
 	})
 }
 
@@ -350,7 +350,7 @@ func FuzzParseBytes(f *testing.F) {
 		f.Add(s, uint8(0))
 	}
 	f.Fuzz(func(t *testing.T, s string, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		x64, st64 := bid.Parse64(s, m)
 		x128, st128 := bid.Parse128(s, m)
 		if st64&bid.Syntax != 0 && (st64 != bid.Syntax || x64 != bid.NaN64) {
@@ -370,7 +370,7 @@ func FuzzParseBytes(f *testing.F) {
 				return
 			}
 		}
-		checkParse(t, s, []bid.Mode{m})
+		checkParse(t, s, []bid.RoundingDirection{m})
 	})
 }
 
@@ -433,8 +433,8 @@ func FuzzRoundTrip(f *testing.F) {
 			if string(prefix) != "pre"+goText {
 				t.Fatalf("%s: Append to a buffer gives %q, want %q", fm.name, prefix, "pre"+goText)
 			}
-			back, st := kernel{}.parse(fm, text, bid.ToNearestEven)
-			goBack, goSt := kernel{}.parse(fm, goText, bid.ToNearestEven)
+			back, st := kernel{}.parse(fm, text, bid.RoundTiesToEven)
+			goBack, goSt := kernel{}.parse(fm, goText, bid.RoundTiesToEven)
 			want := x
 			switch v := fm.decode(x); {
 			case v.kind == notANumber:

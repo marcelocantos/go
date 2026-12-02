@@ -4,24 +4,24 @@
 
 package bid
 
-// Mode is a rounding direction. Five of the six values are the
-// rounding-direction attributes of IEEE 754-2019 (clause 4.3); AwayFromZero
-// is the round-up direction of the General Decimal Arithmetic
-// specification, which rounds every inexact magnitude up. A Mode outside the
-// six behaves as ToNearestEven. The values and their order are those of
-// math/big's RoundingMode, and math/decimal's RoundingMode shares them,
-// which the compiler relies on when it passes a mode through unchanged. The
-// language operators use ToNearestEven only. See "Rounding modes" in the
-// package documentation.
-type Mode uint8
+// RoundingDirection is a rounding direction. Five of the six values are the
+// rounding-direction attributes of IEEE 754-2019 (clause 4.3), with its
+// names; RoundAwayFromZero is the round-up direction of the General Decimal
+// Arithmetic specification, which rounds every inexact magnitude up. A
+// RoundingDirection outside the six behaves as RoundTiesToEven. The values
+// and their order are those of math/big's RoundingMode, and math/decimal's
+// RoundingMode shares them, which the compiler relies on when it passes a
+// direction through unchanged. The language operators use RoundTiesToEven
+// only. See "Rounding directions" in the package documentation.
+type RoundingDirection uint8
 
 const (
-	ToNearestEven  Mode = iota // roundTiesToEven (clause 4.3.1)
-	ToNearestAway              // roundTiesToAway (clause 4.3.1)
-	TowardZero                 // roundTowardZero (clause 4.3.2)
-	AwayFromZero               // round-up of the General Decimal Arithmetic
-	TowardNegative             // roundTowardNegative (clause 4.3.2)
-	TowardPositive             // roundTowardPositive (clause 4.3.2)
+	RoundTiesToEven     RoundingDirection = iota // roundTiesToEven (clause 4.3.1)
+	RoundTiesToAway                              // roundTiesToAway (clause 4.3.1)
+	RoundTowardZero                              // roundTowardZero (clause 4.3.2)
+	RoundAwayFromZero                            // round-up of the General Decimal Arithmetic
+	RoundTowardNegative                          // roundTowardNegative (clause 4.3.2)
+	RoundTowardPositive                          // roundTowardPositive (clause 4.3.2)
 )
 
 // Status reports the conditions met by a conversion: from a character
@@ -88,19 +88,19 @@ const (
 // preferred exponent exp, under the rules of the package documentation
 // ("Rounding from exact parts" and the sections it refers to), and the
 // Status reports Inexact, Overflow and Underflow as they occur.
-func Round64(neg bool, coeff uint64, exp int, sticky bool, mode Mode) (uint64, Status) {
+func Round64(neg bool, coeff uint64, exp int, sticky bool, mode RoundingDirection) (uint64, Status) {
 	return roundParts64(neg, wide64{Lo: coeff}, exp, sticky, mode)
 }
 
 // RoundWide64 is Round64 for a coefficient of up to 128 bits, which may hold
 // more digits than a uint64: the parts of a decimal128 or of an
 // arbitrary-precision value rounded to decimal64 in one step.
-func RoundWide64(neg bool, coeff Uint128, exp int, sticky bool, mode Mode) (uint64, Status) {
+func RoundWide64(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirection) (uint64, Status) {
 	return roundParts64(neg, coeff, exp, sticky, mode)
 }
 
 // Round128 is Round64 for decimal128. The coefficient may be any Uint128.
-func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode Mode) (Uint128, Status) {
+func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode RoundingDirection) (Uint128, Status) {
 	r, st := UBDRound128(neg, coeff, exp, sticky, mode)
 	return fromUBD(r), st
 }
@@ -116,8 +116,8 @@ func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode Mode) (Uint128
 // rounded up by one unit in its last place and 0 if not: class is the
 // class of the discarded part (never classZero; an exact value is not
 // rounded), odd the parity of the truncated coefficient and neg the sign of
-// the value (IEEE 754-2019 clause 4.3). A Mode outside the six behaves as
-// ToNearestEven, as the contract says, which is why that mode is the
+// the value (IEEE 754-2019 clause 4.3). A RoundingDirection outside the six behaves as
+// RoundTiesToEven, as the contract says, which is why that mode is the
 // default case and not a named one.
 //
 // The result is a number to add, not a condition to branch on: whether a
@@ -127,17 +127,17 @@ func Round128(neg bool, coeff Uint128, exp int, sticky bool, mode Mode) (Uint128
 // even, increments for a class above the half, and for the half when the
 // coefficient is odd: class + odd reaches 3 in exactly those cases. Ties
 // away increments from the half up, the classes with the high bit set.
-func roundInc(class digitClass, mode Mode, neg, odd bool) uint64 {
+func roundInc(class digitClass, mode RoundingDirection, neg, odd bool) uint64 {
 	switch mode {
-	case ToNearestAway:
+	case RoundTiesToAway:
 		return uint64(class >> 1)
-	case TowardZero:
+	case RoundTowardZero:
 		return 0
-	case AwayFromZero:
+	case RoundAwayFromZero:
 		return 1
-	case TowardPositive:
+	case RoundTowardPositive:
 		return b2u(!neg)
-	case TowardNegative:
+	case RoundTowardNegative:
 		return b2u(neg)
 	}
 	return (uint64(class) + b2u(odd) + 1) >> 2
@@ -156,13 +156,13 @@ func b2u(b bool) uint64 {
 // infinity of that sign in mode; otherwise it delivers the largest finite
 // value of that sign (IEEE 754-2019 clause 7.4; the table under "Overflow"
 // in the package documentation).
-func overflowsToInf(mode Mode, neg bool) bool {
+func overflowsToInf(mode RoundingDirection, neg bool) bool {
 	switch mode {
-	case TowardZero:
+	case RoundTowardZero:
 		return false
-	case TowardPositive:
+	case RoundTowardPositive:
 		return !neg
-	case TowardNegative:
+	case RoundTowardNegative:
 		return neg
 	}
 	return true

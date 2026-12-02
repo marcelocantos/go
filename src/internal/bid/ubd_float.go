@@ -25,20 +25,20 @@ import (
 
 // UBDFloat64To128 is Float64To128 on UBD: f rounded in mode from its exact
 // binary value, with clause 5.4.2's preferred exponent.
-func UBDFloat64To128(f float64, mode Mode) UBD128 {
+func UBDFloat64To128(f float64, mode RoundingDirection) UBD128 {
 	kind, neg, m, e := float64Parts(f)
 	return ubdFromFloat128(kind, neg, m, e, mode)
 }
 
 // UBDFloat32To128 is Float32To128 on UBD.
-func UBDFloat32To128(f float32, mode Mode) UBD128 {
+func UBDFloat32To128(f float32, mode RoundingDirection) UBD128 {
 	kind, neg, m, e := float32Parts(f)
 	return ubdFromFloat128(kind, neg, m, e, mode)
 }
 
 // UBDFloat64From128 is Float64From128 on UBD: x rounded once in mode from
 // its exact decimal value to float64.
-func UBDFloat64From128(x UBD128, mode Mode) float64 {
+func UBDFloat64From128(x UBD128, mode RoundingDirection) float64 {
 	kind, neg, c, exp := UBDUnpack128(x)
 	if kind != KindFinite {
 		return float64Special(kind, neg)
@@ -47,7 +47,7 @@ func UBDFloat64From128(x UBD128, mode Mode) float64 {
 }
 
 // UBDFloat32From128 is Float32From128 on UBD.
-func UBDFloat32From128(x UBD128, mode Mode) float32 {
+func UBDFloat32From128(x UBD128, mode RoundingDirection) float32 {
 	kind, neg, c, exp := UBDUnpack128(x)
 	if kind != KindFinite {
 		return float32Special(kind, neg)
@@ -60,7 +60,7 @@ func UBDFloat32From128(x UBD128, mode Mode) float32 {
 // rounded once in mode with clause 5.4.2's preferred exponent. A NaN is the
 // canonical quiet NaN and an infinity keeps its sign. The digit count, the
 // four cases and their exactness argument are fromFloat64's, unchanged.
-func ubdFromFloat128(kind Kind, neg bool, m uint64, e int, mode Mode) UBD128 {
+func ubdFromFloat128(kind Kind, neg bool, m uint64, e int, mode RoundingDirection) UBD128 {
 	switch kind {
 	case KindNaN:
 		return ubdQNaN

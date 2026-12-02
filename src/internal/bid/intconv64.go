@@ -11,19 +11,19 @@ package bid
 
 // intTo64 is convertFromInt for a magnitude m of sign neg: m rounded once to
 // Precision64 digits in mode, with preferred exponent 0, by round64.
-func intTo64(neg bool, m uint64, mode Mode) coef64 {
+func intTo64(neg bool, m uint64, mode RoundingDirection) coef64 {
 	x, _ := round64(neg, wide64{Lo: cFromU6464(m)}, 0, classZero, mode, MinExp64)
 	return x
 }
 
 // int64To64 is Int64To64: x converted to a decimal64.
-func int64To64(x int64, mode Mode) coef64 {
+func int64To64(x int64, mode RoundingDirection) coef64 {
 	neg, m := int64Parts(x)
 	return intTo64(neg, m, mode)
 }
 
 // uint64To64 is Uint64To64: x converted to a decimal64.
-func uint64To64(x uint64, mode Mode) coef64 {
+func uint64To64(x uint64, mode RoundingDirection) coef64 {
 	return intTo64(false, x, mode)
 }
 
@@ -39,7 +39,7 @@ func uint64To64(x uint64, mode Mode) coef64 {
 // single shift, whose class is all that the rounding direction needs; the
 // quotient is at most a coefficient, so adding one cannot carry out of the
 // type.
-func intParts64(x coef64, mode Mode) (kind Kind, neg bool, m uint64, big, inexact bool) {
+func intParts64(x coef64, mode RoundingDirection) (kind Kind, neg bool, m uint64, big, inexact bool) {
 	neg, c, exp, xok := unpackFirst64(x)
 	kind = KindFinite
 	if !xok {
@@ -69,13 +69,13 @@ func intParts64(x coef64, mode Mode) (kind Kind, neg bool, m uint64, big, inexac
 }
 
 // int64From64 is Int64From64.
-func int64From64(x coef64, mode Mode) (int64, Status) {
+func int64From64(x coef64, mode RoundingDirection) (int64, Status) {
 	kind, neg, m, big, inexact := intParts64(x, mode)
 	return int64Result(kind, neg, m, big, inexact)
 }
 
 // uint64From64 is Uint64From64.
-func uint64From64(x coef64, mode Mode) (uint64, Status) {
+func uint64From64(x coef64, mode RoundingDirection) (uint64, Status) {
 	kind, neg, m, big, inexact := intParts64(x, mode)
 	return uint64Result(kind, neg, m, big, inexact)
 }

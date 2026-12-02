@@ -12,7 +12,7 @@ import (
 
 // TestAddWide drives ubdAddTTE128's two-word path, through Add128, the sum
 // of finite operands of which one has a coefficient of two words, against
-// the reference in every mode (the modes other than ToNearestEven take the
+// the reference in every mode (the modes other than RoundTiesToEven take the
 // general path, which the same operands then test), in both orders and
 // with every pair of signs:
 //

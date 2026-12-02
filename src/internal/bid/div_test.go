@@ -23,7 +23,7 @@ import (
 type divCase struct {
 	f    *format
 	x, y string
-	mode bid.Mode
+	mode bid.RoundingDirection
 	want string
 }
 
@@ -31,60 +31,60 @@ var divReproducers = []divCase{
 	// Audit R3: the quotient must carry a round digit and an exact sticky
 	// bit from the remainder whatever the digit counts; the strawman
 	// rounded 1/7E+13 wrongly.
-	{dec64, "1", "70000000000000", bid.ToNearestEven, "1.428571428571429E-14"},
+	{dec64, "1", "70000000000000", bid.RoundTiesToEven, "1.428571428571429E-14"},
 	// Audit R2: the decimal128 quotient needs the 256-by-128 division to
 	// reach all 34 digits.
-	{dec128, "1", "12345678901234567890", bid.ToNearestEven, "8.100000072900000663471006037578055E-20"},
+	{dec128, "1", "12345678901234567890", bid.RoundTiesToEven, "8.100000072900000663471006037578055E-20"},
 	// Audit R4: an exact quotient takes the exponent closest to Q(x) - Q(y),
 	// here -2 - (-1) = -1, so 1.00 / 1.0 is 1.0, not 1 or 1.00.
-	{dec64, "1.00", "1.0", bid.ToNearestEven, "1.0"},
-	{dec128, "1.00", "1.0", bid.ToNearestEven, "1.0"},
+	{dec64, "1.00", "1.0", bid.RoundTiesToEven, "1.0"},
+	{dec128, "1.00", "1.0", bid.RoundTiesToEven, "1.0"},
 	// Overflow through the preferred exponent: 1E+6138 / 1E-9 is exactly
 	// 1E+6147, above the largest finite decimal128 value.
-	{dec128, "1E+6138", "1E-9", bid.ToNearestEven, "Infinity"},
-	{dec128, "1E+6138", "1E-9", bid.TowardZero, "9.999999999999999999999999999999999E+6144"},
+	{dec128, "1E+6138", "1E-9", bid.RoundTiesToEven, "Infinity"},
+	{dec128, "1E+6138", "1E-9", bid.RoundTowardZero, "9.999999999999999999999999999999999E+6144"},
 	// The widest scaling: a one-digit dividend over a Precision-digit
 	// divisor scales by 2×Precision places.
-	{dec64, "1", "9999999999999999", bid.ToNearestEven, "1.000000000000000E-16"},
-	{dec64, "9", "9999999999999999", bid.TowardPositive, "9.000000000000001E-16"},
-	{dec128, "1", "9999999999999999999999999999999999", bid.ToNearestEven, "1.000000000000000000000000000000000E-34"},
-	{dec128, "3", "9999999999999999999999999999999999", bid.TowardZero, "3.000000000000000000000000000000000E-34"},
+	{dec64, "1", "9999999999999999", bid.RoundTiesToEven, "1.000000000000000E-16"},
+	{dec64, "9", "9999999999999999", bid.RoundTowardPositive, "9.000000000000001E-16"},
+	{dec128, "1", "9999999999999999999999999999999999", bid.RoundTiesToEven, "1.000000000000000000000000000000000E-34"},
+	{dec128, "3", "9999999999999999999999999999999999", bid.RoundTowardZero, "3.000000000000000000000000000000000E-34"},
 	// The narrowest: a Precision-digit dividend over a one-digit divisor
 	// scales by two places and the quotient has Precision+1 or +2 digits.
-	{dec64, "9999999999999999", "7", bid.ToNearestEven, "1428571428571428"},
-	{dec64, "9999999999999999", "1", bid.ToNearestEven, "9999999999999999"},
-	{dec128, "9999999999999999999999999999999999", "7", bid.ToNearestEven, "1428571428571428571428571428571428"},
+	{dec64, "9999999999999999", "7", bid.RoundTiesToEven, "1428571428571428"},
+	{dec64, "9999999999999999", "1", bid.RoundTiesToEven, "9999999999999999"},
+	{dec128, "9999999999999999999999999999999999", "7", bid.RoundTiesToEven, "1428571428571428571428571428571428"},
 	// A quotient of 10^(Precision+1), the most trailing zeros the strip
 	// can meet, with and without room to take the preferred exponent.
-	{dec64, "1E+16", "1", bid.ToNearestEven, "1E+16"},
-	{dec64, "1E+16", "1E-15", bid.ToNearestEven, "1E+31"},
-	{dec64, "1000", "1E-13", bid.ToNearestEven, "1.000E+16"},
+	{dec64, "1E+16", "1", bid.RoundTiesToEven, "1E+16"},
+	{dec64, "1E+16", "1E-15", bid.RoundTiesToEven, "1E+31"},
+	{dec64, "1000", "1E-13", bid.RoundTiesToEven, "1.000E+16"},
 	// An exact value with more than Precision significant digits is
 	// inexact: the remainder is zero but the strip finds no zeros.
-	{dec64, "1", "1073741824", bid.ToNearestEven, "9.313225746154785E-10"},
-	{dec64, "1", "1073741824", bid.TowardPositive, "9.313225746154786E-10"},
+	{dec64, "1", "1073741824", bid.RoundTiesToEven, "9.313225746154785E-10"},
+	{dec64, "1", "1073741824", bid.RoundTowardPositive, "9.313225746154786E-10"},
 	// Ties: the dropped digits are exactly half and the remainder is zero.
-	{dec64, "2000000000000001", "2", bid.ToNearestEven, "1000000000000000"},
-	{dec64, "2000000000000001", "2", bid.ToNearestAway, "1000000000000001"},
-	{dec64, "2000000000000003", "2", bid.ToNearestEven, "1000000000000002"},
+	{dec64, "2000000000000001", "2", bid.RoundTiesToEven, "1000000000000000"},
+	{dec64, "2000000000000001", "2", bid.RoundTiesToAway, "1000000000000001"},
+	{dec64, "2000000000000003", "2", bid.RoundTiesToEven, "1000000000000002"},
 	// Specials.
-	{dec64, "0", "0", bid.ToNearestEven, "NaN"},
-	{dec64, "Infinity", "-Infinity", bid.ToNearestEven, "NaN"},
-	{dec64, "-1", "0", bid.ToNearestEven, "-Infinity"},
-	{dec64, "Infinity", "-0", bid.ToNearestEven, "-Infinity"},
-	{dec64, "-1", "Infinity", bid.TowardNegative, "-0E-398"},
-	{dec64, "0E+5", "-1E-10", bid.ToNearestEven, "-0E+15"},
-	{dec128, "0", "1E-6176", bid.ToNearestEven, "0E+6111"},
+	{dec64, "0", "0", bid.RoundTiesToEven, "NaN"},
+	{dec64, "Infinity", "-Infinity", bid.RoundTiesToEven, "NaN"},
+	{dec64, "-1", "0", bid.RoundTiesToEven, "-Infinity"},
+	{dec64, "Infinity", "-0", bid.RoundTiesToEven, "-Infinity"},
+	{dec64, "-1", "Infinity", bid.RoundTowardNegative, "-0E-398"},
+	{dec64, "0E+5", "-1E-10", bid.RoundTiesToEven, "-0E+15"},
+	{dec128, "0", "1E-6176", bid.RoundTiesToEven, "0E+6111"},
 }
 
 func TestDivReproducers(t *testing.T) {
 	for _, c := range divReproducers {
 		f := c.f
-		x, st := f.parse(c.x, bid.ToNearestEven)
+		x, st := f.parse(c.x, bid.RoundTiesToEven)
 		if st != bid.Exact {
 			t.Fatalf("%s: operand %q does not parse exactly", f.name, c.x)
 		}
-		y, st := f.parse(c.y, bid.ToNearestEven)
+		y, st := f.parse(c.y, bid.RoundTiesToEven)
 		if st != bid.Exact {
 			t.Fatalf("%s: operand %q does not parse exactly", f.name, c.y)
 		}
@@ -98,14 +98,14 @@ func TestDivReproducers(t *testing.T) {
 	}
 
 	// The two reproducers whose claim is about the parts, not the text.
-	x, _ := dec64.parse("1.00", bid.ToNearestEven)
-	y, _ := dec64.parse("1.0", bid.ToNearestEven)
-	if v := dec64.decode((kernel{}).div(dec64, x, y, bid.ToNearestEven)); v.coeff.Cmp(big.NewInt(10)) != 0 || v.exp != -1 {
+	x, _ := dec64.parse("1.00", bid.RoundTiesToEven)
+	y, _ := dec64.parse("1.0", bid.RoundTiesToEven)
+	if v := dec64.decode((kernel{}).div(dec64, x, y, bid.RoundTiesToEven)); v.coeff.Cmp(big.NewInt(10)) != 0 || v.exp != -1 {
 		t.Errorf("Div64(1.00, 1.0) has coefficient %v and exponent %d, want 10 and -1", v.coeff, v.exp)
 	}
-	x, _ = dec128.parse("1", bid.ToNearestEven)
-	y, _ = dec128.parse("12345678901234567890", bid.ToNearestEven)
-	if v := dec128.decode((kernel{}).div(dec128, x, y, bid.ToNearestEven)); digits(v.coeff) != dec128.prec {
+	x, _ = dec128.parse("1", bid.RoundTiesToEven)
+	y, _ = dec128.parse("12345678901234567890", bid.RoundTiesToEven)
+	if v := dec128.decode((kernel{}).div(dec128, x, y, bid.RoundTiesToEven)); digits(v.coeff) != dec128.prec {
 		t.Errorf("Div128(1, 12345678901234567890) has %d significant digits, want %d", digits(v.coeff), dec128.prec)
 	}
 }
@@ -287,7 +287,7 @@ func TestDivExactQuotients(t *testing.T) {
 			}
 			xb := f.encode(value{kind: finite, neg: g.r.IntN(2) == 0, coeff: x, exp: xe})
 			yb := f.encode(value{kind: finite, neg: g.r.IntN(2) == 0, coeff: y, exp: ye})
-			for m := bid.Mode(0); m < 6; m++ {
+			for m := bid.RoundingDirection(0); m < 6; m++ {
 				got := kernel{}.div(f, xb, yb, m)
 				if want := (reference{}).div(f, xb, yb, m); got != want {
 					t.Errorf("Div%d(%s, %s, %s) = %s, reference %s", f.width, display(f, xb), display(f, yb), modeName(m), display(f, got), display(f, want))
@@ -338,8 +338,8 @@ func TestDivExactQuotients(t *testing.T) {
 
 func FuzzDiv64(f *testing.F) {
 	seed := func(x, y string) {
-		xb, _ := dec64.parse(x, bid.ToNearestEven)
-		yb, _ := dec64.parse(y, bid.ToNearestEven)
+		xb, _ := dec64.parse(x, bid.RoundTiesToEven)
+		yb, _ := dec64.parse(y, bid.RoundTiesToEven)
 		f.Add(xb.Lo, yb.Lo)
 	}
 	seed("1", "70000000000000")
@@ -352,7 +352,7 @@ func FuzzDiv64(f *testing.F) {
 	seed("Infinity", "1")
 	f.Add(uint64(0x6c77ffffffffffff), uint64(0x6c7386f26fc10000))
 	f.Fuzz(func(t *testing.T, x, y uint64) {
-		for m := bid.Mode(0); m < 7; m++ {
+		for m := bid.RoundingDirection(0); m < 7; m++ {
 			got := bid.Div64(x, y, m)
 			want := reference{}.div(dec64, lo(x), lo(y), m)
 			if got != want.Lo {
@@ -364,8 +364,8 @@ func FuzzDiv64(f *testing.F) {
 
 func FuzzDiv128(f *testing.F) {
 	seed := func(x, y string) {
-		xb, _ := dec128.parse(x, bid.ToNearestEven)
-		yb, _ := dec128.parse(y, bid.ToNearestEven)
+		xb, _ := dec128.parse(x, bid.RoundTiesToEven)
+		yb, _ := dec128.parse(y, bid.RoundTiesToEven)
 		f.Add(xb.Hi, xb.Lo, yb.Hi, yb.Lo)
 	}
 	seed("1", "12345678901234567890")
@@ -379,7 +379,7 @@ func FuzzDiv128(f *testing.F) {
 	f.Add(uint64(0x3041ed09bead87c0), uint64(0x378d8e6400000000), uint64(0x3041ffffffffffff), uint64(0xffffffffffffffff))
 	f.Fuzz(func(t *testing.T, xh, xl, yh, yl uint64) {
 		x, y := bid.Uint128{Hi: xh, Lo: xl}, bid.Uint128{Hi: yh, Lo: yl}
-		for m := bid.Mode(0); m < 7; m++ {
+		for m := bid.RoundingDirection(0); m < 7; m++ {
 			got := bid.Div128(x, y, m)
 			want := reference{}.div(dec128, x, y, m)
 			if got != want {
@@ -391,7 +391,7 @@ func FuzzDiv128(f *testing.F) {
 
 // TestDivWords drives ubdDivTTE128 and ubdDivWide128, through Div128, for
 // a divisor of one word and of two, against the reference in every mode
-// (the modes other than ToNearestEven take the general path, which the
+// (the modes other than RoundTiesToEven take the general path, which the
 // same operands then test): every pair of digit
 // counts, so that each coefficient is of one word and of two, the
 // dividend's scale crosses the last power of ten of each table and the

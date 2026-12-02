@@ -285,27 +285,27 @@ var operatorTests = []struct {
 	}},
 	{"ToInt64", dec64, func(g *gen) opCase {
 		x := g.intLike()
-		want, _ := bid.Int64From64(x.Lo, bid.TowardZero)
+		want, _ := bid.Int64From64(x.Lo, bid.RoundTowardZero)
 		return opCase{display(dec64, x), fmt.Sprint(opToInt64(d64(x))), fmt.Sprint(want)}
 	}},
 	{"ToInt64From128", dec128, func(g *gen) opCase {
 		x := g.intLike()
-		want, _ := bid.Int64From128(x, bid.TowardZero)
+		want, _ := bid.Int64From128(x, bid.RoundTowardZero)
 		return opCase{display(dec128, x), fmt.Sprint(opToInt64From128(d128(x))), fmt.Sprint(want)}
 	}},
 	{"ToInt32", dec64, func(g *gen) opCase {
 		x := g.intLike()
-		want, _ := bid.Int64From64(x.Lo, bid.TowardZero)
+		want, _ := bid.Int64From64(x.Lo, bid.RoundTowardZero)
 		return opCase{display(dec64, x), fmt.Sprint(opToInt32(d64(x))), fmt.Sprint(int32(want))}
 	}},
 	{"ToUint64", dec64, func(g *gen) opCase {
 		x := g.intLike()
-		want, _ := bid.Uint64From64(x.Lo, bid.TowardZero)
+		want, _ := bid.Uint64From64(x.Lo, bid.RoundTowardZero)
 		return opCase{display(dec64, x), fmt.Sprint(opToUint64(d64(x))), fmt.Sprint(want)}
 	}},
 	{"ToUint64From128", dec128, func(g *gen) opCase {
 		x := g.intLike()
-		want, _ := bid.Uint64From128(x, bid.TowardZero)
+		want, _ := bid.Uint64From128(x, bid.RoundTowardZero)
 		return opCase{display(dec128, x), fmt.Sprint(opToUint64From128(d128(x))), fmt.Sprint(want)}
 	}},
 	{"FromFloat64", dec64, func(g *gen) opCase {

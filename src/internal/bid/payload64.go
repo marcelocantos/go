@@ -19,10 +19,10 @@ package bid
 func payload64(x coef64) coef64 {
 	kind, _, _, _ := Unpack64(x)
 	if kind != KindNaN {
-		r, _ := round64(true, wide64{Lo: cPow1064(0)}, 0, classZero, ToNearestEven, MinExp64)
+		r, _ := round64(true, wide64{Lo: cPow1064(0)}, 0, classZero, RoundTiesToEven, MinExp64)
 		return r
 	}
-	r, _ := round64(false, wide64{Lo: cPayload64(x)}, 0, classZero, ToNearestEven, MinExp64)
+	r, _ := round64(false, wide64{Lo: cPayload64(x)}, 0, classZero, RoundTiesToEven, MinExp64)
 	return r
 }
 
@@ -37,7 +37,7 @@ func payload64(x coef64) coef64 {
 func nanWithPayload64(p coef64, signaling bool) coef64 {
 	kind, neg, c, exp := Unpack64(p)
 	var zero coef64
-	plusZero, _ := round64(false, wide64{Lo: zero}, 0, classZero, ToNearestEven, MinExp64)
+	plusZero, _ := round64(false, wide64{Lo: zero}, 0, classZero, RoundTiesToEven, MinExp64)
 	if kind != KindFinite {
 		return plusZero
 	}

@@ -31,7 +31,7 @@ func ubdDivPair128(x, y UBD128) (xhi, yhi uint64, exp int, neg, ok bool) {
 // two words goes to ubdDivWide128, and every other operand, and a result
 // that ubdPackWord does not encode, to ubdDivLong128, which decides it from
 // the start. ubdDivRnd128, which no compiled code calls, calls it for
-// ToNearestEven and ubdDivLong128, which takes every mode, otherwise.
+// RoundTiesToEven and ubdDivLong128, which takes every mode, otherwise.
 //
 // The method is divLong64's in the arithmetic that such operands need, and
 // nothing is decoded twice, called or kept in memory on the way. The
@@ -65,10 +65,10 @@ func ubdDivPair128(x, y UBD128) (xhi, yhi uint64, exp int, neg, ok bool) {
 // quotient of 34 digits elsewhere: at an exponent in range it is normal,
 // and rounding it once is the whole result.
 func ubdDivTTE128(x, y UBD128) UBD128 {
-	const mode = ToNearestEven
+	const mode = RoundTiesToEven
 	xhi, yhi, exp, neg, ok := ubdDivPair128(x, y)
 	a, b := x.Lo, y.Lo
-	if !ok || mode > ToNearestAway {
+	if !ok || mode > RoundTiesToAway {
 		return ubdDivLong128(x, y, mode)
 	}
 	if yhi != 0 {
@@ -247,7 +247,7 @@ func ubdDivTTE128(x, y UBD128) UBD128 {
 		var q Uint128
 		q, k = strip128(Uint128{Hi: q1, Lo: q0}, k, first)
 		q1, q0 = q.Hi, q.Lo
-	} else if rem == 0 && b&1 == 0 && mode != ToNearestAway {
+	} else if rem == 0 && b&1 == 0 && mode != RoundTiesToAway {
 		q0 &^= 1 // a tie: the even neighbour is the one below
 	}
 	if r, ok := ubdPackWord(neg, q1, q0, exp-k); ok {
@@ -281,7 +281,7 @@ func ubdDivTTE128(x, y UBD128) UBD128 {
 // as long. (Asking for the reciprocal before the digit counts, which
 // leaves less to save across the calls, measured a tenth slower: the
 // chain that matters then starts ninety instructions late.)
-func ubdDivWide128(x, y UBD128, mode Mode) UBD128 {
+func ubdDivWide128(x, y UBD128, mode RoundingDirection) UBD128 {
 	xhi, yhi, exp, neg, _ := ubdDivPair128(x, y)
 	xc, yc := Uint128{Hi: xhi, Lo: x.Lo}, Uint128{Hi: yhi, Lo: y.Lo}
 	dx, dy := cDigits128(xc), cDigits128(yc)
@@ -407,7 +407,7 @@ func ubdDivWide128(x, y UBD128, mode Mode) UBD128 {
 		var q Uint128
 		q, k = strip128(Uint128{Hi: q1, Lo: q0}, k, first)
 		q1, q0 = q.Hi, q.Lo
-	} else if rem == (Uint128{}) && y.Lo&1 == 0 && mode != ToNearestAway {
+	} else if rem == (Uint128{}) && y.Lo&1 == 0 && mode != RoundTiesToAway {
 		q0 &^= 1
 	}
 	if r, ok := ubdPackWord(neg, q1, q0, exp-k); ok {
@@ -416,7 +416,7 @@ func ubdDivWide128(x, y UBD128, mode Mode) UBD128 {
 	return ubdDivLong128(x, y, mode)
 }
 
-func ubdDivLong128(x, y UBD128, mode Mode) UBD128 {
+func ubdDivLong128(x, y UBD128, mode RoundingDirection) UBD128 {
 	xs, ys := x.Hi>>60 == UBDSpecialTag, y.Hi>>60 == UBDSpecialTag
 	neg := (x.Hi^y.Hi)&UBDSignHi != 0
 	if xs || ys {
@@ -477,7 +477,7 @@ func ubdDivLong128(x, y UBD128, mode Mode) UBD128 {
 		exp := xe - ye - k
 		face := MinExp128 < exp && exp <= MaxExp128 && exp+Precision128-1 >= Emin128
 		var rem coef128
-		if face && (mode <= ToNearestAway || mode > TowardPositive) {
+		if face && (mode <= RoundTiesToAway || mode > RoundTowardPositive) {
 			// To nearest, inside the exponent range of roundFace64's proof:
 			// the dividend is biased by half the divisor, and the quotient
 			// of n + ⌊yc/2⌋ by yc is the quotient of n by yc rounded to
@@ -496,7 +496,7 @@ func ubdDivLong128(x, y UBD128, mode Mode) UBD128 {
 			var rb coef128
 			q, rb = cDivFull128(nb, yc)
 			if !cEq128(rb, half) {
-				if cIsZero128(rb) && !cOdd128(yc) && mode != ToNearestAway {
+				if cIsZero128(rb) && !cOdd128(yc) && mode != RoundTiesToAway {
 					q = cEven128(q)
 				}
 				return ubdRoundFace128(neg, q, exp, classZero, mode)

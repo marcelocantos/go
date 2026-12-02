@@ -167,9 +167,9 @@ func (w dfmt) roundRat(r *big.Rat, neg bool) dval {
 		e = max(e, w.minExp)
 		var c *big.Int
 		if e >= 0 {
-			c = roundQuo(n, new(big.Int).Mul(d, pow10(e)), neg, bid.ToNearestEven)
+			c = roundQuo(n, new(big.Int).Mul(d, pow10(e)), neg, bid.RoundTiesToEven)
 		} else {
-			c = roundQuo(new(big.Int).Mul(n, pow10(-e)), d, neg, bid.ToNearestEven)
+			c = roundQuo(new(big.Int).Mul(n, pow10(-e)), d, neg, bid.RoundTiesToEven)
 		}
 		if c.Cmp(pow10(w.prec)) >= 0 {
 			e++ // a digit too many: round again from the exact value

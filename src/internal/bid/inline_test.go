@@ -37,7 +37,7 @@ func enc128(neg bool, hi, lo uint64, biased uint64) bid.Uint128 {
 	return x
 }
 
-var inlineModes = []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.AwayFromZero, bid.TowardPositive, bid.TowardNegative}
+var inlineModes = []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative}
 
 func inlinePool64() []uint64 {
 	coeffs := []uint64{0, 1, 2, 9, 1 << 26, 1<<27 - 1, 1 << 27, 1 << 52, 1<<53 - 2, 1<<53 - 1}
@@ -86,7 +86,7 @@ func TestInlinePaths(t *testing.T) {
 	t.Run("64", func(t *testing.T) {
 		pool := inlinePool64()
 		decided := map[string]int{}
-		check := func(op string, x, y, got, want uint64, m bid.Mode) {
+		check := func(op string, x, y, got, want uint64, m bid.RoundingDirection) {
 			t.Helper()
 			if got != want {
 				t.Fatalf("%s(%#016x, %#016x, %v) = %#016x, general path %#016x", op, x, y, m, got, want)

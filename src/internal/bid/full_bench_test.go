@@ -22,14 +22,14 @@ func BenchmarkFull(b *testing.B) {
 	var x64, y64 []uint64
 	var x128, y128 []bits
 	for i := range xs {
-		x, _ := bid.Parse64(xs[i][:15]+xs[i][33:], bid.ToNearestEven)
-		y, _ := bid.Parse64(ys[i][:15]+ys[i][33:], bid.ToNearestEven)
+		x, _ := bid.Parse64(xs[i][:15]+xs[i][33:], bid.RoundTiesToEven)
+		y, _ := bid.Parse64(ys[i][:15]+ys[i][33:], bid.RoundTiesToEven)
 		x64, y64 = append(x64, x), append(y64, y)
-		xw, _ := bid.Parse128(xs[i], bid.ToNearestEven)
-		yw, _ := bid.Parse128(ys[i], bid.ToNearestEven)
+		xw, _ := bid.Parse128(xs[i], bid.RoundTiesToEven)
+		yw, _ := bid.Parse128(ys[i], bid.RoundTiesToEven)
 		x128, y128 = append(x128, xw), append(y128, yw)
 	}
-	const m = bid.ToNearestEven
+	const m = bid.RoundTiesToEven
 	b.Run("Add/64/full", func(b *testing.B) {
 		loop2(b, x64, y64, func(x, y uint64) uint64 { return bid.Add64(x, y, m) })
 	})

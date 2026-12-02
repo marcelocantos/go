@@ -290,11 +290,11 @@ const maxDecimalExp = 6250
 func kernelParse(s string, bitSize int) (decimal128, bid.Status) {
 	if bitSize == 64 {
 		// Widened straight from BID64 into UBD.
-		x, st := bid.Parse64(s, bid.ToNearestEven)
+		x, st := bid.Parse64(s, bid.RoundTiesToEven)
 		z := bid.UBDWiden128(x)
 		return decimal.UBD128frombits(z.Hi, z.Lo), st
 	}
-	x, st := bid.UBDParse128(s, bid.ToNearestEven)
+	x, st := bid.UBDParse128(s, bid.RoundTiesToEven)
 	return decimal.UBD128frombits(x.Hi, x.Lo), st
 }
 

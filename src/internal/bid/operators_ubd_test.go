@@ -66,7 +66,7 @@ func TestOperatorsRawUBD(t *testing.T) {
 	ops := []struct {
 		name string
 		f    binary
-		ref  func(x, y bid.Uint128, mode bid.Mode) bid.Uint128
+		ref  func(x, y bid.Uint128, mode bid.RoundingDirection) bid.Uint128
 	}{
 		{"+", opAdd128, bid.Add128},
 		{"-", opSub128, bid.Sub128},
@@ -76,11 +76,11 @@ func TestOperatorsRawUBD(t *testing.T) {
 	unary := []struct {
 		name string
 		f    func(x decimal128) decimal128
-		mode bid.Mode
+		mode bid.RoundingDirection
 	}{
-		{"Round", opRound128, bid.ToNearestAway},
-		{"RoundToEven", opRoundToEven128, bid.ToNearestEven},
-		{"Floor", opFloor128, bid.TowardNegative},
+		{"Round", opRound128, bid.RoundTiesToAway},
+		{"RoundToEven", opRoundToEven128, bid.RoundTiesToEven},
+		{"Floor", opFloor128, bid.RoundTowardNegative},
 	}
 	cmp := func(x, y bid.Uint128) [6]bool {
 		c, ok := bid.Compare128(x, y)
@@ -105,7 +105,7 @@ func TestOperatorsRawUBD(t *testing.T) {
 				fail("comparisons of %#x and %#x (==, !=, <, <=, >, >=): got %v, want %v", x, y, got, want)
 			}
 			for _, op := range ops {
-				got, want := wordsUBD128(op.f(dx, dy)), bid.UBDFromBID128(op.ref(bx, by, bid.ToNearestEven))
+				got, want := wordsUBD128(op.f(dx, dy)), bid.UBDFromBID128(op.ref(bx, by, bid.RoundTiesToEven))
 				mustWellFormed128(t, op.name, got)
 				if got != want {
 					fail("%#x %s %#x = %#x, want %#x", x, op.name, y, got, want)
@@ -113,7 +113,7 @@ func TestOperatorsRawUBD(t *testing.T) {
 			}
 			for _, m := range []dec.RoundingMode{dec.ToNearestEven, dec.ToZero} {
 				got := wordsUBD128(compiledQuant128(dx, dy, m))
-				want := bid.UBDFromBID128(bid.Quantize128(bx, by, bid.Mode(m)))
+				want := bid.UBDFromBID128(bid.Quantize128(bx, by, bid.RoundingDirection(m)))
 				mustWellFormed128(t, "QuantizeMode", got)
 				if got != want {
 					fail("QuantizeMode(%#x, %#x, %d) = %#x, want %#x", x, y, m, got, want)

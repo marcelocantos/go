@@ -15,7 +15,7 @@ import "math/bits"
 
 // ubdSubSlow128 follows subSlow64 on UBD: y negated unless it is a NaN,
 // then added. Only ubdSubRnd128 calls it.
-func ubdSubSlow128(x, y UBD128, mode Mode) UBD128 {
+func ubdSubSlow128(x, y UBD128, mode RoundingDirection) UBD128 {
 	if y.Hi>>59 != UBDNaNTag {
 		y.Hi ^= UBDSignHi
 	}
@@ -27,7 +27,7 @@ func ubdSubSlow128(x, y UBD128, mode Mode) UBD128 {
 // of Bias64 go), specials are decided on UBD, an exact result that fits
 // packs into UBD, and face-value rounding is ubdRoundFace128. The
 // arithmetic is addLong64's, unchanged.
-func ubdAddLong128(x, y UBD128, mode Mode) UBD128 {
+func ubdAddLong128(x, y UBD128, mode RoundingDirection) UBD128 {
 	var yneg, yok bool
 	var yw uint64
 	var ye int
@@ -54,7 +54,7 @@ func ubdAddLong128(x, y UBD128, mode Mode) UBD128 {
 				lo, borrow = bits.Sub64(lo, yw, 0)
 				hi -= borrow
 				if hi|lo == 0 {
-					neg = mode == TowardNegative
+					neg = mode == RoundTowardNegative
 				}
 			}
 			if r, ok := ubdPackWord(neg, hi, lo, ye); ok {
@@ -65,7 +65,7 @@ func ubdAddLong128(x, y UBD128, mode Mode) UBD128 {
 			// from x scaled to its Precision128 digits (see addLong64).
 			if m := Precision128 - wordDigits(xw); gap >= uint(m+farWordGap) {
 				p := cMulPow10128(cFromU64128(xw), m)
-				if mode <= ToNearestAway || yw == 0 {
+				if mode <= RoundTiesToAway || yw == 0 {
 					hi, lo := cWords128(p)
 					if r, ok := ubdPackWord(xneg, hi, lo, xe-m); ok {
 						return r
@@ -121,7 +121,7 @@ func ubdAddLong128(x, y UBD128, mode Mode) UBD128 {
 				p, _ = cSub128(p, cPow10128(0))
 			}
 			if s > 0 && (s >= Precision128 || cLt128(yc, cPow10128(s))) {
-				if mode <= ToNearestAway || mode > TowardPositive {
+				if mode <= RoundTiesToAway || mode > RoundTowardPositive {
 					return ubdRoundFace128(xneg, near, xe-m, classZero, mode)
 				}
 				return ubdRoundFace128(xneg, p, xe-m, class, mode)
@@ -172,7 +172,7 @@ func ubdAddLong128(x, y UBD128, mode Mode) UBD128 {
 			sum, _ = cSub128(zero, sum)
 			neg = !xneg
 		case cIsZero128(sum):
-			neg = mode == TowardNegative // an exact cancellation
+			neg = mode == RoundTowardNegative // an exact cancellation
 		}
 	}
 	return ubdRound128(neg, wide128{Lo: sum}, exp, class, mode)
@@ -191,7 +191,7 @@ func ubdUnpackWord(x UBD128) (neg bool, coeff uint64, exp int, ok bool) {
 // ubdRoundFace128 follows roundFace64 on UBD: the increment of the class at
 // face value, the carry out of the largest coefficient, and the result
 // packed into UBD.
-func ubdRoundFace128(neg bool, q coef128, exp int, class digitClass, mode Mode) UBD128 {
+func ubdRoundFace128(neg bool, q coef128, exp int, class digitClass, mode RoundingDirection) UBD128 {
 	q = cAddU64128(q, roundInc(class, mode, neg, cOdd128(q)))
 	if cGtMax128(q) {
 		q, exp = cPow10128(Precision128-1), exp+1
@@ -214,7 +214,7 @@ func ubdPack128(neg bool, c coef128, exp int) UBD128 {
 
 // ubdOverflow128 follows overflow64 on UBD: an infinity, or the largest
 // finite value in a mode that rounds the overflow toward zero.
-func ubdOverflow128(neg bool, mode Mode) UBD128 {
+func ubdOverflow128(neg bool, mode RoundingDirection) UBD128 {
 	if overflowsToInf(mode, neg) {
 		return ubdInf(neg)
 	}
@@ -222,7 +222,7 @@ func ubdOverflow128(neg bool, mode Mode) UBD128 {
 }
 
 // ubdRoundFinite128 follows roundFinite64 on UBD.
-func ubdRoundFinite128(neg bool, c coef128, exp int, mode Mode, floor int) (UBD128, digitClass) {
+func ubdRoundFinite128(neg bool, c coef128, exp int, mode RoundingDirection, floor int) (UBD128, digitClass) {
 	class := classZero
 	if exp < floor {
 		shift := floor - max(exp, floor-maxWideDigits)
@@ -240,14 +240,14 @@ func ubdRoundFinite128(neg bool, c coef128, exp int, mode Mode, floor int) (UBD1
 // ubdRound128 is ubdRoundStatus128 without the status, which no
 // arithmetic entry reports. It inlines, so each caller still makes one
 // call.
-func ubdRound128(neg bool, p wide128, exp int, class digitClass, mode Mode) UBD128 {
+func ubdRound128(neg bool, p wide128, exp int, class digitClass, mode RoundingDirection) UBD128 {
 	r, _ := ubdRoundFloor128(neg, p, exp, class, mode, MinExp128)
 	return r
 }
 
 // ubdRoundStatus128 is ubdRoundFloor128 with floor MinExp128, the rounding
 // of arithmetic, with its status, which UBDParse128 reports.
-func ubdRoundStatus128(neg bool, p wide128, exp int, class digitClass, mode Mode) (UBD128, Status) {
+func ubdRoundStatus128(neg bool, p wide128, exp int, class digitClass, mode RoundingDirection) (UBD128, Status) {
 	return ubdRoundFloor128(neg, p, exp, class, mode, MinExp128)
 }
 
@@ -255,7 +255,7 @@ func ubdRoundStatus128(neg bool, p wide128, exp int, class digitClass, mode Mode
 // exponent of the result: MinExp128 for arithmetic, a quantum's exponent
 // for QuoQuantize. The result is packed by ubdPack128 and an overflow by
 // ubdOverflow128.
-func ubdRoundFloor128(neg bool, p wide128, exp int, class digitClass, mode Mode, floor int) (UBD128, Status) {
+func ubdRoundFloor128(neg bool, p wide128, exp int, class digitClass, mode RoundingDirection, floor int) (UBD128, Status) {
 	if class == classZero {
 		var zero coef128
 		if p.Hi == zero {
@@ -429,7 +429,7 @@ func ubdPackWord(neg bool, hi, lo uint64, exp int) (UBD128, bool) {
 // two words and is rounded to its own length, and ubdAddLong128 takes the
 // rest.
 func ubdAddTTE128(x, y UBD128) UBD128 {
-	const mode = ToNearestEven
+	const mode = RoundTiesToEven
 	if (x.Hi|y.Hi)&UBDCoeffMaskHi == 0 {
 		xh, xl, yh, yl := x.Hi, x.Lo, y.Hi, y.Lo
 		if (xh^yh)>>UBDSignShift == 0 {
@@ -456,7 +456,7 @@ func ubdAddTTE128(x, y UBD128) UBD128 {
 		}
 		gap := uint64(int64(ah)>>UBDExpShift - int64(bh)>>UBDExpShift)
 		if gap > uint64(maxWordGap) {
-			return ubdAddLong128(x, y, ToNearestEven)
+			return ubdAddLong128(x, y, RoundTiesToEven)
 		}
 		hi, lo := bits.Mul64(al, pow10tab64[gap])
 		sign := ah >> UBDSignShift & 1
@@ -479,11 +479,11 @@ func ubdAddTTE128(x, y UBD128) UBD128 {
 		_, bw := bits.Sub64(MaxCoeff128Lo, lo, 0)
 		_, bw = bits.Sub64(MaxCoeff128Hi, hi, bw)
 		if bw != 0 {
-			return ubdAddLong128(x, y, ToNearestEven)
+			return ubdAddLong128(x, y, RoundTiesToEven)
 		}
 		return UBD128{Lo: lo, Hi: bh&^(UBDSignHi|UBDCoeffMaskHi) | sign<<UBDSignShift | hi}
 	}
-	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || mode > ToNearestAway {
+	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || mode > RoundTiesToAway {
 		return ubdAddLong128(x, y, mode)
 	}
 	xhi, yhi := x.Hi&UBDCoeffMaskHi, y.Hi&UBDCoeffMaskHi
@@ -600,13 +600,13 @@ func ubdAddTTE128(x, y UBD128) UBD128 {
 					t, _ = u128Sub(s, Uint128{Lo: 1})
 				}
 				s, exp = addCarry128(t, d > Precision128 || rb != half, mode), exp+1
-			} else if mode == ToNearestEven {
+			} else if mode == RoundTiesToEven {
 				s.Lo &^= tie
 			}
 		} else {
 			s, _ = u128Sub(p, q)
 			up := tie
-			if mode == ToNearestEven {
+			if mode == RoundTiesToEven {
 				up &= s.Lo
 			}
 			s, _ = u128Add(s, Uint128{Lo: up})
@@ -621,7 +621,7 @@ func ubdAddTTE128(x, y UBD128) UBD128 {
 					t, _ := u128Add(s, u128Shr(pow10tab128[j], 1))
 					var r Uint128
 					s, r = divPow10Recip128(t, j)
-					if r == (Uint128{}) && mode == ToNearestEven {
+					if r == (Uint128{}) && mode == RoundTiesToEven {
 						s.Lo &^= 1
 					}
 					exp += j
@@ -644,7 +644,7 @@ func ubdSubTTE128(x, y UBD128) UBD128 {
 	if y.Hi>>59 != UBDNaNTag {
 		y.Hi ^= UBDSignHi
 	}
-	const mode = ToNearestEven
+	const mode = RoundTiesToEven
 	if (x.Hi|y.Hi)&UBDCoeffMaskHi == 0 {
 		xh, xl, yh, yl := x.Hi, x.Lo, y.Hi, y.Lo
 		if (xh^yh)>>UBDSignShift == 0 {
@@ -671,7 +671,7 @@ func ubdSubTTE128(x, y UBD128) UBD128 {
 		}
 		gap := uint64(int64(ah)>>UBDExpShift - int64(bh)>>UBDExpShift)
 		if gap > uint64(maxWordGap) {
-			return ubdAddLong128(x, y, ToNearestEven)
+			return ubdAddLong128(x, y, RoundTiesToEven)
 		}
 		hi, lo := bits.Mul64(al, pow10tab64[gap])
 		sign := ah >> UBDSignShift & 1
@@ -694,11 +694,11 @@ func ubdSubTTE128(x, y UBD128) UBD128 {
 		_, bw := bits.Sub64(MaxCoeff128Lo, lo, 0)
 		_, bw = bits.Sub64(MaxCoeff128Hi, hi, bw)
 		if bw != 0 {
-			return ubdAddLong128(x, y, ToNearestEven)
+			return ubdAddLong128(x, y, RoundTiesToEven)
 		}
 		return UBD128{Lo: lo, Hi: bh&^(UBDSignHi|UBDCoeffMaskHi) | sign<<UBDSignShift | hi}
 	}
-	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || mode > ToNearestAway {
+	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || mode > RoundTiesToAway {
 		return ubdAddLong128(x, y, mode)
 	}
 	xhi, yhi := x.Hi&UBDCoeffMaskHi, y.Hi&UBDCoeffMaskHi
@@ -815,13 +815,13 @@ func ubdSubTTE128(x, y UBD128) UBD128 {
 					t, _ = u128Sub(s, Uint128{Lo: 1})
 				}
 				s, exp = addCarry128(t, d > Precision128 || rb != half, mode), exp+1
-			} else if mode == ToNearestEven {
+			} else if mode == RoundTiesToEven {
 				s.Lo &^= tie
 			}
 		} else {
 			s, _ = u128Sub(p, q)
 			up := tie
-			if mode == ToNearestEven {
+			if mode == RoundTiesToEven {
 				up &= s.Lo
 			}
 			s, _ = u128Add(s, Uint128{Lo: up})
@@ -836,7 +836,7 @@ func ubdSubTTE128(x, y UBD128) UBD128 {
 					t, _ := u128Add(s, u128Shr(pow10tab128[j], 1))
 					var r Uint128
 					s, r = divPow10Recip128(t, j)
-					if r == (Uint128{}) && mode == ToNearestEven {
+					if r == (Uint128{}) && mode == RoundTiesToEven {
 						s.Lo &^= 1
 					}
 					exp += j
@@ -855,13 +855,13 @@ func ubdSubTTE128(x, y UBD128) UBD128 {
 // when its last digit u goes: up when u is above five, or is five with
 // something below it, and on a tie (five, nothing below) to the even
 // neighbour or away from zero as mode says.
-func addCarry128(t Uint128, below bool, mode Mode) Uint128 {
+func addCarry128(t Uint128, below bool, mode RoundingDirection) Uint128 {
 	q, u := divPow10Recip128(t, 1)
 	// The digit that goes is as good as random, so the decision is
 	// arithmetic: u + 3 reaches 8 when u is five or more and 9 when it
 	// is six or more, and a five counts as a six when the tie goes up.
 	tieUp := q.Lo & 1
-	if below || mode == ToNearestAway {
+	if below || mode == RoundTiesToAway {
 		tieUp = 1
 	}
 	_, five := bits.Sub64(4, u.Lo, 0) // 1 when u >= 5

@@ -35,7 +35,7 @@ func quantEncode128(neg bool, hi, lo uint64, biased uint16) bid.Uint128 {
 	return x
 }
 
-func checkQuant64(t *testing.T, x, y uint64, m bid.Mode) {
+func checkQuant64(t *testing.T, x, y uint64, m bid.RoundingDirection) {
 	t.Helper()
 	k, r := kernel{}, reference{}
 	if got, want := k.roundToIntegral(dec64, lo(x), m), r.roundToIntegral(dec64, lo(x), m); got != want {
@@ -52,7 +52,7 @@ func checkQuant64(t *testing.T, x, y uint64, m bid.Mode) {
 	}
 }
 
-func checkQuant128(t *testing.T, x, y bid.Uint128, m bid.Mode) {
+func checkQuant128(t *testing.T, x, y bid.Uint128, m bid.RoundingDirection) {
 	t.Helper()
 	k, r := kernel{}, reference{}
 	if got, want := k.roundToIntegral(dec128, x, m), r.roundToIntegral(dec128, x, m); got != want {
@@ -83,7 +83,7 @@ func FuzzQuant64(f *testing.F) {
 	f.Add(false, uint64(1<<53-1), uint16(398), false, uint64(0), uint16(398), uint8(0)) // non-canonical coefficient
 	f.Add(false, uint64(1200), uint16(767), false, uint64(1), uint16(398), uint8(0))    // reduce at MaxExp
 	f.Fuzz(func(t *testing.T, xneg bool, xc uint64, xe uint16, yneg bool, yc uint64, ye uint16, mode uint8) {
-		checkQuant64(t, quantEncode64(xneg, xc, xe), quantEncode64(yneg, yc, ye), bid.Mode(mode%5))
+		checkQuant64(t, quantEncode64(xneg, xc, xe), quantEncode64(yneg, yc, ye), bid.RoundingDirection(mode%5))
 	})
 }
 
@@ -96,7 +96,7 @@ func FuzzQuantBits64(f *testing.F) {
 	f.Add(uint64(1), bid.Inf64|bid.SignMask64, uint8(2))
 	f.Add(bid.Zero64, bid.Zero64, uint8(3))
 	f.Fuzz(func(t *testing.T, x, y uint64, mode uint8) {
-		checkQuant64(t, x, y, bid.Mode(mode%5))
+		checkQuant64(t, x, y, bid.RoundingDirection(mode%5))
 	})
 }
 
@@ -109,7 +109,7 @@ func FuzzQuant128(f *testing.F) {
 	f.Add(true, uint64(0), uint64(0), uint16(7000), false, uint64(0), uint64(7), uint16(100), uint8(0))
 	f.Add(false, uint64(1<<49-1), uint64(1<<64-1), uint16(6176), false, uint64(0), uint64(0), uint16(6176), uint8(0)) // non-canonical
 	f.Fuzz(func(t *testing.T, xneg bool, xhi, xlo uint64, xe uint16, yneg bool, yhi, ylo uint64, ye uint16, mode uint8) {
-		checkQuant128(t, quantEncode128(xneg, xhi, xlo, xe), quantEncode128(yneg, yhi, ylo, ye), bid.Mode(mode%5))
+		checkQuant128(t, quantEncode128(xneg, xhi, xlo, xe), quantEncode128(yneg, yhi, ylo, ye), bid.RoundingDirection(mode%5))
 	})
 }
 
@@ -121,6 +121,6 @@ func FuzzQuantBits128(f *testing.F) {
 	f.Add(bid.Zero128Hi, uint64(0), bid.Zero128Hi, uint64(0), uint8(3))
 	f.Add(uint64(3<<61), uint64(5), uint64(3<<61|1<<40), uint64(9), uint8(4)) // second form
 	f.Fuzz(func(t *testing.T, xhi, xlo, yhi, ylo uint64, mode uint8) {
-		checkQuant128(t, bid.Uint128{Hi: xhi, Lo: xlo}, bid.Uint128{Hi: yhi, Lo: ylo}, bid.Mode(mode%5))
+		checkQuant128(t, bid.Uint128{Hi: xhi, Lo: xlo}, bid.Uint128{Hi: yhi, Lo: ylo}, bid.RoundingDirection(mode%5))
 	})
 }

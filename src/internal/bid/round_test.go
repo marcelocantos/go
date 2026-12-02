@@ -33,135 +33,135 @@ var roundBoundaryTests = []struct {
 	coeff  string // decimal digits of the coefficient
 	exp    int
 	sticky bool
-	mode   bid.Mode
+	mode   bid.RoundingDirection
 	want   string // the character form of the result
 	status bid.Status
 }{
 	// Emax with fold-down room: the exponent exceeds MaxExp and the
 	// coefficient has room for the zeros that bring it back.
-	{"emax/fold-down room", dec64, false, "1", 370, false, bid.ToNearestEven, "1.0E+370", bid.Exact},
-	{"emax/fold-down fills precision", dec64, false, "1", 384, false, bid.ToNearestEven, "1.000000000000000E+384", bid.Exact},
-	{"emax/fold-down 15 zeros", dec64, false, "9", 384, false, bid.TowardZero, "9.000000000000000E+384", bid.Exact},
-	{"emax/largest finite exact", dec64, false, "9999999999999999", 369, false, bid.ToNearestEven, "9.999999999999999E+384", bid.Exact},
+	{"emax/fold-down room", dec64, false, "1", 370, false, bid.RoundTiesToEven, "1.0E+370", bid.Exact},
+	{"emax/fold-down fills precision", dec64, false, "1", 384, false, bid.RoundTiesToEven, "1.000000000000000E+384", bid.Exact},
+	{"emax/fold-down 15 zeros", dec64, false, "9", 384, false, bid.RoundTowardZero, "9.000000000000000E+384", bid.Exact},
+	{"emax/largest finite exact", dec64, false, "9999999999999999", 369, false, bid.RoundTiesToEven, "9.999999999999999E+384", bid.Exact},
 	// Emax without fold-down room: a full coefficient one place too high,
 	// and a one-digit coefficient one place beyond the room.
-	{"emax/no room even", dec64, false, "9999999999999999", 370, false, bid.ToNearestEven, "Infinity", bid.Inexact | bid.Overflow},
-	{"emax/no room zero", dec64, false, "9999999999999999", 370, false, bid.TowardZero, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
-	{"emax/no room negative up", dec64, true, "9999999999999999", 370, false, bid.TowardPositive, "-9.999999999999999E+384", bid.Inexact | bid.Overflow},
-	{"emax/no room negative down", dec64, true, "9999999999999999", 370, false, bid.TowardNegative, "-Infinity", bid.Inexact | bid.Overflow},
-	{"emax/one beyond fold-down", dec64, false, "1", 385, false, bid.ToNearestEven, "Infinity", bid.Inexact | bid.Overflow},
-	{"emax/one beyond fold-down zero", dec64, false, "1", 385, false, bid.TowardZero, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
-	{"emax/one beyond fold-down down", dec64, false, "1", 385, false, bid.TowardNegative, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
-	{"emax/inexact lands on MaxExp", dec64, false, "12345678901234567", 368, false, bid.ToNearestEven, "1.234567890123457E+384", bid.Inexact},
-	{"emax/inexact one past MaxExp", dec64, false, "12345678901234567", 369, false, bid.ToNearestEven, "Infinity", bid.Inexact | bid.Overflow},
-	{"emax/far exponent", dec64, false, "1", math.MaxInt, false, bid.TowardZero, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
+	{"emax/no room even", dec64, false, "9999999999999999", 370, false, bid.RoundTiesToEven, "Infinity", bid.Inexact | bid.Overflow},
+	{"emax/no room zero", dec64, false, "9999999999999999", 370, false, bid.RoundTowardZero, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
+	{"emax/no room negative up", dec64, true, "9999999999999999", 370, false, bid.RoundTowardPositive, "-9.999999999999999E+384", bid.Inexact | bid.Overflow},
+	{"emax/no room negative down", dec64, true, "9999999999999999", 370, false, bid.RoundTowardNegative, "-Infinity", bid.Inexact | bid.Overflow},
+	{"emax/one beyond fold-down", dec64, false, "1", 385, false, bid.RoundTiesToEven, "Infinity", bid.Inexact | bid.Overflow},
+	{"emax/one beyond fold-down zero", dec64, false, "1", 385, false, bid.RoundTowardZero, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
+	{"emax/one beyond fold-down down", dec64, false, "1", 385, false, bid.RoundTowardNegative, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
+	{"emax/inexact lands on MaxExp", dec64, false, "12345678901234567", 368, false, bid.RoundTiesToEven, "1.234567890123457E+384", bid.Inexact},
+	{"emax/inexact one past MaxExp", dec64, false, "12345678901234567", 369, false, bid.RoundTiesToEven, "Infinity", bid.Inexact | bid.Overflow},
+	{"emax/far exponent", dec64, false, "1", math.MaxInt, false, bid.RoundTowardZero, "9.999999999999999E+384", bid.Inexact | bid.Overflow},
 	// Emin minus the precision: exponent MinExp - Precision, where a
 	// coefficient of exactly Precision+1 digits is an exact shift.
-	{"emin-prec/one digit", dec64, false, "1", -414, false, bid.ToNearestEven, "0E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/one digit up", dec64, false, "1", -414, false, bid.TowardPositive, "1E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/exact shift", dec64, false, "10000000000000000", -414, false, bid.ToNearestEven, "1E-398", bid.Exact},
-	{"emin-prec/exact shift to three digits", dec64, false, "10000000000000000000", -414, false, bid.ToNearestEven, "1.000E-395", bid.Exact},
-	{"emin-prec/inexact shift", dec64, false, "10000000000000001", -414, false, bid.ToNearestEven, "1E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/inexact shift up", dec64, false, "10000000000000001", -414, false, bid.TowardPositive, "2E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/half of the smallest", dec64, false, "50000000000000000", -415, false, bid.ToNearestEven, "0E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/half of the smallest away", dec64, false, "50000000000000000", -415, false, bid.ToNearestAway, "1E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/far exponent", dec64, false, "1", math.MinInt, false, bid.TowardPositive, "1E-398", bid.Inexact | bid.Underflow},
-	{"emin-prec/far exponent even", dec64, false, "18446744073709551615", math.MinInt, false, bid.ToNearestEven, "0E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/one digit", dec64, false, "1", -414, false, bid.RoundTiesToEven, "0E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/one digit up", dec64, false, "1", -414, false, bid.RoundTowardPositive, "1E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/exact shift", dec64, false, "10000000000000000", -414, false, bid.RoundTiesToEven, "1E-398", bid.Exact},
+	{"emin-prec/exact shift to three digits", dec64, false, "10000000000000000000", -414, false, bid.RoundTiesToEven, "1.000E-395", bid.Exact},
+	{"emin-prec/inexact shift", dec64, false, "10000000000000001", -414, false, bid.RoundTiesToEven, "1E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/inexact shift up", dec64, false, "10000000000000001", -414, false, bid.RoundTowardPositive, "2E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/half of the smallest", dec64, false, "50000000000000000", -415, false, bid.RoundTiesToEven, "0E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/half of the smallest away", dec64, false, "50000000000000000", -415, false, bid.RoundTiesToAway, "1E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/far exponent", dec64, false, "1", math.MinInt, false, bid.RoundTowardPositive, "1E-398", bid.Inexact | bid.Underflow},
+	{"emin-prec/far exponent even", dec64, false, "18446744073709551615", math.MinInt, false, bid.RoundTiesToEven, "0E-398", bid.Inexact | bid.Underflow},
 	// Ties in each mode, both signs.
-	{"tie/even", dec64, false, "12345678901234565", 0, false, bid.ToNearestEven, "1.234567890123456E+16", bid.Inexact},
-	{"tie/away", dec64, false, "12345678901234565", 0, false, bid.ToNearestAway, "1.234567890123457E+16", bid.Inexact},
-	{"tie/zero", dec64, false, "12345678901234565", 0, false, bid.TowardZero, "1.234567890123456E+16", bid.Inexact},
-	{"tie/up", dec64, false, "12345678901234565", 0, false, bid.TowardPositive, "1.234567890123457E+16", bid.Inexact},
-	{"tie/down", dec64, false, "12345678901234565", 0, false, bid.TowardNegative, "1.234567890123456E+16", bid.Inexact},
-	{"tie/even negative", dec64, true, "12345678901234565", 0, false, bid.ToNearestEven, "-1.234567890123456E+16", bid.Inexact},
-	{"tie/away negative", dec64, true, "12345678901234565", 0, false, bid.ToNearestAway, "-1.234567890123457E+16", bid.Inexact},
-	{"tie/zero negative", dec64, true, "12345678901234565", 0, false, bid.TowardZero, "-1.234567890123456E+16", bid.Inexact},
-	{"tie/up negative", dec64, true, "12345678901234565", 0, false, bid.TowardPositive, "-1.234567890123456E+16", bid.Inexact},
-	{"tie/down negative", dec64, true, "12345678901234565", 0, false, bid.TowardNegative, "-1.234567890123457E+16", bid.Inexact},
-	{"tie/even to odd neighbour above", dec64, false, "12345678901234575", 0, false, bid.ToNearestEven, "1.234567890123458E+16", bid.Inexact},
-	{"tie/broken by sticky", dec64, false, "12345678901234565", 0, true, bid.ToNearestEven, "1.234567890123457E+16", bid.Inexact},
-	{"tie/two digits dropped", dec64, false, "1234567890123456500", 0, false, bid.ToNearestEven, "1.234567890123456E+18", bid.Inexact},
-	{"tie/two digits dropped above", dec64, false, "1234567890123456501", 0, false, bid.ToNearestEven, "1.234567890123457E+18", bid.Inexact},
+	{"tie/even", dec64, false, "12345678901234565", 0, false, bid.RoundTiesToEven, "1.234567890123456E+16", bid.Inexact},
+	{"tie/away", dec64, false, "12345678901234565", 0, false, bid.RoundTiesToAway, "1.234567890123457E+16", bid.Inexact},
+	{"tie/zero", dec64, false, "12345678901234565", 0, false, bid.RoundTowardZero, "1.234567890123456E+16", bid.Inexact},
+	{"tie/up", dec64, false, "12345678901234565", 0, false, bid.RoundTowardPositive, "1.234567890123457E+16", bid.Inexact},
+	{"tie/down", dec64, false, "12345678901234565", 0, false, bid.RoundTowardNegative, "1.234567890123456E+16", bid.Inexact},
+	{"tie/even negative", dec64, true, "12345678901234565", 0, false, bid.RoundTiesToEven, "-1.234567890123456E+16", bid.Inexact},
+	{"tie/away negative", dec64, true, "12345678901234565", 0, false, bid.RoundTiesToAway, "-1.234567890123457E+16", bid.Inexact},
+	{"tie/zero negative", dec64, true, "12345678901234565", 0, false, bid.RoundTowardZero, "-1.234567890123456E+16", bid.Inexact},
+	{"tie/up negative", dec64, true, "12345678901234565", 0, false, bid.RoundTowardPositive, "-1.234567890123456E+16", bid.Inexact},
+	{"tie/down negative", dec64, true, "12345678901234565", 0, false, bid.RoundTowardNegative, "-1.234567890123457E+16", bid.Inexact},
+	{"tie/even to odd neighbour above", dec64, false, "12345678901234575", 0, false, bid.RoundTiesToEven, "1.234567890123458E+16", bid.Inexact},
+	{"tie/broken by sticky", dec64, false, "12345678901234565", 0, true, bid.RoundTiesToEven, "1.234567890123457E+16", bid.Inexact},
+	{"tie/two digits dropped", dec64, false, "1234567890123456500", 0, false, bid.RoundTiesToEven, "1.234567890123456E+18", bid.Inexact},
+	{"tie/two digits dropped above", dec64, false, "1234567890123456501", 0, false, bid.RoundTiesToEven, "1.234567890123457E+18", bid.Inexact},
 	// Subnormal ties.
-	{"subnormal tie/even up", dec64, false, "15", -399, false, bid.ToNearestEven, "2E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/even down", dec64, false, "25", -399, false, bid.ToNearestEven, "2E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/away", dec64, false, "25", -399, false, bid.ToNearestAway, "3E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/zero", dec64, false, "25", -399, false, bid.TowardZero, "2E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/up", dec64, false, "25", -399, false, bid.TowardPositive, "3E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/down", dec64, false, "25", -399, false, bid.TowardNegative, "2E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/down negative", dec64, true, "25", -399, false, bid.TowardNegative, "-3E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/smallest even", dec64, false, "5", -399, false, bid.ToNearestEven, "0E-398", bid.Inexact | bid.Underflow},
-	{"subnormal tie/smallest away", dec64, false, "5", -399, false, bid.ToNearestAway, "1E-398", bid.Inexact | bid.Underflow},
-	{"subnormal/rounds up to normal", dec64, false, "9999999999999999", -399, false, bid.ToNearestEven, "1.000000000000000E-383", bid.Inexact | bid.Underflow},
-	{"subnormal/truncates below normal", dec64, false, "9999999999999999", -399, false, bid.TowardZero, "9.99999999999999E-384", bid.Inexact | bid.Underflow},
-	{"subnormal/exact", dec64, false, "123456789", -398, false, bid.ToNearestEven, "1.23456789E-390", bid.Exact},
-	{"subnormal/exact at exp above MinExp", dec64, false, "5", -397, false, bid.ToNearestEven, "5E-397", bid.Exact},
-	{"subnormal/sticky pads to MinExp", dec64, false, "5", -397, true, bid.TowardPositive, "5.1E-397", bid.Inexact | bid.Underflow},
+	{"subnormal tie/even up", dec64, false, "15", -399, false, bid.RoundTiesToEven, "2E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/even down", dec64, false, "25", -399, false, bid.RoundTiesToEven, "2E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/away", dec64, false, "25", -399, false, bid.RoundTiesToAway, "3E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/zero", dec64, false, "25", -399, false, bid.RoundTowardZero, "2E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/up", dec64, false, "25", -399, false, bid.RoundTowardPositive, "3E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/down", dec64, false, "25", -399, false, bid.RoundTowardNegative, "2E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/down negative", dec64, true, "25", -399, false, bid.RoundTowardNegative, "-3E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/smallest even", dec64, false, "5", -399, false, bid.RoundTiesToEven, "0E-398", bid.Inexact | bid.Underflow},
+	{"subnormal tie/smallest away", dec64, false, "5", -399, false, bid.RoundTiesToAway, "1E-398", bid.Inexact | bid.Underflow},
+	{"subnormal/rounds up to normal", dec64, false, "9999999999999999", -399, false, bid.RoundTiesToEven, "1.000000000000000E-383", bid.Inexact | bid.Underflow},
+	{"subnormal/truncates below normal", dec64, false, "9999999999999999", -399, false, bid.RoundTowardZero, "9.99999999999999E-384", bid.Inexact | bid.Underflow},
+	{"subnormal/exact", dec64, false, "123456789", -398, false, bid.RoundTiesToEven, "1.23456789E-390", bid.Exact},
+	{"subnormal/exact at exp above MinExp", dec64, false, "5", -397, false, bid.RoundTiesToEven, "5E-397", bid.Exact},
+	{"subnormal/sticky pads to MinExp", dec64, false, "5", -397, true, bid.RoundTowardPositive, "5.1E-397", bid.Inexact | bid.Underflow},
 	// A carry out of the top digit.
-	{"carry/9999999999999999.5", dec64, false, "99999999999999995", -1, false, bid.ToNearestEven, "1.000000000000000E+16", bid.Inexact},
-	{"carry/9999999999999999.5 away", dec64, false, "99999999999999995", -1, false, bid.ToNearestAway, "1.000000000000000E+16", bid.Inexact},
-	{"carry/9999999999999999.5 zero", dec64, false, "99999999999999995", -1, false, bid.TowardZero, "9999999999999999", bid.Inexact},
-	{"carry/9999999999999999.4 even", dec64, false, "99999999999999994", -1, false, bid.ToNearestEven, "9999999999999999", bid.Inexact},
-	{"carry/sticky up", dec64, false, "9999999999999999", 0, true, bid.TowardPositive, "1.000000000000000E+16", bid.Inexact},
-	{"carry/subnormal to full precision", dec64, false, "9999999999999995", -399, false, bid.ToNearestEven, "1.000000000000000E-383", bid.Inexact | bid.Underflow},
+	{"carry/9999999999999999.5", dec64, false, "99999999999999995", -1, false, bid.RoundTiesToEven, "1.000000000000000E+16", bid.Inexact},
+	{"carry/9999999999999999.5 away", dec64, false, "99999999999999995", -1, false, bid.RoundTiesToAway, "1.000000000000000E+16", bid.Inexact},
+	{"carry/9999999999999999.5 zero", dec64, false, "99999999999999995", -1, false, bid.RoundTowardZero, "9999999999999999", bid.Inexact},
+	{"carry/9999999999999999.4 even", dec64, false, "99999999999999994", -1, false, bid.RoundTiesToEven, "9999999999999999", bid.Inexact},
+	{"carry/sticky up", dec64, false, "9999999999999999", 0, true, bid.RoundTowardPositive, "1.000000000000000E+16", bid.Inexact},
+	{"carry/subnormal to full precision", dec64, false, "9999999999999995", -399, false, bid.RoundTiesToEven, "1.000000000000000E-383", bid.Inexact | bid.Underflow},
 	// The overflow that a tie produces: 9999999999999999E369 + 5E353.
-	{"overflow at tie/even", dec64, false, "99999999999999995", 368, false, bid.ToNearestEven, "Infinity", bid.Inexact | bid.Overflow},
-	{"overflow at tie/away", dec64, false, "99999999999999995", 368, false, bid.ToNearestAway, "Infinity", bid.Inexact | bid.Overflow},
-	{"overflow at tie/zero", dec64, false, "99999999999999995", 368, false, bid.TowardZero, "9.999999999999999E+384", bid.Inexact},
-	{"overflow at tie/up", dec64, false, "99999999999999995", 368, false, bid.TowardPositive, "Infinity", bid.Inexact | bid.Overflow},
-	{"overflow at tie/down", dec64, false, "99999999999999995", 368, false, bid.TowardNegative, "9.999999999999999E+384", bid.Inexact},
-	{"overflow at tie/even negative", dec64, true, "99999999999999995", 368, false, bid.ToNearestEven, "-Infinity", bid.Inexact | bid.Overflow},
-	{"overflow at tie/up negative", dec64, true, "99999999999999995", 368, false, bid.TowardPositive, "-9.999999999999999E+384", bid.Inexact},
-	{"overflow at tie/below tie", dec64, false, "99999999999999994", 368, false, bid.ToNearestEven, "9.999999999999999E+384", bid.Inexact},
-	{"overflow at tie/sticky", dec64, false, "9999999999999999", 369, true, bid.TowardPositive, "Infinity", bid.Inexact | bid.Overflow},
+	{"overflow at tie/even", dec64, false, "99999999999999995", 368, false, bid.RoundTiesToEven, "Infinity", bid.Inexact | bid.Overflow},
+	{"overflow at tie/away", dec64, false, "99999999999999995", 368, false, bid.RoundTiesToAway, "Infinity", bid.Inexact | bid.Overflow},
+	{"overflow at tie/zero", dec64, false, "99999999999999995", 368, false, bid.RoundTowardZero, "9.999999999999999E+384", bid.Inexact},
+	{"overflow at tie/up", dec64, false, "99999999999999995", 368, false, bid.RoundTowardPositive, "Infinity", bid.Inexact | bid.Overflow},
+	{"overflow at tie/down", dec64, false, "99999999999999995", 368, false, bid.RoundTowardNegative, "9.999999999999999E+384", bid.Inexact},
+	{"overflow at tie/even negative", dec64, true, "99999999999999995", 368, false, bid.RoundTiesToEven, "-Infinity", bid.Inexact | bid.Overflow},
+	{"overflow at tie/up negative", dec64, true, "99999999999999995", 368, false, bid.RoundTowardPositive, "-9.999999999999999E+384", bid.Inexact},
+	{"overflow at tie/below tie", dec64, false, "99999999999999994", 368, false, bid.RoundTiesToEven, "9.999999999999999E+384", bid.Inexact},
+	{"overflow at tie/sticky", dec64, false, "9999999999999999", 369, true, bid.RoundTowardPositive, "Infinity", bid.Inexact | bid.Overflow},
 	// The sign of a zero: exact zeros keep it; inexact results that round
 	// to zero keep the sign of the exact value in every mode.
-	{"zero sign/exact negative", dec64, true, "0", 5, false, bid.TowardPositive, "-0E+5", bid.Exact},
-	{"zero sign/exact negative down", dec64, true, "0", 5, false, bid.TowardNegative, "-0E+5", bid.Exact},
-	{"zero sign/exact positive down", dec64, false, "0", 5, false, bid.TowardNegative, "0E+5", bid.Exact},
-	{"zero sign/negative tiny up", dec64, true, "1", -399, false, bid.TowardPositive, "-0E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/negative tiny down", dec64, true, "1", -399, false, bid.TowardNegative, "-1E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/negative tiny zero", dec64, true, "1", -399, false, bid.TowardZero, "-0E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/negative tiny even", dec64, true, "1", -399, false, bid.ToNearestEven, "-0E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/positive tiny down", dec64, false, "1", -399, false, bid.TowardNegative, "0E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/negative sticky zero up", dec64, true, "0", 0, true, bid.TowardPositive, "-0E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/negative sticky zero down", dec64, true, "0", 0, true, bid.TowardNegative, "-1E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/sticky zero at huge exponent", dec64, false, "0", 1000, true, bid.TowardPositive, "1E-398", bid.Inexact | bid.Underflow},
-	{"zero sign/sticky zero at huge exponent even", dec64, false, "0", 1000, true, bid.ToNearestEven, "0E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/exact negative", dec64, true, "0", 5, false, bid.RoundTowardPositive, "-0E+5", bid.Exact},
+	{"zero sign/exact negative down", dec64, true, "0", 5, false, bid.RoundTowardNegative, "-0E+5", bid.Exact},
+	{"zero sign/exact positive down", dec64, false, "0", 5, false, bid.RoundTowardNegative, "0E+5", bid.Exact},
+	{"zero sign/negative tiny up", dec64, true, "1", -399, false, bid.RoundTowardPositive, "-0E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/negative tiny down", dec64, true, "1", -399, false, bid.RoundTowardNegative, "-1E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/negative tiny zero", dec64, true, "1", -399, false, bid.RoundTowardZero, "-0E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/negative tiny even", dec64, true, "1", -399, false, bid.RoundTiesToEven, "-0E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/positive tiny down", dec64, false, "1", -399, false, bid.RoundTowardNegative, "0E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/negative sticky zero up", dec64, true, "0", 0, true, bid.RoundTowardPositive, "-0E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/negative sticky zero down", dec64, true, "0", 0, true, bid.RoundTowardNegative, "-1E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/sticky zero at huge exponent", dec64, false, "0", 1000, true, bid.RoundTowardPositive, "1E-398", bid.Inexact | bid.Underflow},
+	{"zero sign/sticky zero at huge exponent even", dec64, false, "0", 1000, true, bid.RoundTiesToEven, "0E-398", bid.Inexact | bid.Underflow},
 	// Exponent of exact zeros: clamped into the format.
-	{"zero exp/above", dec64, false, "0", 400, false, bid.ToNearestEven, "0E+369", bid.Exact},
-	{"zero exp/below", dec64, true, "0", -500, false, bid.ToNearestEven, "-0E-398", bid.Exact},
-	{"zero exp/max int", dec64, false, "0", math.MaxInt, false, bid.ToNearestEven, "0E+369", bid.Exact},
-	{"zero exp/min int", dec64, false, "0", math.MinInt, false, bid.ToNearestEven, "0E-398", bid.Exact},
+	{"zero exp/above", dec64, false, "0", 400, false, bid.RoundTiesToEven, "0E+369", bid.Exact},
+	{"zero exp/below", dec64, true, "0", -500, false, bid.RoundTiesToEven, "-0E-398", bid.Exact},
+	{"zero exp/max int", dec64, false, "0", math.MaxInt, false, bid.RoundTiesToEven, "0E+369", bid.Exact},
+	{"zero exp/min int", dec64, false, "0", math.MinInt, false, bid.RoundTiesToEven, "0E-398", bid.Exact},
 	// Sticky with no digit discarded: the arbitrarily small fraction.
-	{"sticky/even pads", dec64, false, "1", 0, true, bid.ToNearestEven, "1.000000000000000", bid.Inexact},
-	{"sticky/up moves", dec64, false, "1", 0, true, bid.TowardPositive, "1.000000000000001", bid.Inexact},
-	{"sticky/down negative moves", dec64, true, "1", 0, true, bid.TowardNegative, "-1.000000000000001", bid.Inexact},
-	{"sticky/full precision up", dec64, false, "1234567890123456", 0, true, bid.TowardPositive, "1234567890123457", bid.Inexact},
+	{"sticky/even pads", dec64, false, "1", 0, true, bid.RoundTiesToEven, "1.000000000000000", bid.Inexact},
+	{"sticky/up moves", dec64, false, "1", 0, true, bid.RoundTowardPositive, "1.000000000000001", bid.Inexact},
+	{"sticky/down negative moves", dec64, true, "1", 0, true, bid.RoundTowardNegative, "-1.000000000000001", bid.Inexact},
+	{"sticky/full precision up", dec64, false, "1234567890123456", 0, true, bid.RoundTowardPositive, "1234567890123457", bid.Inexact},
 	// A 64-bit coefficient wider than the precision.
-	{"wide/max uint64 even", dec64, false, "18446744073709551615", 0, false, bid.ToNearestEven, "1.844674407370955E+19", bid.Inexact},
-	{"wide/max uint64 up", dec64, false, "18446744073709551615", 0, false, bid.TowardPositive, "1.844674407370956E+19", bid.Inexact},
+	{"wide/max uint64 even", dec64, false, "18446744073709551615", 0, false, bid.RoundTiesToEven, "1.844674407370955E+19", bid.Inexact},
+	{"wide/max uint64 up", dec64, false, "18446744073709551615", 0, false, bid.RoundTowardPositive, "1.844674407370956E+19", bid.Inexact},
 	// decimal128 at the same edges.
-	{"128/emax fold-down room", dec128, false, "1", 6112, false, bid.ToNearestEven, "1.0E+6112", bid.Exact},
-	{"128/emax fold-down fills precision", dec128, false, "1", 6144, false, bid.ToNearestEven, "1.000000000000000000000000000000000E+6144", bid.Exact},
-	{"128/emax one beyond", dec128, false, "1", 6145, false, bid.ToNearestEven, "Infinity", bid.Inexact | bid.Overflow},
-	{"128/emax one beyond zero", dec128, false, "1", 6145, false, bid.TowardZero, "9.999999999999999999999999999999999E+6144", bid.Inexact | bid.Overflow},
-	{"128/emax no room", dec128, false, "9999999999999999999999999999999999", 6112, false, bid.TowardNegative, "9.999999999999999999999999999999999E+6144", bid.Inexact | bid.Overflow},
-	{"128/emin-prec one digit", dec128, false, "1", -6210, false, bid.ToNearestEven, "0E-6176", bid.Inexact | bid.Underflow},
-	{"128/emin-prec one digit up", dec128, false, "1", -6210, false, bid.TowardPositive, "1E-6176", bid.Inexact | bid.Underflow},
-	{"128/emin-prec exact shift", dec128, false, "10000000000000000000000000000000000", -6210, false, bid.ToNearestEven, "1E-6176", bid.Exact},
-	{"128/tie even", dec128, false, "12345678901234567890123456789012345", 0, false, bid.ToNearestEven, "1.234567890123456789012345678901234E+34", bid.Inexact},
-	{"128/tie away", dec128, false, "12345678901234567890123456789012345", 0, false, bid.ToNearestAway, "1.234567890123456789012345678901235E+34", bid.Inexact},
-	{"128/tie down negative", dec128, true, "12345678901234567890123456789012345", 0, false, bid.TowardNegative, "-1.234567890123456789012345678901235E+34", bid.Inexact},
-	{"128/carry", dec128, false, "99999999999999999999999999999999995", -1, false, bid.ToNearestEven, "1.000000000000000000000000000000000E+34", bid.Inexact},
-	{"128/overflow at tie even", dec128, false, "99999999999999999999999999999999995", 6110, false, bid.ToNearestEven, "Infinity", bid.Inexact | bid.Overflow},
-	{"128/overflow at tie zero", dec128, false, "99999999999999999999999999999999995", 6110, false, bid.TowardZero, "9.999999999999999999999999999999999E+6144", bid.Inexact},
-	{"128/subnormal tie", dec128, false, "25", -6177, false, bid.ToNearestEven, "2E-6176", bid.Inexact | bid.Underflow},
-	{"128/subnormal tie away", dec128, false, "25", -6177, false, bid.ToNearestAway, "3E-6176", bid.Inexact | bid.Underflow},
-	{"128/negative tiny up", dec128, true, "1", -6177, false, bid.TowardPositive, "-0E-6176", bid.Inexact | bid.Underflow},
-	{"128/full 128-bit coefficient", dec128, false, "340282366920938463463374607431768211455", 0, false, bid.ToNearestEven, "3.402823669209384634633746074317682E+38", bid.Inexact},
-	{"128/full 128-bit coefficient up", dec128, false, "340282366920938463463374607431768211455", 0, false, bid.TowardPositive, "3.402823669209384634633746074317683E+38", bid.Inexact},
-	{"128/zero exp clamp", dec128, true, "0", -7000, false, bid.ToNearestEven, "-0E-6176", bid.Exact},
+	{"128/emax fold-down room", dec128, false, "1", 6112, false, bid.RoundTiesToEven, "1.0E+6112", bid.Exact},
+	{"128/emax fold-down fills precision", dec128, false, "1", 6144, false, bid.RoundTiesToEven, "1.000000000000000000000000000000000E+6144", bid.Exact},
+	{"128/emax one beyond", dec128, false, "1", 6145, false, bid.RoundTiesToEven, "Infinity", bid.Inexact | bid.Overflow},
+	{"128/emax one beyond zero", dec128, false, "1", 6145, false, bid.RoundTowardZero, "9.999999999999999999999999999999999E+6144", bid.Inexact | bid.Overflow},
+	{"128/emax no room", dec128, false, "9999999999999999999999999999999999", 6112, false, bid.RoundTowardNegative, "9.999999999999999999999999999999999E+6144", bid.Inexact | bid.Overflow},
+	{"128/emin-prec one digit", dec128, false, "1", -6210, false, bid.RoundTiesToEven, "0E-6176", bid.Inexact | bid.Underflow},
+	{"128/emin-prec one digit up", dec128, false, "1", -6210, false, bid.RoundTowardPositive, "1E-6176", bid.Inexact | bid.Underflow},
+	{"128/emin-prec exact shift", dec128, false, "10000000000000000000000000000000000", -6210, false, bid.RoundTiesToEven, "1E-6176", bid.Exact},
+	{"128/tie even", dec128, false, "12345678901234567890123456789012345", 0, false, bid.RoundTiesToEven, "1.234567890123456789012345678901234E+34", bid.Inexact},
+	{"128/tie away", dec128, false, "12345678901234567890123456789012345", 0, false, bid.RoundTiesToAway, "1.234567890123456789012345678901235E+34", bid.Inexact},
+	{"128/tie down negative", dec128, true, "12345678901234567890123456789012345", 0, false, bid.RoundTowardNegative, "-1.234567890123456789012345678901235E+34", bid.Inexact},
+	{"128/carry", dec128, false, "99999999999999999999999999999999995", -1, false, bid.RoundTiesToEven, "1.000000000000000000000000000000000E+34", bid.Inexact},
+	{"128/overflow at tie even", dec128, false, "99999999999999999999999999999999995", 6110, false, bid.RoundTiesToEven, "Infinity", bid.Inexact | bid.Overflow},
+	{"128/overflow at tie zero", dec128, false, "99999999999999999999999999999999995", 6110, false, bid.RoundTowardZero, "9.999999999999999999999999999999999E+6144", bid.Inexact},
+	{"128/subnormal tie", dec128, false, "25", -6177, false, bid.RoundTiesToEven, "2E-6176", bid.Inexact | bid.Underflow},
+	{"128/subnormal tie away", dec128, false, "25", -6177, false, bid.RoundTiesToAway, "3E-6176", bid.Inexact | bid.Underflow},
+	{"128/negative tiny up", dec128, true, "1", -6177, false, bid.RoundTowardPositive, "-0E-6176", bid.Inexact | bid.Underflow},
+	{"128/full 128-bit coefficient", dec128, false, "340282366920938463463374607431768211455", 0, false, bid.RoundTiesToEven, "3.402823669209384634633746074317682E+38", bid.Inexact},
+	{"128/full 128-bit coefficient up", dec128, false, "340282366920938463463374607431768211455", 0, false, bid.RoundTowardPositive, "3.402823669209384634633746074317683E+38", bid.Inexact},
+	{"128/zero exp clamp", dec128, true, "0", -7000, false, bid.RoundTiesToEven, "-0E-6176", bid.Exact},
 }
 
 func roundCoeff(t testing.TB, digits string) bid.Uint128 {
@@ -196,7 +196,7 @@ func TestRoundBoundaries(t *testing.T) {
 // sticky bit, against the reference: the table above fixes one mode per
 // line, and this covers the rest.
 func TestRoundAllModesAgainstReference(t *testing.T) {
-	modes := []bid.Mode{bid.ToNearestEven, bid.ToNearestAway, bid.TowardZero, bid.AwayFromZero, bid.TowardPositive, bid.TowardNegative, bid.Mode(7)}
+	modes := []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundAwayFromZero, bid.RoundTowardPositive, bid.RoundTowardNegative, bid.RoundingDirection(7)}
 	for _, tt := range roundBoundaryTests {
 		c := roundCoeff(t, tt.coeff)
 		for _, neg := range []bool{false, true} {
@@ -221,7 +221,7 @@ func FuzzRound64(f *testing.F) {
 	f.Add(true, uint64(0), int64(0), true, uint8(3))
 	f.Add(false, uint64(math.MaxUint64), int64(math.MinInt64), true, uint8(4))
 	f.Fuzz(func(t *testing.T, neg bool, coeff uint64, exp int64, sticky bool, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		got, st := bid.Round64(neg, coeff, int(exp), sticky, m)
 		want, wst := reference{}.round(dec64, neg, bid.Uint128{Lo: coeff}, int(exp), sticky, m)
 		if got != want.Lo || st != wst {
@@ -238,7 +238,7 @@ func FuzzRound128(f *testing.F) {
 	f.Add(true, uint64(0), uint64(0), int64(0), true, uint8(3))
 	f.Add(false, uint64(math.MaxUint64), uint64(math.MaxUint64), int64(math.MaxInt64), true, uint8(4))
 	f.Fuzz(func(t *testing.T, neg bool, hi, lo uint64, exp int64, sticky bool, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		c := bid.Uint128{Hi: hi, Lo: lo}
 		got, st := bid.Round128(neg, c, int(exp), sticky, m)
 		want, wst := reference{}.round(dec128, neg, c, int(exp), sticky, m)

@@ -80,7 +80,7 @@ func (s *state) bidKernelOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Va
 	default:
 		return nil
 	}
-	mode := s.constInt8(types.Types[types.TUINT8], int8(bid.ToNearestEven))
+	mode := s.constInt8(types.Types[types.TUINT8], int8(bid.RoundTiesToEven))
 	res := s.rtcall(fn, true, []*types.Type{u64}, xn, yn, mode)
 	return s.newValue1(ssaop.OpCopy, rt, s.newValue2(ssaop.OpXor64, u64, res[0], zero))
 }

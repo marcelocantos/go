@@ -23,14 +23,14 @@ func TestMulAuditReproducers(t *testing.T) {
 	lo, _ := bid.Pack128(true, toUint128(mustBig("6145114010015392352999999999999938")), 9)
 	hi, _ := bid.Pack128(true, toUint128(mustBig("6145114010015392352999999999999939")), 9)
 	for _, tc := range []struct {
-		mode bid.Mode
+		mode bid.RoundingDirection
 		want bid.Uint128
 	}{
-		{bid.ToNearestEven, hi},
-		{bid.ToNearestAway, hi},
-		{bid.TowardZero, lo},
-		{bid.TowardPositive, lo},
-		{bid.TowardNegative, hi},
+		{bid.RoundTiesToEven, hi},
+		{bid.RoundTiesToAway, hi},
+		{bid.RoundTowardZero, lo},
+		{bid.RoundTowardPositive, lo},
+		{bid.RoundTowardNegative, hi},
 	} {
 		if got := bid.Mul128(x, y, tc.mode); got != tc.want {
 			t.Errorf("Mul128(99999999999999999999999999999999E1, -61451140100153923530E-10, %v) = %s, want %s",
@@ -43,11 +43,11 @@ func TestMulAuditReproducers(t *testing.T) {
 	a, _ := bid.Pack128(false, toUint128(mustBig("1000000000000000000000000000000000")), 6111)
 	ten, _ := bid.Pack128(false, bid.Uint128{Lo: 10}, 0)
 	for _, tc := range []struct {
-		mode bid.Mode
+		mode bid.RoundingDirection
 		inf  bool
 	}{
-		{bid.ToNearestEven, true}, {bid.ToNearestAway, true}, {bid.TowardPositive, true},
-		{bid.TowardZero, false}, {bid.TowardNegative, false},
+		{bid.RoundTiesToEven, true}, {bid.RoundTiesToAway, true}, {bid.RoundTowardPositive, true},
+		{bid.RoundTowardZero, false}, {bid.RoundTowardNegative, false},
 	} {
 		got := bid.Mul128(a, ten, tc.mode)
 		if tc.inf && got != (bid.Uint128{Hi: bid.Inf128Hi}) {
@@ -84,7 +84,7 @@ func FuzzMul(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, wide bool, mode, raw uint8, xneg, yneg bool, xhi, xlo, yhi, ylo uint64, xe, ye int) {
 		fm := fuzzFormat(wide)
-		m := bid.Mode(mode % 5)
+		m := bid.RoundingDirection(mode % 5)
 		var x, y bits
 		if raw&1 != 0 {
 			x, y = rawBits(fm, xhi, xlo), rawBits(fm, yhi, ylo)

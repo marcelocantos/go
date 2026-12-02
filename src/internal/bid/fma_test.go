@@ -21,152 +21,152 @@ var fmaTests = []struct {
 	name    string
 	f       *format
 	x, y, z string
-	mode    bid.Mode
+	mode    bid.RoundingDirection
 	want    string
 }{
 	// The rounding error of a product: all that is left of it. (10^16-1)^2 is
 	// 9999999999999998|0000000000000001.
-	{"cancel/error", dec64, "9999999999999999", "9999999999999999", "-9999999999999998E+16", bid.ToNearestEven, "1"},
-	{"cancel/error negative", dec64, "-9999999999999999", "9999999999999999", "9999999999999998E+16", bid.ToNearestEven, "-1"},
-	{"cancel/error 128", dec128, "9999999999999999999999999999999999", "9999999999999999999999999999999999", "-9999999999999999999999999999999998E+34", bid.ToNearestEven, "1"},
-	{"cancel/contract", dec64, "1.000000000000001", "1.000000000000001", "-1", bid.ToNearestEven, "2.000000000000001E-15"},
+	{"cancel/error", dec64, "9999999999999999", "9999999999999999", "-9999999999999998E+16", bid.RoundTiesToEven, "1"},
+	{"cancel/error negative", dec64, "-9999999999999999", "9999999999999999", "9999999999999998E+16", bid.RoundTiesToEven, "-1"},
+	{"cancel/error 128", dec128, "9999999999999999999999999999999999", "9999999999999999999999999999999999", "-9999999999999999999999999999999998E+34", bid.RoundTiesToEven, "1"},
+	{"cancel/contract", dec64, "1.000000000000001", "1.000000000000001", "-1", bid.RoundTiesToEven, "2.000000000000001E-15"},
 
 	// An exact cancellation: the sign by mode, the preferred exponent.
-	{"cancel/even", dec64, "1E+8", "1E+8", "-1E+16", bid.ToNearestEven, "0E+16"},
-	{"cancel/away", dec64, "1E+8", "1E+8", "-1E+16", bid.ToNearestAway, "0E+16"},
-	{"cancel/zero", dec64, "1E+8", "1E+8", "-1E+16", bid.TowardZero, "0E+16"},
-	{"cancel/up", dec64, "1E+8", "1E+8", "-1E+16", bid.TowardPositive, "0E+16"},
-	{"cancel/down", dec64, "1E+8", "1E+8", "-1E+16", bid.TowardNegative, "-0E+16"},
-	{"cancel/negative product down", dec64, "-1E+8", "1E+8", "1E+16", bid.TowardNegative, "-0E+16"},
-	{"cancel/negative product up", dec64, "-1E+8", "1E+8", "1E+16", bid.TowardPositive, "0E+16"},
-	{"cancel/smaller product exponent", dec64, "1.5", "2", "-3", bid.ToNearestEven, "0.0"},
-	{"cancel/smaller z exponent", dec64, "2.0", "3", "-6.00", bid.ToNearestEven, "0.00"},
-	{"cancel/128 down", dec128, "1E+8", "1E+8", "-1E+16", bid.TowardNegative, "-0E+16"},
-	{"cancel/at MinExp", dec64, "1E-199", "1E-199", "-1E-398", bid.ToNearestEven, "0E-398"},
-	{"cancel/at MinExp down", dec64, "1E-199", "1E-199", "-1E-398", bid.TowardNegative, "-0E-398"},
+	{"cancel/even", dec64, "1E+8", "1E+8", "-1E+16", bid.RoundTiesToEven, "0E+16"},
+	{"cancel/away", dec64, "1E+8", "1E+8", "-1E+16", bid.RoundTiesToAway, "0E+16"},
+	{"cancel/zero", dec64, "1E+8", "1E+8", "-1E+16", bid.RoundTowardZero, "0E+16"},
+	{"cancel/up", dec64, "1E+8", "1E+8", "-1E+16", bid.RoundTowardPositive, "0E+16"},
+	{"cancel/down", dec64, "1E+8", "1E+8", "-1E+16", bid.RoundTowardNegative, "-0E+16"},
+	{"cancel/negative product down", dec64, "-1E+8", "1E+8", "1E+16", bid.RoundTowardNegative, "-0E+16"},
+	{"cancel/negative product up", dec64, "-1E+8", "1E+8", "1E+16", bid.RoundTowardPositive, "0E+16"},
+	{"cancel/smaller product exponent", dec64, "1.5", "2", "-3", bid.RoundTiesToEven, "0.0"},
+	{"cancel/smaller z exponent", dec64, "2.0", "3", "-6.00", bid.RoundTiesToEven, "0.00"},
+	{"cancel/128 down", dec128, "1E+8", "1E+8", "-1E+16", bid.RoundTowardNegative, "-0E+16"},
+	{"cancel/at MinExp", dec64, "1E-199", "1E-199", "-1E-398", bid.RoundTiesToEven, "0E-398"},
+	{"cancel/at MinExp down", dec64, "1E-199", "1E-199", "-1E-398", bid.RoundTowardNegative, "-0E-398"},
 
 	// A rounded product would decide these differently. The product of the
 	// first ends in a tie at the digit below the 16 kept, and the addend, far
 	// below it, breaks the tie.
-	{"fused/tie alone even", dec64, "1000000000000001", "25", "0", bid.ToNearestEven, "2.500000000000002E+16"},
-	{"fused/tie alone away", dec64, "1000000000000001", "25", "0", bid.ToNearestAway, "2.500000000000003E+16"},
-	{"fused/tie broken up", dec64, "1000000000000001", "25", "1E-300", bid.ToNearestEven, "2.500000000000003E+16"},
-	{"fused/tie broken down", dec64, "1000000000000001", "25", "-1E-300", bid.ToNearestEven, "2.500000000000002E+16"},
-	{"fused/tie broken down away", dec64, "1000000000000001", "25", "-1E-300", bid.ToNearestAway, "2.500000000000002E+16"},
-	{"fused/tail just below a tie", dec64, "1000000000000001", "4999999999999995E-46", "1", bid.ToNearestAway, "1.000000000000000"},
-	{"fused/tail just above a tie", dec64, "-1000000000000001", "4999999999999995E-46", "1.000000000000001", bid.ToNearestEven, "1.000000000000001"},
-	{"fused/tail above a tie, zero", dec64, "-1000000000000001", "4999999999999995E-46", "1.000000000000001", bid.TowardZero, "1.000000000000000"},
-	{"fused/128 tail just below a tie", dec128, "1000000000000000000000000000000001", "4999999999999999999999999999999995E-100", "1", bid.ToNearestAway, "1.000000000000000000000000000000000"},
-	{"fused/128 tail just above a tie", dec128, "-1000000000000000000000000000000001", "4999999999999999999999999999999995E-100", "1.000000000000000000000000000000001", bid.ToNearestEven, "1.000000000000000000000000000000001"},
+	{"fused/tie alone even", dec64, "1000000000000001", "25", "0", bid.RoundTiesToEven, "2.500000000000002E+16"},
+	{"fused/tie alone away", dec64, "1000000000000001", "25", "0", bid.RoundTiesToAway, "2.500000000000003E+16"},
+	{"fused/tie broken up", dec64, "1000000000000001", "25", "1E-300", bid.RoundTiesToEven, "2.500000000000003E+16"},
+	{"fused/tie broken down", dec64, "1000000000000001", "25", "-1E-300", bid.RoundTiesToEven, "2.500000000000002E+16"},
+	{"fused/tie broken down away", dec64, "1000000000000001", "25", "-1E-300", bid.RoundTiesToAway, "2.500000000000002E+16"},
+	{"fused/tail just below a tie", dec64, "1000000000000001", "4999999999999995E-46", "1", bid.RoundTiesToAway, "1.000000000000000"},
+	{"fused/tail just above a tie", dec64, "-1000000000000001", "4999999999999995E-46", "1.000000000000001", bid.RoundTiesToEven, "1.000000000000001"},
+	{"fused/tail above a tie, zero", dec64, "-1000000000000001", "4999999999999995E-46", "1.000000000000001", bid.RoundTowardZero, "1.000000000000000"},
+	{"fused/128 tail just below a tie", dec128, "1000000000000000000000000000000001", "4999999999999999999999999999999995E-100", "1", bid.RoundTiesToAway, "1.000000000000000000000000000000000"},
+	{"fused/128 tail just above a tie", dec128, "-1000000000000000000000000000000001", "4999999999999999999999999999999995E-100", "1.000000000000000000000000000000001", bid.RoundTiesToEven, "1.000000000000000000000000000000001"},
 
 	// The product far above the addend, which is a sticky bit and no more.
-	{"above/up", dec64, "1E+200", "1E+100", "1E-398", bid.TowardPositive, "1.000000000000001E+300"},
-	{"above/even", dec64, "1E+200", "1E+100", "1E-398", bid.ToNearestEven, "1.000000000000000E+300"},
-	{"above/borrow zero", dec64, "1E+200", "1E+100", "-1E-398", bid.TowardZero, "9.999999999999999E+299"},
-	{"above/borrow even", dec64, "1E+200", "1E+100", "-1E-398", bid.ToNearestEven, "1.000000000000000E+300"},
-	{"above/not a power", dec64, "3", "1E+300", "-1E-398", bid.TowardZero, "2.999999999999999E+300"},
-	{"above/negative", dec64, "-3", "1E+300", "1E-398", bid.TowardNegative, "-3.000000000000000E+300"},
-	{"above/negative toward zero", dec64, "-3", "1E+300", "1E-398", bid.TowardZero, "-2.999999999999999E+300"},
-	{"above/full product even", dec64, "9999999999999999", "9999999999999999", "1E-100", bid.ToNearestEven, "9.999999999999998E+31"},
-	{"above/full product up", dec64, "9999999999999999", "9999999999999999", "1E-100", bid.TowardPositive, "9.999999999999999E+31"},
-	{"above/128 up", dec128, "1E+3000", "1E+3000", "1E-6176", bid.TowardPositive, "1.000000000000000000000000000000001E+6000"},
-	{"above/128 borrow", dec128, "1E+3000", "1E+3000", "-1E-6176", bid.TowardZero, "9.999999999999999999999999999999999E+5999"},
+	{"above/up", dec64, "1E+200", "1E+100", "1E-398", bid.RoundTowardPositive, "1.000000000000001E+300"},
+	{"above/even", dec64, "1E+200", "1E+100", "1E-398", bid.RoundTiesToEven, "1.000000000000000E+300"},
+	{"above/borrow zero", dec64, "1E+200", "1E+100", "-1E-398", bid.RoundTowardZero, "9.999999999999999E+299"},
+	{"above/borrow even", dec64, "1E+200", "1E+100", "-1E-398", bid.RoundTiesToEven, "1.000000000000000E+300"},
+	{"above/not a power", dec64, "3", "1E+300", "-1E-398", bid.RoundTowardZero, "2.999999999999999E+300"},
+	{"above/negative", dec64, "-3", "1E+300", "1E-398", bid.RoundTowardNegative, "-3.000000000000000E+300"},
+	{"above/negative toward zero", dec64, "-3", "1E+300", "1E-398", bid.RoundTowardZero, "-2.999999999999999E+300"},
+	{"above/full product even", dec64, "9999999999999999", "9999999999999999", "1E-100", bid.RoundTiesToEven, "9.999999999999998E+31"},
+	{"above/full product up", dec64, "9999999999999999", "9999999999999999", "1E-100", bid.RoundTowardPositive, "9.999999999999999E+31"},
+	{"above/128 up", dec128, "1E+3000", "1E+3000", "1E-6176", bid.RoundTowardPositive, "1.000000000000000000000000000000001E+6000"},
+	{"above/128 borrow", dec128, "1E+3000", "1E+3000", "-1E-6176", bid.RoundTowardZero, "9.999999999999999999999999999999999E+5999"},
 
 	// The addend far above the product.
-	{"below/up", dec64, "1E-200", "1E-198", "1E+369", bid.TowardPositive, "1.000000000000001E+369"},
-	{"below/even", dec64, "1E-200", "1E-198", "1E+369", bid.ToNearestEven, "1.000000000000000E+369"},
-	{"below/borrow zero", dec64, "-1E-200", "1E-198", "1E+369", bid.TowardZero, "9.999999999999999E+368"},
-	{"below/borrow even", dec64, "-1E-200", "1E-198", "1E+369", bid.ToNearestEven, "1.000000000000000E+369"},
-	{"below/full product up", dec64, "9999999999999999E-398", "9999999999999999E-398", "1", bid.TowardPositive, "1.000000000000001"},
-	{"below/full product down", dec64, "9999999999999999E-398", "9999999999999999E-398", "1", bid.TowardNegative, "1.000000000000000"},
-	{"below/128 up", dec128, "1E-6176", "1E-6176", "1E+6111", bid.TowardPositive, "1.000000000000000000000000000000001E+6111"},
-	{"below/128 borrow", dec128, "-1E-6176", "1E-6176", "1E+6111", bid.TowardZero, "9.999999999999999999999999999999999E+6110"},
-	{"below/tie exact", dec64, "5E-8", "1E-8", "1", bid.ToNearestEven, "1.000000000000000"},
-	{"below/tie exact away", dec64, "5E-8", "1E-8", "1", bid.ToNearestAway, "1.000000000000001"},
-	{"below/above tie exact", dec64, "5000000000000001E-23", "1E-8", "1", bid.ToNearestEven, "1.000000000000001"},
+	{"below/up", dec64, "1E-200", "1E-198", "1E+369", bid.RoundTowardPositive, "1.000000000000001E+369"},
+	{"below/even", dec64, "1E-200", "1E-198", "1E+369", bid.RoundTiesToEven, "1.000000000000000E+369"},
+	{"below/borrow zero", dec64, "-1E-200", "1E-198", "1E+369", bid.RoundTowardZero, "9.999999999999999E+368"},
+	{"below/borrow even", dec64, "-1E-200", "1E-198", "1E+369", bid.RoundTiesToEven, "1.000000000000000E+369"},
+	{"below/full product up", dec64, "9999999999999999E-398", "9999999999999999E-398", "1", bid.RoundTowardPositive, "1.000000000000001"},
+	{"below/full product down", dec64, "9999999999999999E-398", "9999999999999999E-398", "1", bid.RoundTowardNegative, "1.000000000000000"},
+	{"below/128 up", dec128, "1E-6176", "1E-6176", "1E+6111", bid.RoundTowardPositive, "1.000000000000000000000000000000001E+6111"},
+	{"below/128 borrow", dec128, "-1E-6176", "1E-6176", "1E+6111", bid.RoundTowardZero, "9.999999999999999999999999999999999E+6110"},
+	{"below/tie exact", dec64, "5E-8", "1E-8", "1", bid.RoundTiesToEven, "1.000000000000000"},
+	{"below/tie exact away", dec64, "5E-8", "1E-8", "1", bid.RoundTiesToAway, "1.000000000000001"},
+	{"below/above tie exact", dec64, "5000000000000001E-23", "1E-8", "1", bid.RoundTiesToEven, "1.000000000000001"},
 
 	// The first gap that no longer scales: 35 digits for decimal64, from one
 	// digit in either direction and from a whole product.
-	{"edge/z scaled", dec64, "1", "1", "1E+34", bid.TowardPositive, "1.000000000000001E+34"},
-	{"edge/z shifted", dec64, "1", "1", "1E+35", bid.TowardPositive, "1.000000000000001E+35"},
-	{"edge/z shifted even", dec64, "1", "1", "1E+35", bid.ToNearestEven, "1.000000000000000E+35"},
-	{"edge/product scaled", dec64, "1E+17", "1E+17", "1", bid.TowardPositive, "1.000000000000001E+34"},
-	{"edge/product shifted", dec64, "1E+17", "1E+18", "1", bid.TowardPositive, "1.000000000000001E+35"},
-	{"edge/whole product", dec64, "9999999999999999E+2", "9999999999999999E+2", "1", bid.TowardPositive, "9.999999999999999E+35"},
-	{"edge/whole product even", dec64, "9999999999999999E+2", "9999999999999999E+2", "1", bid.ToNearestEven, "9.999999999999998E+35"},
-	{"edge/whole product borrow", dec64, "9999999999999999E+2", "9999999999999999E+2", "-1", bid.TowardZero, "9.999999999999998E+35"},
-	{"edge/128 z scaled", dec128, "1", "1", "1E+70", bid.TowardPositive, "1.000000000000000000000000000000001E+70"},
-	{"edge/128 z shifted", dec128, "1", "1", "1E+71", bid.TowardPositive, "1.000000000000000000000000000000001E+71"},
+	{"edge/z scaled", dec64, "1", "1", "1E+34", bid.RoundTowardPositive, "1.000000000000001E+34"},
+	{"edge/z shifted", dec64, "1", "1", "1E+35", bid.RoundTowardPositive, "1.000000000000001E+35"},
+	{"edge/z shifted even", dec64, "1", "1", "1E+35", bid.RoundTiesToEven, "1.000000000000000E+35"},
+	{"edge/product scaled", dec64, "1E+17", "1E+17", "1", bid.RoundTowardPositive, "1.000000000000001E+34"},
+	{"edge/product shifted", dec64, "1E+17", "1E+18", "1", bid.RoundTowardPositive, "1.000000000000001E+35"},
+	{"edge/whole product", dec64, "9999999999999999E+2", "9999999999999999E+2", "1", bid.RoundTowardPositive, "9.999999999999999E+35"},
+	{"edge/whole product even", dec64, "9999999999999999E+2", "9999999999999999E+2", "1", bid.RoundTiesToEven, "9.999999999999998E+35"},
+	{"edge/whole product borrow", dec64, "9999999999999999E+2", "9999999999999999E+2", "-1", bid.RoundTowardZero, "9.999999999999998E+35"},
+	{"edge/128 z scaled", dec128, "1", "1", "1E+70", bid.RoundTowardPositive, "1.000000000000000000000000000000001E+70"},
+	{"edge/128 z shifted", dec128, "1", "1", "1E+71", bid.RoundTowardPositive, "1.000000000000000000000000000000001E+71"},
 
 	// A zero product: the sum is z, at the preferred exponent or as near it as
 	// the cohort goes.
-	{"zero product/z exponent", dec64, "0", "5", "7.50", bid.ToNearestEven, "7.50"},
-	{"zero product/larger exponent", dec64, "0E+10", "5", "7", bid.ToNearestEven, "7"},
-	{"zero product/smaller exponent", dec64, "0E-10", "5", "7", bid.ToNearestEven, "7.0000000000"},
-	{"zero product/far smaller", dec64, "0E-300", "5", "7", bid.ToNearestEven, "7.000000000000000"},
-	{"zero product/far smaller 128", dec128, "0E-6000", "5", "7", bid.ToNearestEven, "7.000000000000000000000000000000000"},
-	{"zero product/out of range", dec64, "0E-398", "1E-398", "1E+369", bid.ToNearestEven, "1.000000000000000E+369"},
-	{"zero product/a whole z", dec64, "0E+300", "1", "1234567890123456E-398", bid.ToNearestEven, "1.234567890123456E-383"},
-	{"zero product/opposite sign", dec64, "-0", "5", "7", bid.ToNearestEven, "7"},
+	{"zero product/z exponent", dec64, "0", "5", "7.50", bid.RoundTiesToEven, "7.50"},
+	{"zero product/larger exponent", dec64, "0E+10", "5", "7", bid.RoundTiesToEven, "7"},
+	{"zero product/smaller exponent", dec64, "0E-10", "5", "7", bid.RoundTiesToEven, "7.0000000000"},
+	{"zero product/far smaller", dec64, "0E-300", "5", "7", bid.RoundTiesToEven, "7.000000000000000"},
+	{"zero product/far smaller 128", dec128, "0E-6000", "5", "7", bid.RoundTiesToEven, "7.000000000000000000000000000000000"},
+	{"zero product/out of range", dec64, "0E-398", "1E-398", "1E+369", bid.RoundTiesToEven, "1.000000000000000E+369"},
+	{"zero product/a whole z", dec64, "0E+300", "1", "1234567890123456E-398", bid.RoundTiesToEven, "1.234567890123456E-383"},
+	{"zero product/opposite sign", dec64, "-0", "5", "7", bid.RoundTiesToEven, "7"},
 
 	// Two zeros: the sign of a sum, the exponent clamped.
-	{"zeros/like", dec64, "-0", "5", "-0", bid.ToNearestEven, "-0"},
-	{"zeros/like positive down", dec64, "0", "5", "0", bid.TowardNegative, "0"},
-	{"zeros/unlike", dec64, "-0", "5", "0", bid.ToNearestEven, "0"},
-	{"zeros/unlike down", dec64, "0", "5", "-0", bid.TowardNegative, "-0"},
-	{"zeros/both negative factors", dec64, "-0", "-5", "-0", bid.ToNearestEven, "0"},
-	{"zeros/smaller of the exponents", dec64, "-0E+3", "5", "-0E+1", bid.ToNearestEven, "-0E+1"},
-	{"zeros/product smaller", dec64, "0E-3", "5", "0E+1", bid.ToNearestEven, "0.000"},
-	{"zeros/clamped high", dec64, "0E+369", "1E+369", "0E+369", bid.ToNearestEven, "0E+369"},
-	{"zeros/clamped low", dec64, "0E-398", "1E-398", "0", bid.ToNearestEven, "0E-398"},
-	{"zeros/128 clamped low", dec128, "0E-6176", "1E-6176", "0", bid.ToNearestEven, "0E-6176"},
+	{"zeros/like", dec64, "-0", "5", "-0", bid.RoundTiesToEven, "-0"},
+	{"zeros/like positive down", dec64, "0", "5", "0", bid.RoundTowardNegative, "0"},
+	{"zeros/unlike", dec64, "-0", "5", "0", bid.RoundTiesToEven, "0"},
+	{"zeros/unlike down", dec64, "0", "5", "-0", bid.RoundTowardNegative, "-0"},
+	{"zeros/both negative factors", dec64, "-0", "-5", "-0", bid.RoundTiesToEven, "0"},
+	{"zeros/smaller of the exponents", dec64, "-0E+3", "5", "-0E+1", bid.RoundTiesToEven, "-0E+1"},
+	{"zeros/product smaller", dec64, "0E-3", "5", "0E+1", bid.RoundTiesToEven, "0.000"},
+	{"zeros/clamped high", dec64, "0E+369", "1E+369", "0E+369", bid.RoundTiesToEven, "0E+369"},
+	{"zeros/clamped low", dec64, "0E-398", "1E-398", "0", bid.RoundTiesToEven, "0E-398"},
+	{"zeros/128 clamped low", dec128, "0E-6176", "1E-6176", "0", bid.RoundTiesToEven, "0E-6176"},
 
 	// A zero addend: the product, rounded or scaled to the preferred exponent.
-	{"zero z/same exponent", dec64, "2", "3", "0", bid.ToNearestEven, "6"},
-	{"zero z/smaller exponent", dec64, "2", "3", "0.00", bid.ToNearestEven, "6.00"},
-	{"zero z/larger exponent", dec64, "2", "3", "0E+5", bid.ToNearestEven, "6"},
-	{"zero z/far smaller", dec64, "2", "3", "0E-300", bid.ToNearestEven, "6.000000000000000"},
-	{"zero z/negative", dec64, "2", "3", "-0", bid.TowardNegative, "6"},
-	{"zero z/negative product", dec64, "-2", "3", "0", bid.ToNearestEven, "-6"},
-	{"zero z/inexact", dec64, "1234567890123456", "11", "0", bid.ToNearestEven, "1.358024679135802E+16"},
-	{"zero z/inexact zero", dec64, "1234567890123456", "11", "0", bid.TowardZero, "1.358024679135801E+16"},
-	{"zero z/overflow", dec64, "1E+200", "1E+200", "0", bid.ToNearestEven, "Infinity"},
+	{"zero z/same exponent", dec64, "2", "3", "0", bid.RoundTiesToEven, "6"},
+	{"zero z/smaller exponent", dec64, "2", "3", "0.00", bid.RoundTiesToEven, "6.00"},
+	{"zero z/larger exponent", dec64, "2", "3", "0E+5", bid.RoundTiesToEven, "6"},
+	{"zero z/far smaller", dec64, "2", "3", "0E-300", bid.RoundTiesToEven, "6.000000000000000"},
+	{"zero z/negative", dec64, "2", "3", "-0", bid.RoundTowardNegative, "6"},
+	{"zero z/negative product", dec64, "-2", "3", "0", bid.RoundTiesToEven, "-6"},
+	{"zero z/inexact", dec64, "1234567890123456", "11", "0", bid.RoundTiesToEven, "1.358024679135802E+16"},
+	{"zero z/inexact zero", dec64, "1234567890123456", "11", "0", bid.RoundTowardZero, "1.358024679135801E+16"},
+	{"zero z/overflow", dec64, "1E+200", "1E+200", "0", bid.RoundTiesToEven, "Infinity"},
 
 	// The product alone is outside the format; only the sum says whether the
 	// result is.
-	{"range/overflow", dec64, "1E+200", "1E+200", "-1E+300", bid.ToNearestEven, "Infinity"},
-	{"range/overflow zero", dec64, "1E+200", "1E+200", "-1E+300", bid.TowardZero, "9.999999999999999E+384"},
-	{"range/back in range", dec64, "1E+192", "1E+193", "-9.999999999999999E+384", bid.ToNearestEven, "1E+369"},
-	{"range/128 back in range", dec128, "1E+3000", "1E+3145", "-9.999999999999999999999999999999999E+6144", bid.ToNearestEven, "1E+6111"},
-	{"range/large sum", dec64, "1E+192", "1E+192", "-9.999999999999999E+384", bid.ToNearestEven, "-8.999999999999999E+384"},
-	{"range/fold-down", dec64, "1E+185", "1E+185", "0E+369", bid.ToNearestEven, "1.0E+370"},
-	{"range/tiny sum", dec64, "1E-200", "1E-199", "1E-398", bid.ToNearestEven, "1E-398"},
-	{"range/tiny sum up", dec64, "1E-200", "1E-199", "1E-398", bid.TowardPositive, "2E-398"},
-	{"range/tiny difference", dec64, "-1E-200", "1E-199", "1E-398", bid.ToNearestEven, "1E-398"},
-	{"range/tiny difference zero", dec64, "-1E-200", "1E-199", "1E-398", bid.TowardZero, "0E-398"},
-	{"range/far below subnormal even", dec64, "-1E-398", "1E-398", "1E-398", bid.ToNearestEven, "1E-398"},
-	{"range/far below subnormal down", dec64, "-1E-398", "1E-398", "1E-398", bid.TowardNegative, "0E-398"},
-	{"range/product underflows alone", dec64, "1E-398", "1E-398", "0", bid.ToNearestEven, "0E-398"},
-	{"range/product underflows up", dec64, "1E-398", "1E-398", "0", bid.TowardPositive, "1E-398"},
-	{"range/product underflows negative", dec64, "-1E-398", "1E-398", "0", bid.ToNearestEven, "-0E-398"},
-	{"range/128 underflows", dec128, "1E-6176", "1E-6176", "0", bid.TowardPositive, "1E-6176"},
+	{"range/overflow", dec64, "1E+200", "1E+200", "-1E+300", bid.RoundTiesToEven, "Infinity"},
+	{"range/overflow zero", dec64, "1E+200", "1E+200", "-1E+300", bid.RoundTowardZero, "9.999999999999999E+384"},
+	{"range/back in range", dec64, "1E+192", "1E+193", "-9.999999999999999E+384", bid.RoundTiesToEven, "1E+369"},
+	{"range/128 back in range", dec128, "1E+3000", "1E+3145", "-9.999999999999999999999999999999999E+6144", bid.RoundTiesToEven, "1E+6111"},
+	{"range/large sum", dec64, "1E+192", "1E+192", "-9.999999999999999E+384", bid.RoundTiesToEven, "-8.999999999999999E+384"},
+	{"range/fold-down", dec64, "1E+185", "1E+185", "0E+369", bid.RoundTiesToEven, "1.0E+370"},
+	{"range/tiny sum", dec64, "1E-200", "1E-199", "1E-398", bid.RoundTiesToEven, "1E-398"},
+	{"range/tiny sum up", dec64, "1E-200", "1E-199", "1E-398", bid.RoundTowardPositive, "2E-398"},
+	{"range/tiny difference", dec64, "-1E-200", "1E-199", "1E-398", bid.RoundTiesToEven, "1E-398"},
+	{"range/tiny difference zero", dec64, "-1E-200", "1E-199", "1E-398", bid.RoundTowardZero, "0E-398"},
+	{"range/far below subnormal even", dec64, "-1E-398", "1E-398", "1E-398", bid.RoundTiesToEven, "1E-398"},
+	{"range/far below subnormal down", dec64, "-1E-398", "1E-398", "1E-398", bid.RoundTowardNegative, "0E-398"},
+	{"range/product underflows alone", dec64, "1E-398", "1E-398", "0", bid.RoundTiesToEven, "0E-398"},
+	{"range/product underflows up", dec64, "1E-398", "1E-398", "0", bid.RoundTowardPositive, "1E-398"},
+	{"range/product underflows negative", dec64, "-1E-398", "1E-398", "0", bid.RoundTiesToEven, "-0E-398"},
+	{"range/128 underflows", dec128, "1E-6176", "1E-6176", "0", bid.RoundTowardPositive, "1E-6176"},
 
 	// Invalid and infinite cases.
-	{"inv/zero × ∞", dec64, "0", "Infinity", "1", bid.ToNearestEven, "NaN"},
-	{"inv/∞ × zero", dec64, "Infinity", "0E+5", "1", bid.ToNearestEven, "NaN"},
-	{"inv/∞ × zero × NaN", dec64, "Infinity", "0", "NaN", bid.ToNearestEven, "NaN"},
-	{"inv/zero × ∞ + ∞", dec128, "-0", "Infinity", "Infinity", bid.ToNearestEven, "NaN"},
-	{"inv/cancel", dec64, "Infinity", "1", "-Infinity", bid.ToNearestEven, "NaN"},
-	{"inv/cancel negative", dec128, "Infinity", "-1", "Infinity", bid.TowardNegative, "NaN"},
-	{"inv/cancel two infinities", dec64, "-Infinity", "-Infinity", "-Infinity", bid.ToNearestEven, "NaN"},
-	{"inf/same", dec64, "Infinity", "-1", "-Infinity", bid.ToNearestEven, "-Infinity"},
-	{"inf/finite z", dec128, "-Infinity", "Infinity", "1E+300", bid.ToNearestEven, "-Infinity"},
-	{"inf/z", dec64, "1E+200", "1E+200", "-Infinity", bid.ToNearestEven, "-Infinity"},
-	{"inf/z with zero product", dec64, "0", "1", "Infinity", bid.ToNearestEven, "Infinity"},
-	{"nan/x", dec64, "NaN", "1", "1", bid.ToNearestEven, "NaN"},
-	{"nan/y", dec128, "1", "sNaN", "1", bid.ToNearestEven, "NaN"},
-	{"nan/z", dec64, "1", "1", "-NaN", bid.ToNearestEven, "NaN"},
-	{"nan/z with ∞", dec64, "Infinity", "1", "NaN", bid.ToNearestEven, "NaN"},
+	{"inv/zero × ∞", dec64, "0", "Infinity", "1", bid.RoundTiesToEven, "NaN"},
+	{"inv/∞ × zero", dec64, "Infinity", "0E+5", "1", bid.RoundTiesToEven, "NaN"},
+	{"inv/∞ × zero × NaN", dec64, "Infinity", "0", "NaN", bid.RoundTiesToEven, "NaN"},
+	{"inv/zero × ∞ + ∞", dec128, "-0", "Infinity", "Infinity", bid.RoundTiesToEven, "NaN"},
+	{"inv/cancel", dec64, "Infinity", "1", "-Infinity", bid.RoundTiesToEven, "NaN"},
+	{"inv/cancel negative", dec128, "Infinity", "-1", "Infinity", bid.RoundTowardNegative, "NaN"},
+	{"inv/cancel two infinities", dec64, "-Infinity", "-Infinity", "-Infinity", bid.RoundTiesToEven, "NaN"},
+	{"inf/same", dec64, "Infinity", "-1", "-Infinity", bid.RoundTiesToEven, "-Infinity"},
+	{"inf/finite z", dec128, "-Infinity", "Infinity", "1E+300", bid.RoundTiesToEven, "-Infinity"},
+	{"inf/z", dec64, "1E+200", "1E+200", "-Infinity", bid.RoundTiesToEven, "-Infinity"},
+	{"inf/z with zero product", dec64, "0", "1", "Infinity", bid.RoundTiesToEven, "Infinity"},
+	{"nan/x", dec64, "NaN", "1", "1", bid.RoundTiesToEven, "NaN"},
+	{"nan/y", dec128, "1", "sNaN", "1", bid.RoundTiesToEven, "NaN"},
+	{"nan/z", dec64, "1", "1", "-NaN", bid.RoundTiesToEven, "NaN"},
+	{"nan/z with ∞", dec64, "Infinity", "1", "NaN", bid.RoundTiesToEven, "NaN"},
 }
 
 func TestFMADirected(t *testing.T) {
@@ -237,13 +237,13 @@ func TestFMANonCanonical(t *testing.T) {
 	const bad64 = bid.Form2Mask64 | bid.Bias64<<bid.Form2ExpShift64 | (1<<bid.Form2CoeffBits64 - 1)
 	one64, _ := bid.Pack64(false, 1, 0)
 	seven64, _ := bid.Pack64(false, 7, 0)
-	if got := bid.FMA64(bad64, one64, seven64, bid.ToNearestEven); got != seven64 {
+	if got := bid.FMA64(bad64, one64, seven64, bid.RoundTiesToEven); got != seven64 {
 		t.Errorf("FMA64(non-canonical, 1, 7) = %s, want 7", display(dec64, lo(got)))
 	}
-	if got := bid.FMA64(bad64, bid.Inf64, one64, bid.ToNearestEven); got != bid.NaN64 {
+	if got := bid.FMA64(bad64, bid.Inf64, one64, bid.RoundTiesToEven); got != bid.NaN64 {
 		t.Errorf("FMA64(non-canonical, Infinity, 1) = %s, want NaN", display(dec64, lo(got)))
 	}
-	if got, want := bid.FMA64(seven64, one64, bad64, bid.ToNearestEven), seven64; got != want {
+	if got, want := bid.FMA64(seven64, one64, bad64, bid.RoundTiesToEven), seven64; got != want {
 		t.Errorf("FMA64(7, 1, non-canonical) = %s, want 7", display(dec64, lo(got)))
 	}
 }
@@ -296,9 +296,9 @@ func fmaFuzzOperands(f *format, x, y, z bits, shape uint8, gap int16) (bits, bit
 	case 1:
 		// The product rounded, negated and moved by a few units of its last
 		// place.
-		m := bid.ToNearestEven
+		m := bid.RoundTiesToEven
 		if gap&1 != 0 {
-			m = bid.TowardZero
+			m = bid.RoundTowardZero
 		}
 		p := f.decode(f.mul(x, y, m))
 		if p.kind != finite {
@@ -338,7 +338,7 @@ func fmaFuzzOperands(f *format, x, y, z bits, shape uint8, gap int16) (bits, bit
 // FuzzFMA64 and FuzzFMA128 compare the kernel with the reference on the shapes
 // of fmaFuzzOperands in every mode.
 func FuzzFMA64(f *testing.F) {
-	enc := func(s string) uint64 { x, _ := dec64.parse(s, bid.ToNearestEven); return x.Lo }
+	enc := func(s string) uint64 { x, _ := dec64.parse(s, bid.RoundTiesToEven); return x.Lo }
 	for _, s := range fmaTests {
 		if s.f == dec64 {
 			f.Add(enc(s.x), enc(s.y), enc(s.z), uint8(0), int16(0), uint8(0))
@@ -349,7 +349,7 @@ func FuzzFMA64(f *testing.F) {
 		f.Add(uint64(0x31C000000000007B), uint64(0x31C00000000001C8), uint64(0x31C0000000000315), shape, int16(-37), uint8(shape%5))
 	}
 	f.Fuzz(func(t *testing.T, x, y, z uint64, shape uint8, gap int16, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		a, b, c := fmaFuzzOperands(dec64, lo(x), lo(y), lo(z), shape, gap)
 		got, want := bid.FMA64(a.Lo, b.Lo, c.Lo, m), reference{}.fma(dec64, a, b, c, m).Lo
 		if got != want {
@@ -359,7 +359,7 @@ func FuzzFMA64(f *testing.F) {
 }
 
 func FuzzFMA128(f *testing.F) {
-	enc := func(s string) bits { x, _ := dec128.parse(s, bid.ToNearestEven); return x }
+	enc := func(s string) bits { x, _ := dec128.parse(s, bid.RoundTiesToEven); return x }
 	for _, s := range fmaTests {
 		if s.f == dec128 {
 			x, y, z := enc(s.x), enc(s.y), enc(s.z)
@@ -371,7 +371,7 @@ func FuzzFMA128(f *testing.F) {
 		f.Add(uint64(0x3040000000000000), uint64(123), uint64(0x3040000000000000), uint64(456), uint64(0x3040000000000000), uint64(789), shape, int16(-73), uint8(shape%5))
 	}
 	f.Fuzz(func(t *testing.T, xh, xl, yh, yl, zh, zl uint64, shape uint8, gap int16, mode uint8) {
-		m := bid.Mode(mode)
+		m := bid.RoundingDirection(mode)
 		a, b, c := fmaFuzzOperands(dec128, bits{Hi: xh, Lo: xl}, bits{Hi: yh, Lo: yl}, bits{Hi: zh, Lo: zl}, shape, gap)
 		got, want := bid.FMA128(a, b, c, m), reference{}.fma(dec128, a, b, c, m)
 		if got != want {
@@ -397,7 +397,7 @@ func TestFMAWordPath(t *testing.T) {
 	gaps := []int{0, 1, 2, 14, 15, 18, 19, 20, 21, 40}
 	for _, f := range []*format{dec64, dec128} {
 		n := 0
-		check := func(x, y, z bits, m bid.Mode) {
+		check := func(x, y, z bits, m bid.RoundingDirection) {
 			n++
 			if got, want := k.fma(f, x, y, z, m), f.fma(x, y, z, m); got != want {
 				t.Fatalf("%s fma(%s, %s, %s, %s) = %s, want %s", f.name, f.format(x), f.format(y), f.format(z), modeName(m), f.format(got), f.format(want))
@@ -433,7 +433,7 @@ func TestFMAWordPath(t *testing.T) {
 									// The product, scaled to z's exponent when that is
 									// the smaller, as z of either sign: an exact
 									// cancellation or a doubling.
-									if p := f.decode(f.mul(x, y, bid.ToNearestEven)); p.kind == finite && ze <= pe && pe-ze <= 19 {
+									if p := f.decode(f.mul(x, y, bid.RoundTiesToEven)); p.kind == finite && ze <= pe && pe-ze <= 19 {
 										c := new(big.Int).Mul(p.coeff, pow10(pe-ze))
 										if digits(c) <= f.prec && ze >= f.minExp {
 											for _, zneg := range []bool{false, true} {

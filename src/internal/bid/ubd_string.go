@@ -74,7 +74,9 @@ func UBDUnpackDigits128(buf *[Precision128]byte, x UBD128) (kind Kind, neg bool,
 
 // UBDQuantizeMode128 is Quantize128 on UBD with the caller's rounding: x
 // rounded to the exponent of y.
-func UBDQuantizeMode128(x, y UBD128, mode Mode) UBD128 { return ubdQuantizeRnd128(x, y, mode) }
+func UBDQuantizeMode128(x, y UBD128, mode RoundingDirection) UBD128 {
+	return ubdQuantizeRnd128(x, y, mode)
+}
 
 // UBDParse128 follows parse64 on UBD, and Parse128 converts its result to
 // BID: the short path written out here as in parse64 (see parse64 for why
@@ -82,7 +84,7 @@ func UBDQuantizeMode128(x, y UBD128, mode Mode) UBD128 { return ubdQuantizeRnd12
 // exact and inside the format, and every other numeral scanned by
 // scanDecimal and rounded by ubdRoundStatus128. TestParseShort checks it,
 // through Parse128, against the general path alone (ParseLong128).
-func UBDParse128(s string, mode Mode) (UBD128, Status) {
+func UBDParse128(s string, mode RoundingDirection) (UBD128, Status) {
 	if len(s) > 0 && len(s) <= 9 && s[0] <= '9' { // a sign, a point or a digit first
 		i := 0
 		if s[0] == '+' || s[0] == '-' {

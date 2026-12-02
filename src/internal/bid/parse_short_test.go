@@ -48,7 +48,7 @@ func TestParseShort(t *testing.T) {
 		strings.Repeat("9", 8)+".", "."+strings.Repeat("9", 7), "1."+strings.Repeat("0", 6), "12..3", "1.2.3", "1 2", "0000000.", "-0000000.")
 	short := 0
 	for _, s := range corpus {
-		for _, mode := range []bid.Mode{bid.ToNearestEven, bid.TowardZero, bid.TowardNegative} {
+		for _, mode := range []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardZero, bid.RoundTowardNegative} {
 			x, st := bid.Parse128(s, mode)
 			if y, st2 := bid.ParseLong128(s, mode); x != y || st != st2 {
 				t.Fatalf("Parse128(%q, %v) = %#x, %v; the general scanner gives %#x, %v", s, mode, x, st, y, st2)

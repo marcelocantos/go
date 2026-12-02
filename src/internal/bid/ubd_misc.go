@@ -171,7 +171,7 @@ func UBDReduce128(x UBD128) UBD128 {
 
 // UBDQuoQuantize128 is QuoQuantize128 on UBD: x / y rounded once in mode to
 // the exponent of q, or a NaN when the result needs another exponent.
-func UBDQuoQuantize128(x, y, q UBD128, mode Mode) UBD128 {
+func UBDQuoQuantize128(x, y, q UBD128, mode RoundingDirection) UBD128 {
 	xk, xneg, xc, xe := UBDUnpack128(x)
 	yk, yneg, yc, ye := UBDUnpack128(y)
 	qk, e := ubdKindExp(q)
@@ -306,14 +306,14 @@ func ubdRemainder128(x, y UBD128, nearest bool) UBD128 {
 // ubdRemExact128 follows remExact64 on UBD: an exact result, which
 // ubdRemainder128 has shown fits.
 func ubdRemExact128(neg bool, c coef128, exp int) UBD128 {
-	z, _ := ubdRoundFloor128(neg, cMulFull128(c, cPow10128(0)), exp, classZero, ToNearestEven, MinExp128)
+	z, _ := ubdRoundFloor128(neg, cMulFull128(c, cPow10128(0)), exp, classZero, RoundTiesToEven, MinExp128)
 	return z
 }
 
 // UBDFMA128 is FMA128 on UBD: x × y + z rounded once in mode. Three
 // one-word coefficients go to ubdFMALong128, whose word paths come first;
 // the rest try ubdFMASlow128's path first.
-func UBDFMA128(x, y, z UBD128, mode Mode) UBD128 {
+func UBDFMA128(x, y, z UBD128, mode RoundingDirection) UBD128 {
 	if (x.Hi|y.Hi|z.Hi)&UBDCoeffMaskHi == 0 {
 		return ubdFMALong128(x, y, z, mode)
 	}
@@ -334,8 +334,8 @@ func UBDFMA128(x, y, z UBD128, mode Mode) UBD128 {
 //     alignment and its path for an addend far above the product.
 //
 // What none of them finishes goes to ubdFMALong128.
-func ubdFMASlow128(x, y, z UBD128, mode Mode) UBD128 {
-	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || z.Hi>>60 == UBDSpecialTag || mode > ToNearestAway {
+func ubdFMASlow128(x, y, z UBD128, mode RoundingDirection) UBD128 {
+	if x.Hi>>60 == UBDSpecialTag || y.Hi>>60 == UBDSpecialTag || z.Hi>>60 == UBDSpecialTag || mode > RoundTiesToAway {
 		return ubdFMALong128(x, y, z, mode)
 	}
 	xhi, yhi, zhi := x.Hi&UBDCoeffMaskHi, y.Hi&UBDCoeffMaskHi, z.Hi&UBDCoeffMaskHi
@@ -356,14 +356,14 @@ func ubdFMASlow128(x, y, z UBD128, mode Mode) UBD128 {
 		// The product is exact and below 2^112 < 10^34: a value of the
 		// format, with the sign of x × y even when it is zero.
 		p := UBD128{Lo: p0, Hi: uint64(int64(ep))<<UBDExpShift | (x.Hi^y.Hi)&UBDSignHi | p1}
-		if mode == ToNearestEven {
+		if mode == RoundTiesToEven {
 			return ubdAddTTE128(p, z)
 		}
 		return ubdAddLong128(p, z, mode)
 	}
 	g := ze - ep
 	if uint(g) >= uint(len(pow10tab128)) {
-		if mode != ToNearestEven || z.Lo|zhi == 0 {
+		if mode != RoundTiesToEven || z.Lo|zhi == 0 {
 			return ubdFMALong128(x, y, z, mode)
 		}
 		return ubdFMAWide128(x, y, z, p0, p1, p2, p3, ep, ze)
@@ -458,7 +458,7 @@ func ubdFMASlow128(x, y, z UBD128, mode Mode) UBD128 {
 		qh += c
 		rl, c = bits.Sub64(rl, d.Lo&ge, 0)
 		rh, _ = bits.Sub64(rh, d.Hi&ge, c)
-		if rl|rh == 0 && mode == ToNearestEven {
+		if rl|rh == 0 && mode == RoundTiesToEven {
 			ql &^= 1 // a tie: the even neighbour is the one below
 		}
 		s, exp = Uint128{Hi: qh, Lo: ql}, exp+j
@@ -544,7 +544,7 @@ func ubdFMAWide128(x, y, z UBD128, p0, p1, p2, p3 uint64, ep, ez int) UBD128 {
 		if j := digits256(s0, s1, s2, s3) - Precision128; j > 0 {
 			if exp+j < MinExp128 {
 				// The subnormal range removes more digits than the precision does.
-				return ubdFMALong128(x, y, z, ToNearestEven)
+				return ubdFMALong128(x, y, z, RoundTiesToEven)
 			}
 			h := &pow10tab256[j]
 			h0, h1, h2, h3 := h.Lo.Lo>>1|h.Lo.Hi<<63, h.Lo.Hi>>1|h.Hi.Lo<<63, h.Hi.Lo>>1|h.Hi.Hi<<63, h.Hi.Hi>>1
@@ -629,22 +629,22 @@ func ubdFMAWide128(x, y, z UBD128, p0, p1, p2, p3 uint64, ep, ez int) UBD128 {
 			_, bw := bits.Sub64(t33.Lo, s0, 0)
 			if _, bw = bits.Sub64(t33.Hi, s1, bw); bw == 0 {
 				// At most 10^33: a digit was lost to the scale.
-				return ubdFMALong128(x, y, z, ToNearestEven)
+				return ubdFMALong128(x, y, z, RoundTiesToEven)
 			}
 		}
 	} else {
-		return ubdFMALong128(x, y, z, ToNearestEven)
+		return ubdFMALong128(x, y, z, RoundTiesToEven)
 	}
 	if r, ok := ubdPackWord(sign != 0, s1, s0, exp); ok && s3|s2 == 0 {
 		return r
 	}
-	return ubdFMALong128(x, y, z, ToNearestEven)
+	return ubdFMALong128(x, y, z, RoundTiesToEven)
 }
 
 // ubdFMALong128 follows fmaLong64 (fma64.go) on UBD: the word paths for three
 // one-word coefficients, the specials, and the exact sum of the product
 // and z rounded once.
-func ubdFMALong128(x, y, z UBD128, mode Mode) UBD128 {
+func ubdFMALong128(x, y, z UBD128, mode RoundingDirection) UBD128 {
 	var yneg, zneg, yok, zok bool
 	var yw, zw uint64
 	var ye, ze int
@@ -681,7 +681,7 @@ func ubdFMALong128(x, y, z UBD128, mode Mode) UBD128 {
 					lo, borrow = bits.Sub64(lo, lw, 0)
 					hi -= borrow
 					if hi|lo == 0 {
-						neg = mode == TowardNegative
+						neg = mode == RoundTowardNegative
 					}
 				}
 				if r, ok := ubdPackWord(neg, hi, lo, le); ok {
@@ -744,7 +744,7 @@ func ubdFMALong128(x, y, z UBD128, mode Mode) UBD128 {
 			sum, _ = cSubFull128(wide128{}, sum)
 			neg = !aneg
 		case sum == (wide128{}):
-			neg = mode == TowardNegative // an exact cancellation
+			neg = mode == RoundTowardNegative // an exact cancellation
 		}
 	}
 	r, _ := ubdRoundFloor128(neg, sum, exp, class, mode, MinExp128)
@@ -754,4 +754,6 @@ func ubdFMALong128(x, y, z UBD128, mode Mode) UBD128 {
 // UBDRoundToIntegral128 is RoundToIntegral128 on UBD: the kernel entry
 // ubdRoundToIntegralRnd128, for internal/decimal's integral rounding where
 // the compiler does not lower it.
-func UBDRoundToIntegral128(x UBD128, mode Mode) UBD128 { return ubdRoundToIntegralRnd128(x, mode) }
+func UBDRoundToIntegral128(x UBD128, mode RoundingDirection) UBD128 {
+	return ubdRoundToIntegralRnd128(x, mode)
+}

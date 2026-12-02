@@ -47,7 +47,7 @@ const fmaDigits64 = 2*Precision64 + 3
 // general path shifts. The sign is the general path's: that of
 // the operands when they agree, that of the larger magnitude when they
 // differ, and for an exact cancellation the zero of "Sign of a result",
-// negative only in TowardNegative. A sum whose exponent lies outside the
+// negative only in RoundTowardNegative. A sum whose exponent lies outside the
 // format is refused too, and the general path clamps or folds it.
 // TestFMAWordPath drives the bounds against the reference.
 //
@@ -79,7 +79,7 @@ const fmaDigits64 = 2*Precision64 + 3
 // A zero product or a zero z has nothing to scale, so the sum is the other
 // operand at the exponent of the smaller, and two zeros are a zero at the
 // preferred exponent; the signs follow "Sign of a result".
-func fmaLong64(x, y, z coef64, mode Mode) coef64 {
+func fmaLong64(x, y, z coef64, mode RoundingDirection) coef64 {
 	var yneg, zneg, yok, zok bool
 	var yw, zw uint64
 	var ye, ze int
@@ -118,7 +118,7 @@ func fmaLong64(x, y, z coef64, mode Mode) coef64 {
 					lo, borrow = bits.Sub64(lo, lw, 0)
 					hi -= borrow
 					if hi|lo == 0 {
-						neg = mode == TowardNegative
+						neg = mode == RoundTowardNegative
 					}
 				}
 				if r, ok := packWord64(neg, hi, lo, le-Bias64); ok {
@@ -205,7 +205,7 @@ func fmaLong64(x, y, z coef64, mode Mode) coef64 {
 			sum, _ = cSubFull64(wide64{}, sum)
 			neg = !aneg
 		case sum == (wide64{}):
-			neg = mode == TowardNegative // an exact cancellation
+			neg = mode == RoundTowardNegative // an exact cancellation
 		}
 	}
 	r, _ := round64(neg, sum, exp, class, mode, MinExp64)
