@@ -638,7 +638,7 @@ func TestUBDFMAGaps(t *testing.T) {
 		}
 		return new(big.Int).Rsh(c, 64).Uint64(), new(big.Int).And(c, new(big.Int).SetUint64(math.MaxUint64)).Uint64()
 	}
-	modes := []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardNegative, bid.RoundTowardPositive}
+	modes := []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTiesToAway, bid.RoundTowardZero, bid.RoundTowardNegative, bid.RoundTowardPositive, bid.Round05Up}
 	n := 400000
 	if testing.Short() {
 		n = 40000

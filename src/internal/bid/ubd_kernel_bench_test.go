@@ -466,7 +466,7 @@ func TestUBDQuantizeWideAgrees(t *testing.T) {
 // digits, so that products are exact, round, or pass the format.
 func TestUBDMulAgrees(t *testing.T) {
 	r := rand.New(rand.NewPCG(43, 47))
-	modes := []RoundingDirection{RoundTiesToEven, RoundTiesToAway, RoundTowardZero, RoundAwayFromZero, RoundTowardNegative, RoundTowardPositive}
+	modes := []RoundingDirection{RoundTiesToEven, RoundTiesToAway, RoundTowardZero, RoundAwayFromZero, RoundTowardNegative, RoundTowardPositive, Round05Up}
 	for i := 0; i < 1000000; i++ {
 		bx, ux := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 1, 34), r.IntN(400)-200)
 		by, uy := ubdBenchVal(r.IntN(2) == 0, ubdBenchDigits(r, 1, 34), r.IntN(400)-200)
@@ -487,7 +487,7 @@ func TestUBDMulAgrees(t *testing.T) {
 // digits, zeros among them.
 func TestUBDDivAgrees(t *testing.T) {
 	r := rand.New(rand.NewPCG(53, 59))
-	modes := []RoundingDirection{RoundTiesToEven, RoundTiesToAway, RoundTowardZero, RoundAwayFromZero, RoundTowardNegative, RoundTowardPositive}
+	modes := []RoundingDirection{RoundTiesToEven, RoundTiesToAway, RoundTowardZero, RoundAwayFromZero, RoundTowardNegative, RoundTowardPositive, Round05Up}
 	coeff := func() Uint128 {
 		if r.IntN(16) == 0 {
 			return Uint128{}
