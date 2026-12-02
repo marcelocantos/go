@@ -390,8 +390,9 @@ func fma128(x, y, z decimal128) decimal128 {
 //	Quantize(x, y) = NaN, if the result does not fit the format
 func Quantize[D Decimal](x, y D) D { return QuantizeMode(x, y, RoundTiesToEven) }
 
-// QuantizeMode is Quantize with the rounding mode given by mode: for example,
+// QuantizeMode is Quantize rounded in the direction mode: for example,
 // QuantizeMode(x, 0.01, RoundTiesToAway) rounds half a cent up in magnitude.
+// It is math/decimal's Quantize.
 func QuantizeMode[D Decimal](x, y D, mode RoundingDirection) D {
 	if is64(x) {
 		return D(quantize64(decimal64(x), decimal64(y), mode))

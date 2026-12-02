@@ -14,18 +14,20 @@ pkg go/types, const IsDecimal = 128 #19787
 pkg go/types, const IsDecimal BasicInfo #19787
 pkg go/types, const IsNumeric = 154 #19787
 pkg go/types, const IsOrdered = 170 #19787
-pkg math/decimal, const AwayFromZero = 3 #19787
-pkg math/decimal, const AwayFromZero RoundingMode #19787
-pkg math/decimal, const ToNearestAway = 1 #19787
-pkg math/decimal, const ToNearestAway RoundingMode #19787
-pkg math/decimal, const ToNearestEven = 0 #19787
-pkg math/decimal, const ToNearestEven RoundingMode #19787
-pkg math/decimal, const ToNegativeInf = 4 #19787
-pkg math/decimal, const ToNegativeInf RoundingMode #19787
-pkg math/decimal, const ToPositiveInf = 5 #19787
-pkg math/decimal, const ToPositiveInf RoundingMode #19787
-pkg math/decimal, const ToZero = 2 #19787
-pkg math/decimal, const ToZero RoundingMode #19787
+pkg math/decimal, const Round05Up = 6 #19787
+pkg math/decimal, const Round05Up RoundingDirection #19787
+pkg math/decimal, const RoundAwayFromZero = 3 #19787
+pkg math/decimal, const RoundAwayFromZero RoundingDirection #19787
+pkg math/decimal, const RoundTiesToAway = 1 #19787
+pkg math/decimal, const RoundTiesToAway RoundingDirection #19787
+pkg math/decimal, const RoundTiesToEven = 0 #19787
+pkg math/decimal, const RoundTiesToEven RoundingDirection #19787
+pkg math/decimal, const RoundTowardNegative = 4 #19787
+pkg math/decimal, const RoundTowardNegative RoundingDirection #19787
+pkg math/decimal, const RoundTowardPositive = 5 #19787
+pkg math/decimal, const RoundTowardPositive RoundingDirection #19787
+pkg math/decimal, const RoundTowardZero = 2 #19787
+pkg math/decimal, const RoundTowardZero RoundingDirection #19787
 pkg math/decimal, func Abs[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func BID128bits(decimal128) (uint64, uint64) #19787
 pkg math/decimal, func BID128frombits(uint64, uint64) decimal128 #19787
@@ -49,10 +51,9 @@ pkg math/decimal, func Mod[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, func NaNWithPayload[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func NaN[$0 Decimal]() $0 #19787
 pkg math/decimal, func Payload[$0 Decimal]($0) $0 #19787
-pkg math/decimal, func QuantizeMode[$0 Decimal]($0, $0, RoundingMode) $0 #19787
-pkg math/decimal, func Quantize[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, func Quantize[$0 Decimal]($0, $0, RoundingDirection) $0 #19787
 pkg math/decimal, func Quantum[$0 Decimal]($0) $0 #19787
-pkg math/decimal, func QuoQuantize[$0 Decimal]($0, $0, $0, RoundingMode) $0 #19787
+pkg math/decimal, func QuoQuantize[$0 Decimal]($0, $0, $0, RoundingDirection) $0 #19787
 pkg math/decimal, func Reduce[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func Remainder[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, func RoundToEven[$0 Decimal]($0) $0 #19787
@@ -61,9 +62,9 @@ pkg math/decimal, func SameQuantum[$0 Decimal]($0, $0) bool #19787
 pkg math/decimal, func SignalingNaNWithPayload[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func Signbit[$0 Decimal]($0) bool #19787
 pkg math/decimal, func Trunc[$0 Decimal]($0) $0 #19787
-pkg math/decimal, method (RoundingMode) String() string #19787
+pkg math/decimal, method (RoundingDirection) String() string #19787
 pkg math/decimal, type Decimal interface {} #19787
-pkg math/decimal, type RoundingMode uint8 #19787
+pkg math/decimal, type RoundingDirection uint8 #19787
 pkg reflect, const Decimal128 = 28 #19787
 pkg reflect, const Decimal128 Kind #19787
 pkg reflect, const Decimal64 = 27 #19787

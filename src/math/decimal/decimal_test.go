@@ -776,7 +776,7 @@ func TestDecimal64Quantize(t *testing.T) {
 		{100, 1.0, "100.0"},  // integer with 1 decimal place
 	}
 	for _, tt := range tests {
-		got := decimal.Quantize[decimal64](tt.x, tt.y)
+		got := decimal.Quantize[decimal64](tt.x, tt.y, decimal.RoundTiesToEven)
 		s := fmt.Sprintf("%g", got)
 		if s != tt.want {
 			// Dump raw BID bits for diagnosis.
@@ -803,7 +803,7 @@ func TestDecimal128Quantize(t *testing.T) {
 		{1, 0.01, "1.00"},
 	}
 	for _, tt := range tests {
-		got := decimal.Quantize[decimal128](tt.x, tt.y)
+		got := decimal.Quantize[decimal128](tt.x, tt.y, decimal.RoundTiesToEven)
 		s := fmt.Sprintf("%g", got)
 		if s != tt.want {
 			p := (*[2]uint64)(unsafe.Pointer(&got))
@@ -853,7 +853,7 @@ func TestQuantum(t *testing.T) {
 	// Quantize by a value's quantum is Quantize by the value.
 	for _, y := range []decimal64{0.01, -5e3, 1.000} {
 		x := decimal64(2.71828)
-		if a, b := decimal.Quantize(x, decimal.Quantum(y)), decimal.Quantize(x, y); decimal.BID64bits(a) != decimal.BID64bits(b) {
+		if a, b := decimal.Quantize(x, decimal.Quantum(y), decimal.RoundTiesToEven), decimal.Quantize(x, y, decimal.RoundTiesToEven); decimal.BID64bits(a) != decimal.BID64bits(b) {
 			t.Errorf("Quantize(%g, Quantum(%g)) = %g, Quantize(%g, %g) = %g", x, y, a, x, y, b)
 		}
 	}
@@ -900,7 +900,7 @@ func TestPayload(t *testing.T) {
 
 	// Arithmetic propagates the payload and quiets a signaling NaN.
 	n := decimal.SignalingNaNWithPayload[decimal64](42)
-	for _, r := range []decimal64{n + 1, 1 * n, n / 3, decimal.Quantize(n, 0.01), min(n, 2)} {
+	for _, r := range []decimal64{n + 1, 1 * n, n / 3, decimal.Quantize(n, 0.01, decimal.RoundTiesToEven), min(n, 2)} {
 		if decimal.Payload(r) != 42 {
 			t.Errorf("payload after arithmetic = %g, want 42", decimal.Payload(r))
 		}

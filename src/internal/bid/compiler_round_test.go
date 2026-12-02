@@ -19,30 +19,36 @@ import (
 // same lowering without constant mode or quantum facts.
 //
 //go:noinline
-func compiledQuant64(x, y decimal64, m dec.RoundingMode) decimal64 { return dec.QuantizeMode(x, y, m) }
-
-//go:noinline
-func compiledQuant128(x, y decimal128, m dec.RoundingMode) decimal128 {
-	return dec.QuantizeMode(x, y, m)
+func compiledQuant64(x, y decimal64, m dec.RoundingDirection) decimal64 {
+	return dec.Quantize(x, y, m)
 }
 
 //go:noinline
-func compiledCent64(x decimal64) decimal64 { return dec.Quantize(x, decimal64(0.01)) }
+func compiledQuant128(x, y decimal128, m dec.RoundingDirection) decimal128 {
+	return dec.Quantize(x, y, m)
+}
 
 //go:noinline
-func compiledCent128(x decimal128) decimal128 { return dec.Quantize(x, decimal128(0.01)) }
+func compiledCent64(x decimal64) decimal64 {
+	return dec.Quantize(x, decimal64(0.01), dec.RoundTiesToEven)
+}
+
+//go:noinline
+func compiledCent128(x decimal128) decimal128 {
+	return dec.Quantize(x, decimal128(0.01), dec.RoundTiesToEven)
+}
 
 type roundingNamed64 decimal64
 type roundingNamed128 decimal128
 
 //go:noinline
 func compiledAway64(x roundingNamed64) roundingNamed64 {
-	return dec.QuantizeMode(x, roundingNamed64(0.01), dec.ToNearestAway)
+	return dec.Quantize(x, roundingNamed64(0.01), dec.RoundTiesToAway)
 }
 
 //go:noinline
 func compiledAway128(x roundingNamed128) roundingNamed128 {
-	return dec.QuantizeMode(x, roundingNamed128(0.01), dec.ToNearestAway)
+	return dec.Quantize(x, roundingNamed128(0.01), dec.RoundTiesToAway)
 }
 
 // integralModes are the modes of the five integral functions, in the order
@@ -68,14 +74,14 @@ func TestCompiledRounding(t *testing.T) {
 				var q, c, away bits
 				var integral [5]bits
 				if f == dec64 {
-					q = b64(compiledQuant64(d64(x), d64(y), dec.RoundingMode(m)))
+					q = b64(compiledQuant64(d64(x), d64(y), dec.RoundingDirection(m)))
 					c = b64(compiledCent64(d64(x)))
 					away = b64(decimal64(compiledAway64(roundingNamed64(d64(x)))))
 					for i, v := range compiledIntegral64(d64(x)) {
 						integral[i] = b64(v)
 					}
 				} else {
-					q = b128(compiledQuant128(d128(x), d128(y), dec.RoundingMode(m)))
+					q = b128(compiledQuant128(d128(x), d128(y), dec.RoundingDirection(m)))
 					c = b128(compiledCent128(d128(x)))
 					away = b128(decimal128(compiledAway128(roundingNamed128(d128(x)))))
 					for i, v := range compiledIntegral128(d128(x)) {
@@ -186,14 +192,14 @@ func TestCompiledRoundingEvaluation(t *testing.T) {
 			order++
 			return x
 		}
-		mode := func() dec.RoundingMode {
+		mode := func() dec.RoundingDirection {
 			if order != 2 {
 				t.Fatal(order)
 			}
 			order++
-			return dec.ToNearestEven
+			return dec.RoundTiesToEven
 		}
-		got := dec.QuantizeMode(operand(0, d128(raw)), operand(1, decimal128(0.01)), mode())
+		got := dec.Quantize(operand(0, d128(raw)), operand(1, decimal128(0.01)), mode())
 		if order != 3 || b128(got) != (reference{}).quantize(dec128, raw, dec128.encode(value{kind: finite, coeff: big.NewInt(1), exp: -2}), bid.RoundTiesToEven) {
 			t.Fatalf("evaluation result %x order %d", b128(got), order)
 		}
@@ -212,7 +218,7 @@ func BenchmarkCompiledRoundingExtended(b *testing.B) {
 	b.Run("variable", func(b *testing.B) {
 		var x decimal128
 		for i := 0; b.Loop(); i++ {
-			x = compiledQuant128(values[i%len(values)], q, dec.RoundingMode(i%5))
+			x = compiledQuant128(values[i%len(values)], q, dec.RoundingDirection(i%5))
 		}
 		compiledRoundSink128 = x
 	})
@@ -242,17 +248,17 @@ func BenchmarkCompiledRoundingExtended(b *testing.B) {
 
 // This generic dispatch resembles ordinary callers selecting a rounding rule.
 // It must remain correct whether its caller supplies a constant or a value.
-func compiledIntegralDispatch[D dec.Decimal](x D, m dec.RoundingMode) D {
+func compiledIntegralDispatch[D dec.Decimal](x D, m dec.RoundingDirection) D {
 	switch m {
-	case dec.ToNearestEven:
+	case dec.RoundTiesToEven:
 		return dec.RoundToEven(x)
-	case dec.ToNearestAway:
+	case dec.RoundTiesToAway:
 		return dec.Round(x)
-	case dec.ToZero:
+	case dec.RoundTowardZero:
 		return dec.Trunc(x)
-	case dec.ToPositiveInf:
+	case dec.RoundTowardPositive:
 		return dec.Ceil(x)
-	case dec.ToNegativeInf:
+	case dec.RoundTowardNegative:
 		return dec.Floor(x)
 	default:
 		panic("invalid rounding mode")
@@ -273,8 +279,8 @@ func TestCompiledRoundingCallForms(t *testing.T) {
 		if got, want := b128(decimal128(compiledFloorFunction(roundingNamed128(d128(y))))), (reference{}).roundToIntegral(dec128, y, bid.RoundTowardNegative); got != want {
 			t.Fatalf("function value128 %s: got %x want %x", text, got, want)
 		}
-		for m := dec.ToNearestEven; m <= dec.ToPositiveInf; m++ {
-			if m == dec.AwayFromZero {
+		for m := dec.RoundTiesToEven; m <= dec.RoundTowardPositive; m++ {
+			if m == dec.RoundAwayFromZero {
 				continue // no integral function rounds away from zero
 			}
 			if got, want := b128(compiledIntegralDispatch(d128(y), m)), (reference{}).roundToIntegral(dec128, y, bid.RoundingDirection(m)); got != want {

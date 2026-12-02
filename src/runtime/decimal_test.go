@@ -279,25 +279,26 @@ func TestDecimal64WordOperators(t *testing.T) {
 	t.Logf("%d pairs", n)
 }
 
-// TestDecimal128QuantizeGrid compares math/decimal's Quantize, QuantizeMode
+// TestDecimal128QuantizeGrid compares math/decimal's Quantize
 // and the rounding functions on decimalWordOperands, through the
 // compiler's lowering of them, with the kernel's entry points: every pair
 // of operands as value and quantum, which reaches the unchanged value,
 // digits dropped and rounded, a word scaled up to more places with and
 // without overflowing the word, the results that do not fit and the
-// special values, in every rounding mode and in one that is none of them.
+// special values, in every rounding direction and in one that is none of them.
 func TestDecimal128QuantizeGrid(t *testing.T) {
 	bits := func(d decimal128) bid.Uint128 {
 		hi, lo := decimal.BID128bits(d)
 		return bid.Uint128{Hi: hi, Lo: lo}
 	}
 	modes := []struct {
-		public decimal.RoundingMode
+		public decimal.RoundingDirection
 		kernel bid.RoundingDirection
 	}{
-		{decimal.ToNearestEven, bid.RoundTiesToEven}, {decimal.ToNearestAway, bid.RoundTiesToAway},
-		{decimal.ToZero, bid.RoundTowardZero}, {decimal.ToPositiveInf, bid.RoundTowardPositive},
-		{decimal.ToNegativeInf, bid.RoundTowardNegative}, {decimal.RoundingMode(9), bid.RoundTiesToEven},
+		{decimal.RoundTiesToEven, bid.RoundTiesToEven}, {decimal.RoundTiesToAway, bid.RoundTiesToAway},
+		{decimal.RoundTowardZero, bid.RoundTowardZero}, {decimal.RoundTowardPositive, bid.RoundTowardPositive},
+		{decimal.RoundTowardNegative, bid.RoundTowardNegative}, {decimal.Round05Up, bid.Round05Up},
+		{decimal.RoundingDirection(9), bid.RoundTiesToEven},
 	}
 	operands := decimalWordOperands()
 	n := 0
@@ -320,12 +321,12 @@ func TestDecimal128QuantizeGrid(t *testing.T) {
 		for _, yb := range operands {
 			y := decimal.BID128frombits(yb.Hi, yb.Lo)
 			n++
-			if got, want := bits(decimal.Quantize(x, y)), bid.Quantize128(xb, yb, bid.RoundTiesToEven); got != want {
+			if got, want := bits(decimal.Quantize(x, y, decimal.RoundTiesToEven)), bid.Quantize128(xb, yb, bid.RoundTiesToEven); got != want {
 				t.Fatalf("Quantize(%#x, %#x) = %#x, want %#x", xb, yb, got, want)
 			}
 			for _, m := range modes {
-				if got, want := bits(decimal.QuantizeMode(x, y, m.public)), bid.Quantize128(xb, yb, m.kernel); got != want {
-					t.Fatalf("QuantizeMode(%#x, %#x, %d) = %#x, want %#x", xb, yb, m.public, got, want)
+				if got, want := bits(decimal.Quantize(x, y, m.public)), bid.Quantize128(xb, yb, m.kernel); got != want {
+					t.Fatalf("Quantize(%#x, %#x, %d) = %#x, want %#x", xb, yb, m.public, got, want)
 				}
 			}
 		}

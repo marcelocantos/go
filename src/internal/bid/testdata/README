@@ -141,7 +141,7 @@ operation, and the test requires such a cell to have no vectors:
 <!-- counts:begin -->
 | Operation | exact | inexact | tie | carry | overflow | underflow | clamp | zero | inf | nan | noncanon | grammar | Total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Add64 | 13 | 22 | 15 | 8 | 17 | 5 | 6 | 23 | 9 | 16 | 7 | - | 141 |
+| Add64 | 13 | 22 | 19 | 9 | 17 | 5 | 6 | 23 | 9 | 16 | 7 | - | 146 |
 | Add128 | 9 | 10 | 12 | 5 | 11 | 3 | 4 | 11 | 6 | 10 | 6 | - | 87 |
 | Sub64 | 10 | 14 | 12 | 8 | 12 | 5 | 4 | 19 | 8 | 10 | 6 | - | 108 |
 | Sub128 | 6 | 9 | 8 | 5 | 8 | 3 | 3 | 11 | 5 | 7 | 4 | - | 69 |
@@ -242,5 +242,5 @@ operation, and the test requires such a cell to have no vectors:
 | NaNWithPayload128 | 8 | - | - | - | 3 | 1 | - | 2 | 1 | 2 | 2 | - | 19 |
 | SignalingNaNWithPayload64 | 5 | - | - | - | 2 | 1 | - | 2 | 2 | 3 | 2 | - | 17 |
 | SignalingNaNWithPayload128 | 3 | - | - | - | 1 | 1 | - | 1 | 1 | 1 | 2 | - | 10 |
-| Total | 850 | 445 | 446 | 215 | 342 | 464 | 133 | 534 | 351 | 520 | 333 | 85 | 4718 |
+| Total | 850 | 445 | 450 | 216 | 342 | 464 | 133 | 534 | 351 | 520 | 333 | 85 | 4723 |
 <!-- counts:end -->

@@ -17,33 +17,45 @@ import (
 )
 
 // The operations of this file are the ones fixed-scale money arithmetic
-// needs beyond IEEE 754: the AwayFromZero mode, division rounded once to a
+// needs beyond IEEE 754: the RoundAwayFromZero and Round05Up directions,
+// division rounded once to a
 // quantum, and access to a value's coefficient and exponent. Each test
 // checks a function against something it does not call: math/big for the
 // values, the kernel for the bits, strconv.ParseDecimal for Compose's
 // rounding.
 
-var allModes = []decimal.RoundingMode{
-	decimal.ToNearestEven, decimal.ToNearestAway, decimal.ToZero,
-	decimal.AwayFromZero, decimal.ToNegativeInf, decimal.ToPositiveInf,
+var allModes = []decimal.RoundingDirection{
+	decimal.RoundTiesToEven, decimal.RoundTiesToAway, decimal.RoundTowardZero,
+	decimal.RoundAwayFromZero, decimal.RoundTowardNegative, decimal.RoundTowardPositive,
+	decimal.Round05Up,
 }
 
-func TestRoundingModeIsBigs(t *testing.T) {
+// TestRoundingDirectionValues checks that the first six directions have
+// math/big's values, and every direction its IEEE 754-2019 or General
+// Decimal Arithmetic name.
+func TestRoundingDirectionValues(t *testing.T) {
 	bigModes := []big.RoundingMode{
 		big.ToNearestEven, big.ToNearestAway, big.ToZero,
 		big.AwayFromZero, big.ToNegativeInf, big.ToPositiveInf,
 	}
-	for i, m := range allModes {
-		if int(m) != int(bigModes[i]) {
-			t.Errorf("%v = %d, math/big's is %d", m, m, bigModes[i])
-		}
-		if m.String() != bigModes[i].String() {
-			t.Errorf("RoundingMode(%d).String() = %q, math/big's is %q", m, m.String(), bigModes[i].String())
+	for i, m := range bigModes {
+		if int(allModes[i]) != int(m) {
+			t.Errorf("%v = %d, math/big's %v is %d", allModes[i], allModes[i], m, m)
 		}
 	}
-	for _, n := range []int{6, 9, 42, 255} {
-		if got, want := decimal.RoundingMode(n).String(), big.RoundingMode(n).String(); got != want {
-			t.Errorf("RoundingMode(%d).String() = %q, want %q", n, got, want)
+	names := []string{
+		"RoundTiesToEven", "RoundTiesToAway", "RoundTowardZero",
+		"RoundAwayFromZero", "RoundTowardNegative", "RoundTowardPositive",
+		"Round05Up",
+	}
+	for i, m := range allModes {
+		if int(m) != i || m.String() != names[i] {
+			t.Errorf("direction %d is %d, %q; want %d, %q", i, int(m), m.String(), i, names[i])
+		}
+	}
+	for _, n := range []int{7, 9, 42, 255} {
+		if got, want := decimal.RoundingDirection(n).String(), "RoundingDirection("+strconv.Itoa(n)+")"; got != want {
+			t.Errorf("RoundingDirection(%d).String() = %q, want %q", n, got, want)
 		}
 	}
 }
@@ -55,7 +67,7 @@ type width struct {
 	name    string
 	prec    int
 	parse   func(t *testing.T, s string) bid.Uint128
-	quo     func(x, y, q bid.Uint128, m decimal.RoundingMode) bid.Uint128
+	quo     func(x, y, q bid.Uint128, m decimal.RoundingDirection) bid.Uint128
 	kquo    func(x, y, q bid.Uint128, m bid.RoundingDirection) bid.Uint128
 	unpack  func(x bid.Uint128) (bid.Kind, bool, *big.Int, int)
 	compose func(neg bool, hi, lo uint64, exp int) bid.Uint128
@@ -81,7 +93,7 @@ func widths() []width {
 				}
 				return u64(decimal64(d))
 			},
-			quo: func(x, y, q bid.Uint128, m decimal.RoundingMode) bid.Uint128 {
+			quo: func(x, y, q bid.Uint128, m decimal.RoundingDirection) bid.Uint128 {
 				return u64(decimal.QuoQuantize(b64(x), b64(y), b64(q), m))
 			},
 			kquo: func(x, y, q bid.Uint128, m bid.RoundingDirection) bid.Uint128 {
@@ -106,7 +118,7 @@ func widths() []width {
 				}
 				return u128(d)
 			},
-			quo: func(x, y, q bid.Uint128, m decimal.RoundingMode) bid.Uint128 {
+			quo: func(x, y, q bid.Uint128, m decimal.RoundingDirection) bid.Uint128 {
 				return u128(decimal.QuoQuantize(b128(x), b128(y), b128(q), m))
 			},
 			kquo: bid.QuoQuantize128,
@@ -126,7 +138,7 @@ func widths() []width {
 // roundRat rounds the non-negative rational v to an integer in mode, for a
 // value of sign neg. It is this test's own rounding, written from the
 // definitions of the modes.
-func roundRat(v *big.Rat, neg bool, m decimal.RoundingMode) *big.Int {
+func roundRat(v *big.Rat, neg bool, m decimal.RoundingDirection) *big.Int {
 	q, r := new(big.Int).QuoRem(v.Num(), v.Denom(), new(big.Int))
 	if r.Sign() == 0 {
 		return q
@@ -134,17 +146,19 @@ func roundRat(v *big.Rat, neg bool, m decimal.RoundingMode) *big.Int {
 	c := new(big.Int).Lsh(r, 1).Cmp(v.Denom()) // the fraction against one half
 	var up bool
 	switch m {
-	case decimal.ToNearestEven:
+	case decimal.RoundTiesToEven:
 		up = c > 0 || c == 0 && q.Bit(0) == 1
-	case decimal.ToNearestAway:
+	case decimal.RoundTiesToAway:
 		up = c >= 0
-	case decimal.ToZero:
-	case decimal.AwayFromZero:
+	case decimal.RoundTowardZero:
+	case decimal.RoundAwayFromZero:
 		up = true
-	case decimal.ToNegativeInf:
+	case decimal.RoundTowardNegative:
 		up = neg
-	case decimal.ToPositiveInf:
+	case decimal.RoundTowardPositive:
 		up = !neg
+	case decimal.Round05Up:
+		up = new(big.Int).Mod(q, big.NewInt(5)).Sign() == 0
 	}
 	if up {
 		q.Add(q, big.NewInt(1))
@@ -248,7 +262,7 @@ func TestQuoQuantizeSpecialCases(t *testing.T) {
 			{"1", "NaN", "0.01", "NaN"},
 			{"1", "1", "NaN", "NaN"},
 		} {
-			k, neg, coeff, e := w.unpack(w.quo(w.parse(t, c.x), w.parse(t, c.y), w.parse(t, c.q), decimal.ToNearestEven))
+			k, neg, coeff, e := w.unpack(w.quo(w.parse(t, c.x), w.parse(t, c.y), w.parse(t, c.q), decimal.RoundTiesToEven))
 			if got := show(k, neg, coeff, e); got != c.want {
 				t.Errorf("decimal%s QuoQuantize(%s, %s, %s) = %s, want %s", w.name, c.x, c.y, c.q, got, c.want)
 			}
@@ -261,11 +275,11 @@ func TestQuoQuantizeSpecialCases(t *testing.T) {
 // then decides.
 func TestQuoQuantizeDoubleRounding(t *testing.T) {
 	x, y := decimal64(2.009999999999999), decimal64(2)
-	if got := decimal.QuantizeMode(x/y, 0.01, decimal.ToNearestAway); got != 1.01 {
-		t.Fatalf("QuantizeMode(x/y, 0.01, ToNearestAway) = %v; the example no longer rounds twice", got)
+	if got := decimal.Quantize(x/y, 0.01, decimal.RoundTiesToAway); got != 1.01 {
+		t.Fatalf("Quantize(x/y, 0.01, RoundTiesToAway) = %v; the example no longer rounds twice", got)
 	}
-	if got := decimal.QuoQuantize(x, y, 0.01, decimal.ToNearestAway); got != 1.00 || !decimal.SameQuantum(got, 0.01) {
-		t.Errorf("QuoQuantize(%v, %v, 0.01, ToNearestAway) = %v, want 1.00", x, y, got)
+	if got := decimal.QuoQuantize(x, y, 0.01, decimal.RoundTiesToAway); got != 1.00 || !decimal.SameQuantum(got, 0.01) {
+		t.Errorf("QuoQuantize(%v, %v, 0.01, RoundTiesToAway) = %v, want 1.00", x, y, got)
 	}
 }
 
@@ -274,7 +288,7 @@ func TestQuoQuantizeIsKernelCall(t *testing.T) {
 	for _, w := range widths() {
 		for i := 0; i < 20000; i++ {
 			x, y, q := w.random(r), w.random(r), w.random(r)
-			m := decimal.RoundingMode(r.IntN(8))
+			m := decimal.RoundingDirection(r.IntN(8))
 			if got, want := w.quo(x, y, q, m), w.kquo(x, y, q, bid.RoundingDirection(m)); got != want {
 				t.Fatalf("decimal%s QuoQuantize(%x, %x, %x, %d) = %x, kernel %x", w.name, x, y, q, m, got, want)
 			}

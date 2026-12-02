@@ -60,7 +60,14 @@ Add64 down tie -1E+16 -5 -> -1.000000000000001E+16
 Add64 even tie 1E+16 15 -> 1.000000000000002E+16
 Add64 even tie 1E+16 25 -> 1.000000000000002E+16
 Add64 away tie 1E+16 25 -> 1.000000000000003E+16
-# a Mode outside the five behaves as ToNearestEven
+# Round05Up: toward zero, but away when the kept last digit is 0 or 5
+# (values from Python's decimal, ROUND_05UP)
+Add64 05up tie 1E+16 5 -> 1.000000000000001E+16
+Add64 05up tie 1E+16 15 -> 1.000000000000001E+16
+Add64 05up tie 1E+16 55 -> 1.000000000000006E+16
+Add64 05up tie -1E+16 -5 -> -1.000000000000001E+16
+Add64 05up carry 9999999999999999 0.4 -> 9999999999999999
+# a RoundingDirection outside the seven behaves as RoundTiesToEven
 Add64 7 tie 1E+16 5 -> 1.000000000000000E+16
 Add64 255 tie 1E+16 25 -> 1.000000000000002E+16
 

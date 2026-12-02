@@ -7,14 +7,15 @@
 // Package decimal provides functions for the decimal floating-point types
 // decimal64 and decimal128, the counterparts of package math's functions for
 // float64, and the operations IEEE 754 defines for decimal arithmetic that
-// the operators don't provide: quantizing, reducing, rounding with an
-// explicit mode, the quantum of a value, and reading and writing the payload
-// of a NaN.
+// the operators don't provide: quantizing, reducing, rounding in an
+// explicit direction, the quantum of a value, and reading and writing the
+// payload of a NaN.
 //
 // For fixed-scale arithmetic, such as money in cents, it adds what IEEE 754
-// leaves out: the AwayFromZero rounding mode, division rounded once to a
-// quantum ([QuoQuantize]), and taking a value apart into its coefficient and
-// exponent and putting it back together ([Decompose] and [Compose]).
+// leaves out: the [RoundAwayFromZero] and [Round05Up] rounding directions,
+// division rounded once to a quantum ([QuoQuantize]), and taking a value
+// apart into its coefficient and exponent and putting it back together
+// ([Decompose] and [Compose]).
 //
 // It also provides the square root, the powers, the exponential and the
 // logarithms. Those are correctly rounded: each returns the value of its
@@ -48,40 +49,49 @@ const (
 	SmallestNonzeroDecimal128 = 1e-6176
 )
 
-// A RoundingMode determines how a result that is not exactly representable
-// is rounded. The operators always round to nearest, ties to even. The
-// modes, their names and their values are those of math/big's
-// RoundingMode.
-type RoundingMode byte
+// A RoundingDirection determines how a result that is not exactly
+// representable is rounded: it is IEEE 754-2019's rounding-direction
+// attribute (clause 4.3), given to each function that rounds rather than
+// held as a mode. The operators always round to nearest, ties to even.
+type RoundingDirection byte
 
-// The rounding modes: the five of IEEE 754-2019, and AwayFromZero, which
+// The rounding directions: the five of IEEE 754-2019, with its names, and
+// two of the General Decimal Arithmetic specification. RoundAwayFromZero
 // rounds every inexact magnitude up ("round up to the next cent").
+// Round05Up rounds toward zero, except that an inexact result whose last
+// digit would be 0 or 5 is rounded away from zero; an inexact result then
+// never ends in 0 or 5, so rounding it again later, to fewer digits and in
+// any direction, gives the result of rounding the exact value once. The
+// first six values are those of math/big's RoundingMode.
 const (
-	ToNearestEven RoundingMode = iota // to nearest, ties to even
-	ToNearestAway                     // to nearest, ties away from zero
-	ToZero                            // toward zero
-	AwayFromZero                      // away from zero
-	ToNegativeInf                     // toward -Inf
-	ToPositiveInf                     // toward +Inf
+	RoundTiesToEven     RoundingDirection = iota // to nearest, ties to even
+	RoundTiesToAway                              // to nearest, ties away from zero
+	RoundTowardZero                              // toward zero
+	RoundAwayFromZero                            // away from zero
+	RoundTowardNegative                          // toward -Inf
+	RoundTowardPositive                          // toward +Inf
+	Round05Up                                    // toward zero, or away when the last digit would be 0 or 5
 )
 
-// String returns the name of the mode, as math/big's RoundingMode does.
-func (m RoundingMode) String() string {
-	switch m {
-	case ToNearestEven:
-		return "ToNearestEven"
-	case ToNearestAway:
-		return "ToNearestAway"
-	case ToZero:
-		return "ToZero"
-	case AwayFromZero:
-		return "AwayFromZero"
-	case ToNegativeInf:
-		return "ToNegativeInf"
-	case ToPositiveInf:
-		return "ToPositiveInf"
+// String returns the name of the direction.
+func (rd RoundingDirection) String() string {
+	switch rd {
+	case RoundTiesToEven:
+		return "RoundTiesToEven"
+	case RoundTiesToAway:
+		return "RoundTiesToAway"
+	case RoundTowardZero:
+		return "RoundTowardZero"
+	case RoundAwayFromZero:
+		return "RoundAwayFromZero"
+	case RoundTowardNegative:
+		return "RoundTowardNegative"
+	case RoundTowardPositive:
+		return "RoundTowardPositive"
+	case Round05Up:
+		return "Round05Up"
 	}
-	return "RoundingMode(" + itoa(int(m)) + ")"
+	return "RoundingDirection(" + itoa(int(rd)) + ")"
 }
 
 // itoa formats a small non-negative integer; the package does not import strconv.
@@ -325,54 +335,52 @@ func Remainder[D Decimal](x, y D) D { return impl.Remainder[D](x, y) }
 // FMA returns x * y + z, computed with only one rounding.
 func FMA[D Decimal](x, y, z D) D { return impl.FMA[D](x, y, z) }
 
-// Quantize returns x rounded to the quantum of y, to nearest with ties to
-// even: the result has the exponent of y and the value closest to x with that
-// exponent. Quantize(x, 0.01) rounds x to the cent.
+// Quantize returns x rounded in direction rd to the quantum of y: the result
+// has the exponent of y and, of the values with that exponent, the one rd
+// selects for x. Quantize(x, 0.01, RoundTiesToEven) rounds x to the cent,
+// and Quantize(x, 0.01, RoundTiesToAway) rounds half a cent up in magnitude.
 //
 // Special cases are:
 //
-//	Quantize(NaN, y) = NaN
-//	Quantize(x, NaN) = NaN
-//	Quantize(±Inf, ±Inf) = ±Inf, with the sign of x
-//	Quantize(±Inf, y) = NaN, for finite y
-//	Quantize(x, ±Inf) = NaN, for finite x
-//	Quantize(x, y) = NaN, if the result does not fit the format
-func Quantize[D Decimal](x, y D) D { return impl.Quantize[D](x, y) }
-
-// QuantizeMode is Quantize with the rounding mode given by mode: for example,
-// QuantizeMode(x, 0.01, ToNearestAway) rounds half a cent up in magnitude.
-func QuantizeMode[D Decimal](x, y D, mode RoundingMode) D {
-	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(mode))
+//	Quantize(NaN, y, rd) = NaN
+//	Quantize(x, NaN, rd) = NaN
+//	Quantize(±Inf, ±Inf, rd) = ±Inf, with the sign of x
+//	Quantize(±Inf, y, rd) = NaN, for finite y
+//	Quantize(x, ±Inf, rd) = NaN, for finite x
+//	Quantize(x, y, rd) = NaN, if the result does not fit the format
+func Quantize[D Decimal](x, y D, rd RoundingDirection) D {
+	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(rd))
 }
 
-// QuoQuantize returns x / y rounded once, in the given mode, to the quantum
-// of q: the result has the exponent of q and the value closest to the exact
-// quotient with that exponent, in that mode. QuoQuantize(x, 12, 0.01,
-// ToNearestAway) divides by twelve and rounds half a cent up in magnitude.
+// QuoQuantize returns x / y rounded once, in direction rd, to the quantum of
+// q: the result has the exponent of q and, of the values with that exponent,
+// the one rd selects for the exact quotient. QuoQuantize(x, 12, 0.01,
+// RoundTiesToAway) divides by twelve and rounds half a cent up in magnitude.
 //
-// It differs from QuantizeMode(x/y, q, mode) by rounding once. The operator
+// It differs from Quantize(x/y, q, rd) by rounding once. The operator
 // rounds the quotient to the precision of D first, and that rounding can
 // move it onto the half the second rounding decides: in decimal64,
 // 2.009999999999999 / 2 is 1.0049999999999995, which the operator rounds to
-// 1.005000000000000 and QuantizeMode then rounds half up to 1.01, while
-// QuoQuantize rounds the exact quotient to 1.00. With q = 1 and mode ToZero
-// it is integer division: QuoQuantize(17, 5, 1, ToZero) is 3.
+// 1.005000000000000 and Quantize then rounds half up to 1.01, while
+// QuoQuantize rounds the exact quotient to 1.00. With q = 1 and
+// RoundTowardZero it is integer division: QuoQuantize(17, 5, 1,
+// RoundTowardZero) is 3.
 //
 // The sign and coefficient of q are ignored. Special cases are those of
 // dividing and then quantizing:
 //
-//	QuoQuantize(x, y, q, mode) = NaN, if the result does not fit the format
-//	QuoQuantize(±Inf, ±Inf, q, mode) = NaN
-//	QuoQuantize(0, 0, q, mode) = NaN
-//	QuoQuantize(x, 0, q, mode) = NaN, for finite x != 0 and finite q
-//	QuoQuantize(x, 0, ±Inf, mode) = ±Inf, for finite x != 0
-//	QuoQuantize(±Inf, y, ±Inf, mode) = ±Inf, for finite y
-//	QuoQuantize(±Inf, y, q, mode) = NaN, for finite y and finite q
-//	QuoQuantize(x, ±Inf, q, mode) = ±0 with the exponent of q, for finite x and finite q
-//	QuoQuantize(x, y, ±Inf, mode) = NaN, for a finite quotient
-//	QuoQuantize(x, y, q, mode) = NaN, if x, y or q is a NaN
-func QuoQuantize[D Decimal](x, y, q D, mode RoundingMode) D {
-	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(mode))
+//	QuoQuantize(x, y, q, rd) = NaN, if the result does not fit the format
+//	QuoQuantize(±Inf, ±Inf, q, rd) = NaN
+//	QuoQuantize(0, 0, q, rd) = NaN
+//	QuoQuantize(x, 0, q, rd) = NaN, for finite x != 0 and finite q
+//	QuoQuantize(x, 0, ±Inf, rd) = ±Inf, for finite x != 0
+//	QuoQuantize(±Inf, y, ±Inf, rd) = ±Inf, for finite y
+//	QuoQuantize(±Inf, y, q, rd) = NaN, for finite y and finite q
+//	QuoQuantize(x, ±Inf, q, rd) = ±0 with the exponent of q, for finite x and finite q
+//	QuoQuantize(x, y, ±Inf, rd) = NaN, for a finite quotient
+//	QuoQuantize(x, y, q, rd) = NaN, if x, y or q is a NaN
+func QuoQuantize[D Decimal](x, y, q D, rd RoundingDirection) D {
+	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(rd))
 }
 
 // Decompose returns the sign, coefficient and exponent of a finite x, so

@@ -111,12 +111,12 @@ func TestOperatorsRawUBD(t *testing.T) {
 					fail("%#x %s %#x = %#x, want %#x", x, op.name, y, got, want)
 				}
 			}
-			for _, m := range []dec.RoundingMode{dec.ToNearestEven, dec.ToZero} {
+			for _, m := range []dec.RoundingDirection{dec.RoundTiesToEven, dec.RoundTowardZero} {
 				got := wordsUBD128(compiledQuant128(dx, dy, m))
 				want := bid.UBDFromBID128(bid.Quantize128(bx, by, bid.RoundingDirection(m)))
-				mustWellFormed128(t, "QuantizeMode", got)
+				mustWellFormed128(t, "Quantize", got)
 				if got != want {
-					fail("QuantizeMode(%#x, %#x, %d) = %#x, want %#x", x, y, m, got, want)
+					fail("Quantize(%#x, %#x, %d) = %#x, want %#x", x, y, m, got, want)
 				}
 			}
 		}

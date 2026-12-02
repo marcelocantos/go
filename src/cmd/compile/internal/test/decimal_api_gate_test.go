@@ -25,7 +25,7 @@ func TestDecimalPublicAPIGate(t *testing.T) {
 		{"go/constant", "p.Quantum"},
 		{"go/types", "p.IsDecimal"},
 		{"debug/dwarf", "p.DecimalFloatType{}"},
-		{"math/decimal", "p.ToZero"},
+		{"math/decimal", "p.RoundTowardZero"},
 		{"math/decimal", "p.BID64bits"},
 	} {
 		t.Run(tc.pkg+"/"+tc.use, func(t *testing.T) {
