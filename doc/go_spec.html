@@ -5176,7 +5176,8 @@ occurs is implementation-specific.
 An implementation may combine multiple floating-point operations into a single
 fused operation, possibly across statements, and produce a result that differs
 from the value obtained by executing and rounding the instructions individually.
-This applies to both binary and decimal floating-point types.
+Operations on decimal floating-point types are never fused:
+each rounds its result to the type.
 An explicit <a href="#Numeric_types">floating-point type</a> <a href="#Conversions">conversion</a> rounds to
 the precision of the target type, preventing fusion that would discard that rounding.
 </p>
@@ -5952,8 +5953,7 @@ each operation rounds as the corresponding IEEE 754 operation does,
 to nearest with ties to even, and its result takes the IEEE 754 preferred
 exponent as its quantum.
 A typed decimal constant expression therefore has the value that the same
-operations have at run time when they are not
-<a href="#Arithmetic_operators">fused</a>.
+operations have at run time.
 A result too large for the type is illegal.
 </p>
 

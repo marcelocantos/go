@@ -214,6 +214,12 @@ func IsSubnormal[D Decimal](x D) bool { return impl.IsSubnormal[D](x) }
 // decimal128 encoding is canonical before it is converted.
 func IsCanonical[D Decimal](x D) bool { return impl.IsCanonical[D](x) }
 
+// IsSignaling reports whether x is a signaling NaN (isSignaling). A
+// signaling NaN comes from [SignalingNaNWithPayload] or from an interchange
+// encoding, such as one given to [BID64frombits]. Copies and the sign
+// operations keep it signaling; arithmetic returns it made quiet.
+func IsSignaling[D Decimal](x D) bool { return impl.IsSignaling[D](x) }
+
 // An IEEE754Class is one of the ten classes of IEEE 754-2019 clause 5.7.2
 // into which every decimal value falls.
 type IEEE754Class int

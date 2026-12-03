@@ -63,6 +63,7 @@ func TestClass128(t *testing.T) {
 			{"IsSubnormal", decimal.IsSubnormal(x), sub},
 			{"IsNormal", decimal.IsNormal(x), normal},
 			{"IsCanonical", decimal.IsCanonical(x), true},
+			{"IsSignaling", decimal.IsSignaling(x), c == decimal.ClassSignalingNaN},
 		} {
 			if p.got != p.want {
 				t.Errorf("%s(%v) = %v, want %v", p.name, x, p.got, p.want)
@@ -70,6 +71,41 @@ func TestClass128(t *testing.T) {
 		}
 		if got, want := decimal.IsZero(x), x == 0; got != want {
 			t.Errorf("IsZero(%v) = %v, but x == 0 is %v", x, got, want)
+		}
+	}
+}
+
+// TestIsSignaling checks IsSignaling on both types: a signaling NaN of either
+// sign, one decoded from its BID and DPD encodings, and the quiet NaN that
+// arithmetic makes of it.
+func TestIsSignaling(t *testing.T) {
+	s64 := decimal.SignalingNaNWithPayload(decimal64(7))
+	s128 := decimal.SignalingNaNWithPayload(decimal128(7))
+	bh, bl := decimal.BID128bits(s128)
+	dh, dl := decimal.DPD128bits(s128)
+	for _, tt := range []struct {
+		name      string
+		got, want bool
+	}{
+		{"decimal64 sNaN", decimal.IsSignaling(s64), true},
+		{"decimal64 -sNaN", decimal.IsSignaling(-s64), true},
+		{"decimal64 sNaN from BID", decimal.IsSignaling(decimal.BID64frombits(decimal.BID64bits(s64))), true},
+		{"decimal64 sNaN from DPD", decimal.IsSignaling(decimal.DPD64frombits(decimal.DPD64bits(s64))), true},
+		{"decimal64 sNaN+1", decimal.IsSignaling(s64 + 1), false},
+		{"decimal64 NaN", decimal.IsSignaling(decimal.NaN[decimal64]()), false},
+		{"decimal64 Inf", decimal.IsSignaling(decimal.Inf[decimal64](1)), false},
+		{"decimal64 1", decimal.IsSignaling(decimal64(1)), false},
+		{"decimal128 sNaN", decimal.IsSignaling(s128), true},
+		{"decimal128 -sNaN", decimal.IsSignaling(-s128), true},
+		{"decimal128 sNaN from BID", decimal.IsSignaling(decimal.BID128frombits(bh, bl)), true},
+		{"decimal128 sNaN from DPD", decimal.IsSignaling(decimal.DPD128frombits(dh, dl)), true},
+		{"decimal128 sNaN+1", decimal.IsSignaling(s128 + 1), false},
+		{"decimal128 NaN", decimal.IsSignaling(decimal.NaN[decimal128]()), false},
+		{"decimal128 Inf", decimal.IsSignaling(decimal.Inf[decimal128](-1)), false},
+		{"decimal128 1", decimal.IsSignaling(decimal128(1)), false},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("IsSignaling(%s) = %v, want %v", tt.name, tt.got, tt.want)
 		}
 	}
 }

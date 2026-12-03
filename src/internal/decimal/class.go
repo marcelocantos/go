@@ -45,6 +45,14 @@ func IsNormal[D Decimal](x D) bool {
 	return IsFinite(x) && !IsZero(x) && !IsSubnormal(x)
 }
 
+// IsSignaling reports whether x is a signaling NaN.
+func IsSignaling[D Decimal](x D) bool {
+	if is64(x) {
+		return bid.IsSignaling64(BID64bits(decimal64(x)))
+	}
+	return ubdWords(decimal128(x)).Hi>>58 == bid.UBDSNaNTag
+}
+
 // IsCanonical reports whether x is stored in its canonical encoding.
 func IsCanonical[D Decimal](x D) bool {
 	if is64(x) {

@@ -920,3 +920,44 @@ func TestPayload(t *testing.T) {
 		t.Errorf("Payload(decimal64(NaN with payload 10^15)) = %g, want 0", p)
 	}
 }
+
+//go:noinline
+func noFusionOperands64() (x, z decimal64) { return 1.000000000000001, 1.000000000000002 }
+
+//go:noinline
+func noFusionOperands128() (x, z decimal128) {
+	return 1.000000000000000000000000000000001, 1.000000000000000000000000000000002
+}
+
+// TestNoFusion checks that a decimal multiply and add are rounded
+// separately, as the language specification requires: decimal operations
+// are never fused. Here fusing would give 1E-30 (1E-66 for decimal128) in
+// place of a zero with exponent -15 (-33), so it would change the quantum
+// as well as the value.
+func TestNoFusion(t *testing.T) {
+	x, z := noFusionOperands64()
+	r1 := x*x - z
+	p := x * x
+	r2 := p - z
+	for _, r := range []decimal64{r1, r2} {
+		if r != 0 || decimal.Quantum(r) != 1e-15 {
+			t.Errorf("decimal64: x*x - z = %v with quantum %v, want 0 with quantum 1E-15", r, decimal.Quantum(r))
+		}
+	}
+	if f := decimal.FMA(x, x, -z); f != 1e-30 {
+		t.Errorf("decimal64: FMA(x, x, -z) = %v, want 1E-30", f)
+	}
+
+	X, Z := noFusionOperands128()
+	R1 := X*X - Z
+	P := X * X
+	R2 := P - Z
+	for _, r := range []decimal128{R1, R2} {
+		if r != 0 || decimal.Quantum(r) != 1e-33 {
+			t.Errorf("decimal128: x*x - z = %v with quantum %v, want 0 with quantum 1E-33", r, decimal.Quantum(r))
+		}
+	}
+	if f := decimal.FMA(X, X, -Z); f != 1e-66 {
+		t.Errorf("decimal128: FMA(x, x, -z) = %v, want 1E-66", f)
+	}
+}
