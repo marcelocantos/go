@@ -146,6 +146,10 @@ func TestCoeffDirected(t *testing.T) {
 			tiesAway := Float64FromCoeff(in.hi, in.lo, in.exp10, false, RoundNearestAway)
 			checkNeighbors(t, in, exact, toward, away, even, tiesAway, func(v float64) float64 { return math.Nextafter(v, math.Inf(1)) },
 				func(v float64) bool { return math.Float64bits(v)&1 == 0 }, math.MaxFloat64)
+			odd := math.Float64bits(Float64FromCoeff(in.hi, in.lo, in.exp10, false, RoundToOdd))
+			if want := oddOf(math.Float64bits(toward), math.Float64bits(away)); odd != want {
+				t.Errorf("Float64FromCoeff(%s, odd) = %#x, want %#x", in, odd, want)
+			}
 		} else {
 			toward := Float32FromCoeff(in.hi, in.lo, in.exp10, false, RoundTowardZero)
 			away := Float32FromCoeff(in.hi, in.lo, in.exp10, false, RoundAwayFromZero)
@@ -154,6 +158,10 @@ func TestCoeffDirected(t *testing.T) {
 			checkNeighbors(t, in, exact, float64(toward), float64(away), float64(even), float64(tiesAway),
 				func(v float64) float64 { return float64(math.Nextafter32(float32(v), float32(math.Inf(1)))) },
 				func(v float64) bool { return math.Float32bits(float32(v))&1 == 0 }, math.MaxFloat32)
+			odd := uint64(math.Float32bits(Float32FromCoeff(in.hi, in.lo, in.exp10, false, RoundToOdd)))
+			if want := oddOf(uint64(math.Float32bits(toward)), uint64(math.Float32bits(away))); odd != want {
+				t.Errorf("Float32FromCoeff(%s, odd) = %#x, want %#x", in, odd, want)
+			}
 		}
 		// The sign only changes the sign.
 		if got, want := Float64FromCoeff(in.hi, in.lo, in.exp10, true, RoundAwayFromZero), Float64FromCoeff(in.hi, in.lo, in.exp10, false, RoundAwayFromZero); got != -want {
@@ -163,6 +171,18 @@ func TestCoeffDirected(t *testing.T) {
 			t.Errorf("Float32FromCoeff(-%s, toward) = %v, want %v", in, got, -want)
 		}
 	}
+}
+
+// oddOf returns the bits RoundToOdd gives, from those of the two directed
+// results: the value itself when they agree, as they do for an exact value,
+// and otherwise the one of the two neighbors whose last bit is 1. Above the
+// range the neighbors are the largest finite value, which is odd, and the
+// infinity; below it, zero and the smallest subnormal.
+func oddOf(toward, away uint64) uint64 {
+	if toward == away || toward&1 == 1 {
+		return toward
+	}
+	return away
 }
 
 // checkNeighbors checks the four results for the positive exact value.
@@ -284,10 +304,16 @@ func TestCoeffRange(t *testing.T) {
 			if got := c32(RoundAwayFromZero); got != tt.away32 {
 				t.Errorf("Float32FromCoeff away = %#x, want %#x", got, tt.away32)
 			}
+			if got, want := c64(RoundToOdd), oddOf(tt.toward, tt.away); got != want {
+				t.Errorf("Float64FromCoeff odd = %#x, want %#x", got, want)
+			}
+			if got, want := c32(RoundToOdd), uint32(oddOf(uint64(tt.toward32), uint64(tt.away32))); got != want {
+				t.Errorf("Float32FromCoeff odd = %#x, want %#x", got, want)
+			}
 		})
 	}
 	// Negative zero keeps its sign in every direction and format.
-	for _, r := range []Rounding{RoundNearestEven, RoundNearestAway, RoundTowardZero, RoundAwayFromZero} {
+	for _, r := range []Rounding{RoundNearestEven, RoundNearestAway, RoundTowardZero, RoundAwayFromZero, RoundToOdd} {
 		if got := Float64FromCoeff(0, 0, 5, true, r); math.Float64bits(got) != 1<<63 {
 			t.Errorf("Float64FromCoeff(-0, %d) = %x", r, got)
 		}
@@ -325,7 +351,7 @@ func TestCoeffAllocs(t *testing.T) {
 		{0x0001ED09BEAD87C0, 0x378D8E63FFFFFFFF, 6000},
 		{math.MaxUint64, math.MaxUint64, 0},
 	}
-	rs := []Rounding{RoundNearestEven, RoundNearestAway, RoundTowardZero, RoundAwayFromZero}
+	rs := []Rounding{RoundNearestEven, RoundNearestAway, RoundTowardZero, RoundAwayFromZero, RoundToOdd}
 	var s64 float64
 	var s32 float32
 	if n := testing.AllocsPerRun(100, func() {

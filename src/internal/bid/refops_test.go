@@ -700,10 +700,19 @@ func (f *format) toFloat(x bits, mode bid.RoundingDirection, b binary) uint64 {
 	} else {
 		num.Lsh(num, uint(-t))
 	}
+	var m *big.Int
 	if mode == bid.Round05Up {
-		mode = bid.RoundTowardZero // a binary destination has no decimal last digit
+		// A binary destination has no decimal last digit; Round05Up's
+		// binary form is round-to-odd: truncate, then make an inexact
+		// result's last bit 1.
+		var inexact bool
+		m, inexact = roundQuo(num, den, a.neg, bid.RoundTowardZero)
+		if inexact && m.Bit(0) == 0 {
+			m.Add(m, bigOne)
+		}
+	} else {
+		m, _ = roundQuo(num, den, a.neg, mode)
 	}
-	m, _ := roundQuo(num, den, a.neg, mode)
 	if m.BitLen() > b.prec {
 		m.Rsh(m, 1)
 		t++
@@ -711,7 +720,7 @@ func (f *format) toFloat(x bits, mode bid.RoundingDirection, b binary) uint64 {
 	if t > b.emax-b.prec+1 {
 		toInf := true
 		switch normMode(mode) {
-		case bid.RoundTowardZero:
+		case bid.RoundTowardZero, bid.Round05Up:
 			toInf = false
 		case bid.RoundTowardPositive:
 			toInf = !a.neg

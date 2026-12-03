@@ -24,7 +24,7 @@ func floatFromBigMode(m bid.RoundingDirection) big.RoundingMode {
 	switch m {
 	case bid.RoundTiesToAway:
 		return big.ToNearestAway
-	case bid.RoundTowardZero, bid.Round05Up:
+	case bid.RoundTowardZero:
 		return big.ToZero
 	case bid.RoundAwayFromZero:
 		return big.AwayFromZero
@@ -45,7 +45,19 @@ func floatFromBigMode(m bid.RoundingDirection) big.RoundingMode {
 // at the same position as that of any value in [2^emin, 2^(emin+1)), so such
 // a value is rounded by adding 2^emin, rounding at full precision and
 // subtracting 2^emin again. Above the range, the overflow table applies.
+//
+// big.Float has no round-to-odd, Round05Up's binary form, so that is taken
+// from the two directed results: the value when they agree, as they do when
+// it is exact, and otherwise whichever has its last bit set.
 func floatFromOracle(neg bool, c *big.Int, q int, m bid.RoundingDirection, b binary) uint64 {
+	if m == bid.Round05Up {
+		toward := floatFromOracle(neg, c, q, bid.RoundTowardZero, b)
+		away := floatFromOracle(neg, c, q, bid.RoundAwayFromZero, b)
+		if toward == away || toward&1 == 1 {
+			return toward
+		}
+		return away
+	}
 	width := 1 + b.expBits + b.prec - 1
 	sign := b2u(neg) << (width - 1)
 	if c.Sign() == 0 {
@@ -93,7 +105,7 @@ func floatFromOracle(neg bool, c *big.Int, q int, m bid.RoundingDirection, b bin
 	if e > b.emax {
 		toInf := true
 		switch m {
-		case bid.RoundTowardZero, bid.Round05Up:
+		case bid.RoundTowardZero:
 			toInf = false
 		case bid.RoundTowardPositive:
 			toInf = !neg
@@ -163,10 +175,17 @@ func floatFromExpect(t *testing.T, f *format, c *big.Int, q int, b binary, neare
 		for _, m := range floatFromModes {
 			want := nearest
 			switch {
-			case m == bid.RoundTowardZero, m == bid.Round05Up, m == bid.RoundTowardPositive && neg, m == bid.RoundTowardNegative && !neg:
+			case m == bid.RoundTowardZero, m == bid.RoundTowardPositive && neg, m == bid.RoundTowardNegative && !neg:
 				want = toward
 			case m == bid.RoundTowardPositive || m == bid.RoundTowardNegative || m == bid.RoundAwayFromZero:
 				want = away
+			case m == bid.Round05Up:
+				// Round-to-odd: of the two neighbors, the one whose last
+				// bit is 1.
+				want = away
+				if toward&1 == 1 {
+					want = toward
+				}
 			}
 			if neg {
 				want |= signBit

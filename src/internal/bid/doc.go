@@ -159,8 +159,9 @@
 // decimal (ROUND_05UP) and IBM's decimal hardware ("round to prepare for
 // shorter precision") do. Its overflow delivers the largest finite value,
 // as round-down's does, and its value is 6. A conversion to a binary
-// floating-point format, which has no decimal last digit, rounds toward
-// zero in it.
+// floating-point format, which has no decimal last digit, rounds to odd in
+// it: an inexact result takes the neighbor whose last bit is 1, the binary
+// form of the same rule, with the same overflow.
 //
 // The first six values and their order are math/big's. A RoundingDirection
 // outside the seven behaves as RoundTiesToEven; it is not an error.

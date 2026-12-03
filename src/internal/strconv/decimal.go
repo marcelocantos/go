@@ -422,6 +422,10 @@ func (a *decimal) roundedInteger(r Rounding) uint64 {
 	case RoundAwayFromZero:
 		// a is trimmed, so a digit past the point is a non-zero fraction.
 		up = a.dp < a.nd || a.trunc
+	case RoundToOdd:
+		// Only an even n is incremented, so this never carries out of
+		// the significand.
+		up = (a.dp < a.nd || a.trunc) && n&1 == 0
 	default:
 		up = shouldRoundUp(a, a.dp)
 	}

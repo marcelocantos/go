@@ -16,6 +16,12 @@ import "math/bits"
 // the binary format. The directions are of the magnitude, so a caller holding
 // a rounding toward positive or negative infinity chooses between
 // RoundTowardZero and RoundAwayFromZero by the sign of the value.
+//
+// RoundToOdd leaves an exact value alone and takes the neighbor with an odd
+// significand otherwise, so an inexact result never ends in a 0 bit and is
+// never mistaken for a value that is exact, or a tie, at fewer bits. It is
+// the binary form of the General Decimal Arithmetic's round-05up, which
+// internal/bid passes on for a conversion to a binary format.
 type Rounding uint8
 
 const (
@@ -23,13 +29,14 @@ const (
 	RoundNearestAway                  // nearest, ties away from zero
 	RoundTowardZero                   // the neighbor of smaller magnitude
 	RoundAwayFromZero                 // the neighbor of larger magnitude
+	RoundToOdd                        // the neighbor whose significand is odd
 )
 
 // Float64FromCoeff returns (-1)^neg × (hi×2^64 + lo) × 10^exp10 rounded once,
 // in direction r, to float64. The result has float64's gradual underflow and
 // signed zeros. A value too large for the format gives the infinity of its
-// sign, or the largest finite magnitude under RoundTowardZero; the sign of a
-// zero coefficient is kept. Float64FromCoeff does not allocate.
+// sign, or the largest finite magnitude under RoundTowardZero and RoundToOdd;
+// the sign of a zero coefficient is kept. Float64FromCoeff does not allocate.
 //
 // Any 128-bit coefficient is accepted. Precondition: exp10 is small enough
 // that adding 39 to its magnitude does not overflow an int.
@@ -250,7 +257,7 @@ func coeffFloatBits(hi, lo uint64, exp10 int, neg bool, r Rounding, flt *floatIn
 	// The value is at least the power of ten above 2^(2^(expbits-1)), which
 	// is the first magnitude beyond every finite value of the format.
 	if log10Pow2(n-1)+exp10 > log10Pow2(1<<(flt.expbits-1)) {
-		if r == RoundTowardZero {
+		if r == RoundTowardZero || r == RoundToOdd {
 			return sign | (1<<flt.expbits-2)<<flt.mantbits | (1<<flt.mantbits - 1)
 		}
 		return sign | (1<<flt.expbits-1)<<flt.mantbits
@@ -258,7 +265,7 @@ func coeffFloatBits(hi, lo uint64, exp10 int, neg bool, r Rounding, flt *floatIn
 	// The value is below the power of ten under 2^(bias-mantbits), which is
 	// half the smallest subnormal.
 	if log10Pow2(n)+1+exp10 <= log10Pow2(flt.bias-int(flt.mantbits)) {
-		if r == RoundAwayFromZero {
+		if r == RoundAwayFromZero || r == RoundToOdd {
 			return sign | 1
 		}
 		return sign

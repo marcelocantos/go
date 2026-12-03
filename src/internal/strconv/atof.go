@@ -339,9 +339,10 @@ func (d *decimal) floatBits(flt *floatInfo, r Rounding) (b uint64, overflow bool
 		goto overflow
 	}
 	if d.dp < -330 {
-		// zero, or the smallest subnormal when rounding away from it
+		// zero, or the smallest subnormal when rounding away from it or
+		// to odd
 		mant = 0
-		if r == RoundAwayFromZero {
+		if r == RoundAwayFromZero || r == RoundToOdd {
 			mant = 1
 		}
 		exp = flt.bias
@@ -407,10 +408,11 @@ func (d *decimal) floatBits(flt *floatInfo, r Rounding) (b uint64, overflow bool
 	goto out
 
 overflow:
-	// ±Inf, or the largest finite magnitude when rounding toward zero
+	// ±Inf, or the largest finite magnitude when rounding toward zero or
+	// to odd
 	mant = 0
 	exp = 1<<flt.expbits - 1 + flt.bias
-	if r == RoundTowardZero {
+	if r == RoundTowardZero || r == RoundToOdd {
 		mant = 1<<flt.mantbits - 1
 		exp--
 	}
