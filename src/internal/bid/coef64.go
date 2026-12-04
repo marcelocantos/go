@@ -456,3 +456,9 @@ func cSplit64(c coef64) (hi, lo uint64) {
 func cWide64(m Uint128) wide64 {
 	return m
 }
+
+// cCoef64 returns the 128-bit value m as a coef64. Precondition: m fits
+// in 64 bits.
+func cCoef64(m Uint128) coef64 {
+	return m.Lo
+}

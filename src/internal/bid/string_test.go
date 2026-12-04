@@ -438,19 +438,28 @@ func FuzzRoundTrip(f *testing.F) {
 			want := x
 			switch v := fm.decode(x); {
 			case v.kind == notANumber:
-				// A NaN's character form is "NaN", which reads back as
-				// the canonical quiet NaN.
-				want = fm.encode(nan)
+				// A NaN's to-scientific-string form keeps its sign, its
+				// signaling bit and its payload, and reads back as the
+				// NaN made canonical.
+				want = fm.encode(v)
+				if v.signaling {
+					want = fm.signal(want)
+				}
 			case !fm.canonical(x):
 				// A non-canonical encoding reads back as the value it
 				// denotes.
 				want = fm.encode(v)
 			}
+			goWant := want
+			if fm.decode(x).kind == notANumber {
+				// Go's form of every NaN is "NaN", the canonical quiet NaN.
+				goWant = fm.encode(nan)
+			}
 			if back != want || st != bid.Exact {
 				t.Fatalf("%s: Parse(AppendSci(%#x) = %q) = %#x %s, want %#x Exact", fm.name, x, text, back, showStatus(st), want)
 			}
-			if goBack != want || goSt != bid.Exact {
-				t.Fatalf("%s: Parse(Append(%#x) = %q) = %#x %s, want %#x Exact", fm.name, x, goText, goBack, showStatus(goSt), want)
+			if goBack != goWant || goSt != bid.Exact {
+				t.Fatalf("%s: Parse(Append(%#x) = %q) = %#x %s, want %#x Exact", fm.name, x, goText, goBack, showStatus(goSt), goWant)
 			}
 		}
 	})

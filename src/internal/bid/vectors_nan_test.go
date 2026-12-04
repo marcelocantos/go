@@ -15,9 +15,11 @@ package bid_test
 // gives. Every other NaN mismatch fails.
 
 import (
+	"internal/bid"
 	"math"
 	"math/big"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -43,11 +45,7 @@ func vecNaN(f *format, s string) (x bits, ok bool) {
 	}
 	x = f.encode(value{kind: notANumber, neg: m[1] == "-", coeff: payload})
 	if m[2] != "" {
-		if f.width == 64 {
-			x.Lo |= 1 << 57
-		} else {
-			x.Hi |= 1 << 57
-		}
+		x = f.signal(x)
 	}
 	return x, true
 }
@@ -58,16 +56,14 @@ func vecNaN(f *format, s string) (x bits, ok bool) {
 // conversions whose NaN payloads the contract leaves alone (see "NaN
 // results" in the package documentation).
 const (
-	skipNaNChoice        = "dispute: of several NaN operands Intel propagates the first (z first for fma), the contract the first signaling one (as GDA and float64 on arm64 do)"
-	skipNaNScaled        = "dispute: Intel scales a NaN payload by 10^18 between decimal64 and decimal128; the contract keeps its integer value"
-	skipNaNBinary        = "contract: conversion between binary and decimal floating point gives the canonical NaN (payloads across radices are out of scope)"
-	skipNaNParse         = "contract: Parse reads every NaN as the canonical quiet NaN (sign, signaling and payload in the character form are out of scope)"
-	skipNaNText          = "contract: the character form of every NaN is NaN (sign, signaling and payload in the character form are out of scope)"
-	skipNaNPayloadSyntax = "contract: Parse rejects a NaN payload with Syntax (payloads in the character form are out of scope)"
-	skipNaNMalformed     = "contract: a string outside the grammar gives the canonical NaN with Syntax (Intel reads it as another NaN)"
-	skipNaNTotalOrder    = "contract: decimal128 BID TotalOrder ignores the signaling bit and payload of NaNs of one sign"
-	skipGDAAbsNaN        = "op: GDA abs is arithmetic on a NaN (made quiet, sign kept); the contract's Abs is IEEE 754 abs, which copies the bits with the sign clear"
-	noteUnorderedNaN     = "result matches; Compare reports unordered and returns no NaN, so the NaN's payload is not compared"
+	skipNaNChoice      = "dispute: of several NaN operands Intel propagates the first (z first for fma), the contract the first signaling one (as GDA and float64 on arm64 do)"
+	skipNaNScaled      = "dispute: Intel scales a NaN payload by 10^18 between decimal64 and decimal128; the contract keeps its integer value"
+	skipNaNBinary      = "contract: conversion between binary and decimal floating point gives the canonical NaN (payloads across radices are out of scope)"
+	skipNaNMalformed   = "contract: a string outside the grammar gives the canonical NaN with Syntax (Intel reads it as another NaN)"
+	skipNaNPayloadSize = "contract: a NaN payload too large for the format reads as zero, keeping the sign and the signaling bit (GDA reports Conversion_syntax)"
+	skipNaNTotalOrder  = "contract: decimal128 BID TotalOrder ignores the signaling bit and payload of NaNs of one sign"
+	skipGDAAbsNaN      = "op: GDA abs is arithmetic on a NaN (made quiet, sign kept); the contract's Abs is IEEE 754 abs, which copies the bits with the sign clear"
+	noteUnorderedNaN   = "result matches; Compare reports unordered and returns no NaN, so the NaN's payload is not compared"
 )
 
 // gdaAbsDivergence reports skipGDAAbsNaN for a GDA abs vector of the NaN x
@@ -159,7 +155,7 @@ func nanScaleDivergence(f *format, from *format, x, want, got bits) string {
 
 // canonicalNaNDivergence reports reason when the vector expects a NaN other
 // than the canonical quiet NaN and the target returned the canonical NaN of
-// format f: the out-of-scope conversions skipNaNBinary and skipNaNParse.
+// format f: the out-of-scope conversion skipNaNBinary, and skipNaNMalformed.
 func canonicalNaNDivergence(f *format, want, got bits, reason string) string {
 	canon := f.encode(nan)
 	if got == canon && want != canon && f.decode(want).kind == notANumber {
@@ -184,13 +180,24 @@ func binaryNaNDivergence(n int, want, got uint64) string {
 	return ""
 }
 
-// textNaNDivergence reports skipNaNText when the vector expects a NaN word
-// other than NaN and the target wrote NaN.
-func textNaNDivergence(want, got string) string {
-	if got == "NaN" && want != "NaN" && vecNaNText.MatchString(want) {
-		return skipNaNText
+// nanPayloadSizeDivergence reports skipNaNPayloadSize when s is a NaN word
+// whose payload has prec significant digits or more, the target read it
+// exactly as the contract requires (the NaN with the word's sign and
+// signaling bit and payload zero, Status Exact), and the vector expects
+// GDA's result for it, NaN with Conversion_syntax.
+func nanPayloadSizeDivergence(f *format, s, want string, syntax bool, got bits, st bid.Status) string {
+	m := vecNaNText.FindStringSubmatch(s)
+	if m == nil || len(strings.TrimLeft(m[3], "0")) < f.prec || want != "NaN" || !syntax || st != bid.Exact {
+		return ""
 	}
-	return ""
+	x := f.encode(value{kind: notANumber, neg: m[1] == "-"})
+	if m[2] != "" {
+		x = f.signal(x)
+	}
+	if got != x {
+		return ""
+	}
+	return skipNaNPayloadSize
 }
 
 // TestNaNDivergences checks that the NaN excuses of the published-vector
@@ -263,15 +270,15 @@ func TestNaNDivergences(t *testing.T) {
 		}
 	}
 
-	// canonicalNaNDivergence, binaryNaNDivergence, textNaNDivergence.
+	// canonicalNaNDivergence and binaryNaNDivergence.
 	canon := dec64.encode(nan)
-	if got := canonicalNaNDivergence(dec64, n(dec64, "sNaN"), canon, skipNaNParse); got != skipNaNParse {
+	if got := canonicalNaNDivergence(dec64, n(dec64, "sNaN"), canon, skipNaNMalformed); got != skipNaNMalformed {
 		t.Errorf("canonicalNaNDivergence(sNaN, canonical) = %q", got)
 	}
-	if got := canonicalNaNDivergence(dec64, n(dec64, "sNaN"), n(dec64, "NaN1"), skipNaNParse); got != "" {
+	if got := canonicalNaNDivergence(dec64, n(dec64, "sNaN"), n(dec64, "NaN1"), skipNaNMalformed); got != "" {
 		t.Errorf("canonicalNaNDivergence(sNaN, NaN1) = %q", got)
 	}
-	if got := canonicalNaNDivergence(dec64, one, canon, skipNaNParse); got != "" {
+	if got := canonicalNaNDivergence(dec64, one, canon, skipNaNMalformed); got != "" {
 		t.Errorf("canonicalNaNDivergence(1, canonical) = %q", got)
 	}
 	if got := binaryNaNDivergence(64, 0x7ff8000000000001, 0x7ff8000000000000); got != skipNaNBinary {
@@ -283,13 +290,29 @@ func TestNaNDivergences(t *testing.T) {
 	if got := binaryNaNDivergence(64, 0x7ff8000000000001, 0xfff8000000000000); got != "" {
 		t.Errorf("binaryNaNDivergence(non-canonical got) = %q", got)
 	}
-	if got := textNaNDivergence("-NaN12", "NaN"); got != skipNaNText {
-		t.Errorf("textNaNDivergence(-NaN12, NaN) = %q", got)
-	}
-	if got := textNaNDivergence("-NaN12", "-NaN"); got != "" {
-		t.Errorf("textNaNDivergence(-NaN12, -NaN) = %q", got)
-	}
-	if got := textNaNDivergence("1", "NaN"); got != "" {
-		t.Errorf("textNaNDivergence(1, NaN) = %q", got)
+
+	// nanPayloadSizeDivergence: only a payload of 34 digits or more, read
+	// as the contract reads it, against GDA's NaN with Conversion_syntax.
+	big34 := "1234567890123456787234561234567890"
+	sNaN := n(dec128, "sNaN")
+	for _, c := range []struct {
+		s, want string
+		syntax  bool
+		got     bits
+		st      bid.Status
+		reason  string
+	}{
+		{"sNaN" + big34, "NaN", true, sNaN, bid.Exact, skipNaNPayloadSize},
+		{"-sNaN00" + big34, "NaN", true, n(dec128, "-sNaN"), bid.Exact, skipNaNPayloadSize},
+		{"sNaN" + big34[1:], "NaN", true, sNaN, bid.Exact, ""},         // 33 digits fit
+		{"sNaN" + big34, "NaN", true, n(dec128, "NaN"), bid.Exact, ""}, // signaling bit lost
+		{"sNaN" + big34, "NaN", true, sNaN, bid.Syntax, ""},
+		{"sNaN" + big34, "NaN", false, sNaN, bid.Exact, ""},
+		{"sNaN" + big34, "sNaN", true, sNaN, bid.Exact, ""},
+		{"sNaN72.45", "NaN", true, sNaN, bid.Exact, ""},
+	} {
+		if got := nanPayloadSizeDivergence(dec128, c.s, c.want, c.syntax, c.got, c.st); got != c.reason {
+			t.Errorf("nanPayloadSizeDivergence(%q, %q, %v, %#x, %v) = %q, want %q", c.s, c.want, c.syntax, c.got, c.st, got, c.reason)
+		}
 	}
 }
