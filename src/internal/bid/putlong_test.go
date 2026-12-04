@@ -142,8 +142,9 @@ func TestLong128(t *testing.T) {
 
 // TestEightQuads checks eightQuads against eightASCII, which TestEightASCII
 // checks against the division loop, for every value below 10^8 (a stride of
-// 7919 under -short), and the tables it and the exponent read against the
-// digits of each index.
+// 7919 under -short), first with quadTab emptied, so that each entry is
+// computed and written as it is first read, and then with it full; and the
+// tables it and the exponent read against the digits of each index.
 func TestEightQuads(t *testing.T) {
 	for p, w := range bid.PairTab {
 		want := uint16(0)
@@ -154,23 +155,45 @@ func TestEightQuads(t *testing.T) {
 			t.Fatalf("pairTab[%d] = %#04x, want %#04x", p, w, want)
 		}
 	}
-	for n, w := range bid.QuadTab {
-		if want := uint32('0'+n/1000) | uint32('0'+n/100%10)<<8 | uint32('0'+n/10%10)<<16 | uint32('0'+n%10)<<24; w != want {
-			t.Fatalf("quadTab[%d] = %#08x, want %#08x", n, w, want)
+	quad := func(n int) uint32 {
+		return uint32('0'+n/1000) | uint32('0'+n/100%10)<<8 | uint32('0'+n/10%10)<<16 | uint32('0'+n%10)<<24
+	}
+	for n := range bid.QuadTab {
+		if got, want := bid.QuadOf(uint64(n)), quad(n); got != want {
+			t.Fatalf("quadOf(%d) = %#08x, want %#08x", n, got, want)
 		}
 	}
 	step := uint64(1)
 	if testing.Short() {
 		step = 7919
 	}
+	// Other tests may format at the same time; emptying the table under
+	// them is safe for the reason it is safe to fill it under them.
+	*bid.QuadTab = [len(bid.QuadTab)]uint32{}
+	if _, written := bid.EightQuads(12345678); written != 0 {
+		t.Fatal("eightQuads reads an emptied table as written")
+	}
+	// fillQuads fills the whole table on every call, so it is checked on
+	// the stride; its entries are quadOf's, checked above for every index.
+	for v := uint64(0); v < 100_000_000; v += 7919 {
+		if got, want := bid.FillQuads(v), bid.EightASCII(v); got != want {
+			t.Fatalf("fillQuads(%d) = %#016x, want %#016x", v, got, want)
+		}
+	}
+	for n, w := range bid.QuadTab {
+		if w != quad(n) {
+			t.Fatalf("quadTab[%d] = %#08x after fillQuads, want %#08x", n, w, quad(n))
+		}
+	}
 	for v := uint64(0); v < 100_000_000; v += step {
-		if got, want := bid.EightQuads(v), bid.EightASCII(v); got != want {
-			t.Fatalf("eightQuads(%d) = %#016x, want %#016x", v, got, want)
+		got, written := bid.EightQuads(v)
+		if want := bid.EightASCII(v); written == 0 || got != want {
+			t.Fatalf("eightQuads(%d) = %#016x, %#08x, want %#016x and written", v, got, written, want)
 		}
 	}
 	for _, v := range []uint64{0, 9, 10, 99, 100, 9_999, 10_000, 19_999, 999_999, 1_000_000, 99_990_000, 99_999_999} {
-		if got, want := bid.EightQuads(v), bid.EightASCII(v); got != want {
-			t.Fatalf("eightQuads(%d) = %#016x, want %#016x", v, got, want)
+		if got, written := bid.EightQuads(v); written == 0 || got != bid.EightASCII(v) {
+			t.Fatalf("eightQuads(%d) = %#016x, %#08x, want %#016x and written", v, got, written, bid.EightASCII(v))
 		}
 	}
 }
@@ -267,6 +290,37 @@ func checkFixed(t *testing.T, x bits, v value) {
 	for i := got; i < len(buf); i++ {
 		if buf[i] != '#' {
 			t.Fatalf("PutLongFixed128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, got, ref)
+		}
+	}
+}
+
+// TestLong128UnwrittenExponent checks that PutLong128 formats an exponent
+// whose quadTab entry is not yet written while the entries of its
+// coefficient are, as when another goroutine is partway through filling
+// the table: the exponent's entry is tested on its own and filled.
+func TestLong128UnwrittenExponent(t *testing.T) {
+	f := dec128
+	c := big.NewInt(123_456_789) // its lanes read quadTab[0], [1], [2345] and [6789]
+	n := len(c.String())
+	for _, e := range []int{7, 99, 100, 999, 1000, 6119, -7, -99, -100, -999, -1000, -6168} {
+		exp := e - (n - 1)
+		if exp < f.minExp || exp > f.maxExp {
+			t.Fatalf("exponent %d is outside decimal128", e)
+		}
+		ae := max(e, -e)
+		for _, neg := range []bool{false, true} {
+			x := f.encode(value{kind: finite, neg: neg, coeff: c, exp: exp})
+			ref := f.formatGo(x)
+			if !strings.Contains(ref, "e") {
+				t.Fatalf("%s has no exponent", ref)
+			}
+			bid.FillQuads(0)
+			bid.QuadTab[ae] = 0
+			var buf [bid.LongLen128]byte
+			sign, exp, c := bid.LongParts128(x)
+			if got := buf[:bid.PutLong128(&buf, sign, exp, c)]; string(got) != ref {
+				t.Fatalf("PutLong128(%s) with quadTab[%d] unwritten = %q, want %q", hex128(x), ae, got, ref)
+			}
 		}
 	}
 }

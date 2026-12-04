@@ -34,6 +34,8 @@ var (
 	EightASCII         = eightASCII
 	EightQuads         = eightQuads
 	QuadTab            = &quadTab
+	QuadOf             = quadOf
+	FillQuads          = fillQuads
 	PairTab            = pairTab
 	WriteDigits        = writeDigits
 	WriteWordDigits    = writeWordDigits

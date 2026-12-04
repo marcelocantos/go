@@ -102,6 +102,7 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 	var d [longDigits]byte
 	var l uint64
 	var n int
+	written := ^uint32(0) // the AND of the quadTab entries read
 	wide := c.Hi != 0 || c.Lo >= e16
 	if !wide {
 		// Sixteen digits or fewer: two lanes, and nothing reads the
@@ -140,14 +141,26 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 		hq := q1 / e8
 		h2 := hq / e8
 		putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[h2&127])<<48)
-		putLane(&d, 8, eightQuads(hq-h2*e8))
-		putLane(&d, 16, eightQuads(q1-hq*e8))
+		w8, m8 := eightQuads(hq - h2*e8)
+		putLane(&d, 8, w8)
+		w16, m16 := eightQuads(q1 - hq*e8)
+		putLane(&d, 16, w16)
+		written = m8 & m16
 		n = cDigits128(c)
 	}
 	l1 := l / e8
-	putLane(&d, 24, eightQuads(l1))
-	last := eightQuads(l - l1*e8)
+	w24, m24 := eightQuads(l1)
+	putLane(&d, 24, w24)
+	last, m32 := eightQuads(l - l1*e8)
 	putLane(&d, 32, last)
+	if written&m24&m32 == 0 {
+		// An entry of quadTab read was not yet written: fill the table,
+		// after which this goroutine reads its own writes, and start
+		// again. One test covers the four lanes, since no written entry
+		// has a zero AND with another.
+		fillQuads(0)
+		return putLong128(buf, sign, exp, c, fixed)
+	}
 
 	z := uint(40 - n) // where the digits start in d
 	e := exp + n - 1  // the exponent of the leading digit
@@ -183,18 +196,26 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 		putEightAt(b, s1-8, last)
 		neg := uint(e) >> intSign
 		ae := (uint(e) ^ -neg) + neg
+		// The exponent's quadTab entry. The lanes above found theirs
+		// written, but another goroutine may still be filling the
+		// table, so this entry is tested on its own. The bounds check
+		// stands and is never taken: ae is at most 6176.
+		q := quadTab[ae]
+		if q == 0 {
+			fillQuads(0)
+			q = quadTab[ae]
+		}
 		if ae < 100 {
 			// Two digits, which is every exponent a coefficient
 			// meets unless its value is far from one: the last two
 			// characters of its quadTab entry.
-			putFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|quadTab[ae]&^0xFFFF)
+			putFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|q&^0xFFFF)
 			return int(sign + s1 + 4)
 		}
-		// Three digits or four, at most 6176: its quadTab entry, less
-		// the leading zero of three. The bounds check stands and is
-		// never taken.
+		// Three digits or four: its quadTab entry, less the leading
+		// zero of three.
 		k := 3 + (999-ae)>>intSign
-		sfx := uint64('e') | uint64('+'+2*neg)<<8 | uint64(quadTab[ae])>>(8*(4-k)&63)<<16
+		sfx := uint64('e') | uint64('+'+2*neg)<<8 | uint64(q)>>(8*(4-k)&63)<<16
 		putFourAt(b, s1, uint32(sfx))
 		putTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
 		return int(sign + s1 + 2 + k)
@@ -259,15 +280,59 @@ var pairTab = [128]uint16{
 // 2^45 / 10^4 and the product below 2^64. The halves are below 10^4 for a v
 // below 10^8, which the compiler cannot see: the two bounds checks stand,
 // and are never taken. TestEightQuads checks every value below 10^8
-// against eightASCII, and the table against the digits of each index.
+// against eightASCII, with the table empty and full, and the table against
+// the digits of each index.
 //
 // A table of pairs of digits, 200 bytes, did this with three quotients and
 // four loads; quadTab is 40 KB and takes one quotient and two loads. See
 // "Digit conversion" in the package documentation for what that bought and
 // where it was measured.
-func eightQuads(v uint64) uint64 {
+//
+// written is the AND of the two entries read, zero when either is not
+// yet written (see quadTab): an unwritten entry is zero, and no AND of
+// written ones is, each being four characters, so a caller may AND those
+// of several calls and test once. On zero the caller takes fillQuads(v)
+// for the word. The test is the caller's, not a call here, so that
+// eightQuads stays within the inlining budget.
+func eightQuads(v uint64) (w uint64, written uint32) {
 	a := v * 3518437209 >> 45
-	return uint64(quadTab[a]) | uint64(quadTab[v-a*10000])<<32
+	hi, lo := quadTab[a], quadTab[v-a*10000]
+	return uint64(hi) | uint64(lo)<<32, hi & lo
+}
+
+// quadTab[n] is the four characters of n, below 10^4, with leading zeros,
+// the thousands in the low byte: four digits as putEight stores them. It
+// is not a literal but filled by the first call that finds it empty
+// (fillQuads): zero-valued, it takes no space in the binary, where as a
+// literal it was 40,000 bytes of every program that imports fmt, which
+// formats decimals, whether or not the program uses them.
+//
+// Goroutines may fill it at once. They write the same values, each entry
+// is one aligned word, and a reader sees either zero or the entry and
+// computes the digits itself on zero, so no order between the writes and
+// the reads is needed. The package is one of the runtime's, which the race
+// detector does not instrument (cmd/internal/objabi). The runtime prints
+// decimals before any package is initialized; a zero-valued table needs no
+// initialization, and filling it takes no lock and allocates nothing.
+var quadTab [10000]uint32
+
+// fillQuads fills quadTab and returns eightQuads(v)'s word, computed from
+// pairTab: it is the path of a call that read an entry not yet written.
+//
+//go:noinline
+func fillQuads(v uint64) uint64 {
+	for n := range quadTab {
+		quadTab[n] = quadOf(uint64(n))
+	}
+	a := v * 3518437209 >> 45
+	return uint64(quadOf(a)) | uint64(quadOf(v-a*10000))<<32
+}
+
+// quadOf returns quadTab's entry for n, below 10^4, from pairTab: for n
+// below 43,699, n / 100 = (n × 5243) >> 19.
+func quadOf(n uint64) uint32 {
+	q := n * 5243 >> 19
+	return uint32(pairTab[q&127]) | uint32(pairTab[(n-q*100)&127])<<16
 }
 
 // loadEightAt returns the word putEightAt stores at d[o:o+8].

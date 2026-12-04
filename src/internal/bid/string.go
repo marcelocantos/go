@@ -176,7 +176,10 @@ var shortLimit = [1 - shortMinExp]uint64{shortCoeff, shortCoeff, shortCoeff, 10_
 // value; they bound each store for the compiler, which then needs no
 // check. See "Digit conversion" in the package documentation.
 func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
-	w := eightQuads(c)
+	w, written := eightQuads(c)
+	if written == 0 {
+		w = fillQuads(c)
+	}
 	// Significant digits, one for a zero coefficient: c|1 has the digit
 	// count of c, because an even c is not one below a power of ten. The
 	// count comes from the coefficient, not from the zero bytes of w,
@@ -229,7 +232,10 @@ func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
 // digit unless the sign is set), the head at sign and the tail at
 // sign+total-8, which overlap and cover every such length.
 func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w := eightQuads(c)
+	w, written := eightQuads(c)
+	if written == 0 {
+		w = fillQuads(c)
+	}
 	lead := (frac - 6) & 7 // "0." and the zeros, 2 to 7 bytes
 	head = 0x3030_3030_3030_2E30&(1<<(8*lead)-1) | w<<(8*lead)
 	return head, w, frac + 2
@@ -247,7 +253,10 @@ func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 // inside the form. Those stores cover a total of up to nine: frac from 0
 // to 7. The fixed form at eight places or more is FixedForm128's.
 func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w := eightQuads(c)
+	w, written := eightQuads(c)
+	if written == 0 {
+		w = fillQuads(c)
+	}
 	n := uint(cDigits64(c | 1))
 	shown := max(n, frac+1)
 	dot := (frac + 7) >> 3

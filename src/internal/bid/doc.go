@@ -2635,6 +2635,23 @@
 // 17.7 to 14.7, short values 15.5 to 14.2 and in no pattern 17.1 to 15.5,
 // no row up.
 //
+// The table is not a literal (2026-12-04). As one it was 40,000 bytes of
+// every program that imports fmt, which reaches the decimal formatters
+// whether or not the program uses decimals. It is zero-valued, which takes
+// no space in the binary, and the first call that reads an entry still
+// zero fills it from the table of pairs (fillQuads, about 10,000 short
+// steps, once). Each read tests the AND of its two entries, which no
+// written pair makes zero, and a caller takes fillQuads on zero. The test
+// is in eightQuads's callers, since a call inside eightQuads would take it
+// past the inlining budget, and putLong128 makes it once for all its
+// reads. FixedForm128, the fixed form below one at 8 to 13 places, no
+// longer inlines for it. Against the table as a literal (Apple M4 Max, ten
+// interleaved rounds), a hello world that imports fmt is 32,944 bytes
+// smaller, the formatting rows are 3.1% slower on the geometric mean
+// (1.3 to 3.9% each, 9% on shuffled 34-digit values) and FixedForm128 34%
+// (1.70 to 2.28 ns). With the table filled at startup and no tests the
+// rows were unchanged, so the cost is the tests.
+//
 // # Examined and left
 //
 // What a last survey of every row found that was not changed, with the
