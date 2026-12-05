@@ -333,8 +333,10 @@ package bid_test
 //
 // Cairo. The files are those of the page's six decimal128 sets
 // (2011_09_d128_add, 2011_10_d128_mul, 2011_09_d128_fma, 2011_04_d128_div,
-// 2011_11_d128_div and 2011_04_d128_sqrt), unpacked into one directory; each
-// file is named after its set and a coverage model, as in
+// 2011_11_d128_div and 2011_04_d128_sqrt) and seven decimal64 sets
+// (2010_07_d64_add, 2010_07_d64_mul, 2010_07_d64_fma, 2011_02_d64_fma,
+// 2011_03_d64_div, 2011_10_d64_div and 2011_03_d64_sqrt), unpacked into one
+// directory; each file is named after its set and a coverage model, as in
 // 2011_04_d128_div_sticky.txt. They are in FPgen's syntax (the thesis's
 // Appendix A), with no header and no traps field, and run as FPgen's
 // vectors do, with three additions. The rounding code h> is nearest away,
@@ -363,7 +365,13 @@ package bid_test
 // 2011_09_d128_fma_type4.txt overwritten by a run of #, and one in
 // 2011_04_d128_sqrt_type1.txt, a square root with no operand. Read
 // unchanged, two of them are skipped as malformed and the third, which does
-// not begin with an operation, is not a vector.
+// not begin with an operation, is not a vector. Some decimal64 files have
+// CRLF line endings, and 19 of their lines have lost their beginning (the
+// operation, the rounding code and part of the first operand); they do not
+// begin with an operation and are not vectors either. One decimal64 vector
+// has a wrong expected result (2010_07_d64_fma_type3.txt:37946, a fused
+// multiply-add whose result is off by a factor of about 10^15) and is
+// skipped as erroneous; see fpgenErroneous.
 //
 // # Running it
 //
@@ -2835,6 +2843,14 @@ type fpgenVector struct {
 	bad    string // non-empty: the line is not a well-formed vector, for this reason
 }
 
+// fpgenErroneous holds the FPgen and Cairo vectors whose expected result is
+// wrong in the published file, keyed by the line's fields joined by single
+// spaces (fpgenVector.text), each with the file, the line number and the
+// justification. They are skipped, and counted under their reason.
+var fpgenErroneous = map[string]string{
+	"d64*+ > -5064047626626594E276 +9999999999990028E64 +1E-398 -> -4131706727960463E341 x": "erroneous vector 2010_07_d64_fma_type3.txt:37946: a·b + c rounded toward positive is -5064047626621544E356 (Python's decimal agrees); the file's result is smaller by a factor of about 10^15. The file matches its published md5 sum",
+}
+
 var (
 	// fpgenOp matches the operation field: a format prefix (b for binary,
 	// d for decimal, with the width) and the operation's symbol.
@@ -3178,6 +3194,9 @@ func fpgenReason(role, why string) string {
 func evalFPgen(im impl, v *fpgenVector) vecOutcome {
 	if v.bad != "" {
 		return vecSkip(v.bad)
+	}
+	if why, ok := fpgenErroneous[v.text]; ok {
+		return vecSkip(why)
 	}
 	m := fpgenOp.FindStringSubmatch(v.op)
 	var f *format
@@ -3922,6 +3941,10 @@ func TestFPgenLineParser(t *testing.T) {
 		// third does not begin with an operation and is not a vector).
 		{"d128V =0 -> Q i", "malformed line: not one operand"},
 		{"d128*+ > +135611477298866693835828130923706###", "malformed line: no ->"},
+		// An upstream Cairo vector with a wrong expected result, and the
+		// same operation with the correct one.
+		{"d64*+ > -5064047626626594E276 +9999999999990028E64 +1E-398 -> -4131706727960463E341 x", "erroneous vector 2010_07_d64_fma_type3.txt:37946"},
+		{"d64*+ > -5064047626626594E276 +9999999999990028E64 +1E-398 -> -5064047626621544E356 x", pass},
 		{"d64+ =0 +1e0 +2e0 -> +3e0 x junk", "malformed line: fields after"},
 		{"d64+ =0 +1e0 +2e0 -> +3e0 q", "malformed line: the flags field"},
 		{"d64+ =0 1e0 +2e0 -> +3e0", "malformed line: a decimal"},
