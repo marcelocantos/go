@@ -37,21 +37,28 @@ today, the lowering per target, and the proposed op.
 | int64, uint64 → decimal128 | `:2997` | `ubdIntConv` (`bid.go:648`) | `DPDFromInt64To128`; `dpdFromUint64` (`dpd.go:431`, add of 2^64) | `di64tod128`, `du64tod128` | `CvtInt64to128D`, `CvtUint64to128D` |
 | decimal128 → int64, uint64 | `:2997` | `ubdIntConv`, inline with a call fallback (`ubdEarlyExit`, `bid.go:698`) | `DPDToInt64From128` + NaN select; `dpdToUint64` (`dpd.go:410`: DRINTNQ, DSUBQ, two DCTFIXQ) | `dd128toi64`, `dd128tou64` | `Cvt128DtoInt64`, `Cvt128DtoUint64` |
 | float32, float64 ↔ decimal128 | `:2997` | `softDecimalCall` | `softDecimalCall` | `softDecimalCall` | `Cvt32Fto128D`, `Cvt64Fto128D`, `Cvt128Dto32F`, `Cvt128Dto64F` (calls on every target) |
-| Round, RoundToEven, Trunc, Floor, Ceil (`math/decimal`, decimal128 shape); `internal/decimal.integral128` | intrinsics (`intrinsics.go:146`, `:173`; ppc64le `:194`, `:211`) | `bidRounding` (`bid_round.go:32`): level paths, table loads, kernel call | `dpdRounding` (`dpd.go:552`): `DPDRoundToIntegral128` for a constant direction, else a call | not intrinsified: an ordinary call | `RoundToIntegral128D x dir` |
-| Quantize (`math/decimal`, decimal128 shape); `internal/decimal.quantize128` | intrinsics (`intrinsics.go:146`, `:186`; ppc64le `:197`, `:217`) | `bidRounding` | `dpdRounding`: `DPDQuantize128` / `…DRN128` / `…VarDRN128`, call when y is a NaN (`ubdEarlyExit`) | not intrinsified | `Quantize128D x y dir` |
+| Round, RoundToEven, Trunc, Floor, Ceil (`math/decimal`, decimal128 shape); `internal/decimal.integral128` | intrinsics (`intrinsics.go:146`, `:173`; ppc64le `:194`, `:211`) | `bidRounding` (`bid_round.go:32`): level paths, table loads, kernel call | `dpdRounding` (`dpd.go:552`): `DPDRoundToIntegral128` for a constant direction, else a call | not intrinsified: an ordinary call | deferred (§3) |
+| Quantize (`math/decimal`, decimal128 shape); `internal/decimal.quantize128` | intrinsics (`intrinsics.go:146`, `:186`; ppc64le `:197`, `:217`) | `bidRounding` | `dpdRounding`: `DPDQuantize128` / `…DRN128` / `…VarDRN128`, call when y is a NaN (`ubdEarlyExit`) | not intrinsified | deferred (§3) |
 
 Integer conversions: ssagen widens the integer operand to int64 or uint64
 before the decimal code and truncates the result after (`ssa.go:2999–3020`,
 `decTrunc`). That stays in ssagen; the ops take and give 64-bit integers.
 
-## 3. Not decimal128-typed (outside the op set)
+## 3. Outside the op set
+
+- **Library functions, the rounding intrinsics included** (Round,
+  RoundToEven, Trunc, Floor, Ceil, Quantize, and every other math/decimal
+  decimal128 function): deferred, all or none, to a later phase with its
+  own survey. Until then `bidRounding` and `dpdRounding` stay in ssagen as
+  they are. The op set below covers the language constructs only.
 
 - **internal/bid DPD functions on `Uint128`** (`intrinsics.go:223–272`,
   ppc64le only): class tests, SameQuantum, Signbit, total-order helpers,
   biased exponent, BCD, Logb, Abs/Copysign words. Their operands are
   `Uint128` structs holding native DPD, not decimal128 values. They already
-  emit the whole-value DPD ops through `dpdOfUint128`; under the plan they
-  stay as they are, as target ops emitted directly by ssagen.
+  emit the whole-value DPD ops through `dpdOfUint128` and stay as they are
+  until the library phase, which would replace them with math/decimal-level
+  ops.
 - **print** of a decimal128: a runtime call built in walk
   (`walk/builtin.go:724`).
 - **Hashing**: the runtime's `d128hash` (`reflectdata/alg.go:60`, `:177`).
@@ -74,8 +81,8 @@ the call helpers.
 ## 5. What the emitters need from ssagen
 
 Counted in `bid.go`, `bid_round.go`, `ubd_level3.go` and `dpd.go`,
-including the decimal64 code they share. This is the builder interface of
-step 1.
+including the decimal64 code they share. This is what the pass's own
+helpers must provide once the decimal128 code moves there (step 2).
 
 | Need | ssagen today | Uses |
 |---|---|---|
@@ -98,11 +105,10 @@ state at the insertion point serves.
 ## 6. Decisions ssagen makes from SSA values today
 
 These move into the pass, where the values are the same or better known
-(after `opt` and inlining):
+(after `opt` and inlining). The constant rounding direction tests
+(`dpd.go:560`, `:572`, `bid_round.go:46`) belong to the deferred library
+phase.
 
-- **Constant rounding direction** (`dpd.go:560`, `:572`, and
-  `bid_round.go:46`): `mode.Op == OpConst8` picks the instruction or inline
-  path; otherwise a call.
 - **Zero constant operand** of a comparison (`bidConstZero`, `bid.go:49`).
 - **Constant operands** in general (`bid.go:58`): `Decimal128Make` of two
   `Const64`.
@@ -111,15 +117,15 @@ These move into the pass, where the values are the same or better known
 
 1. **decimal64 shares the emitters.** `bidRounding`, `softDecimalOp`,
    `softDecimalCall`, `decimalOp`, `dpdConv`, `dpdMinMax` and the
-   zero-comparison code serve both widths. With decimal64 staying in
-   ssagen, step 1's builder interface is what lets the same code run from
-   ssagen (decimal64) and from the pass (decimal128).
+   zero-comparison code serve both widths. decimal64 is an independent type
+   handled independently of decimal128, so step 1 separates each shared
+   function into a decimal64 and a decimal128 version in ssagen, with
+   byte-for-byte identical output; step 2 moves only the decimal128
+   versions into the pass.
 2. **Rounding intrinsics exist only on some targets.** arm64/amd64 register
    `bidRounding`, ppc64le `dpdRounding`; other targets call the
-   internal/decimal function. With `RoundToIntegral128D` and
-   `Quantize128D`, the intrinsic can be registered on every target and
-   expand to that same call there, or stay unregistered elsewhere. Open:
-   which.
+   internal/decimal function. Deferred with the other library functions
+   (§3).
 3. **walk treats decimal operations as calls** on every non-DPD target
    (`walk/walk.go:397–407`, `mayCall`), so it evaluates them into
    temporaries before they appear in a call's arguments. That remains
@@ -139,6 +145,6 @@ These move into the pass, where the values are the same or better known
 `Add128D`, `Sub128D`, `Mul128D`, `Div128D`, `Eq128D`, `Less128D`,
 `Leq128D`, `Min128D`, `Max128D`, `Cvt64Dto128D`, `Cvt128Dto64D`,
 `CvtInt64to128D`, `CvtUint64to128D`, `Cvt128DtoInt64`, `Cvt128DtoUint64`,
-`Cvt32Fto128D`, `Cvt64Fto128D`, `Cvt128Dto32F`, `Cvt128Dto64F`,
-`RoundToIntegral128D`, `Quantize128D`, plus the existing `Neg128D`. All
-pure: no memory argument, no memory result.
+`Cvt32Fto128D`, `Cvt64Fto128D`, `Cvt128Dto32F`, `Cvt128Dto64F`, plus the
+existing `Neg128D`: the language constructs. All pure: no memory argument,
+no memory result.
