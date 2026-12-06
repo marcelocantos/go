@@ -73,18 +73,11 @@ func (d *dexp) dpdCompare128(op dcmp, x, y *ssa.Value) *ssa.Value {
 	return d.newValue2(dop, types.Types[types.TBOOL], xn, yn)
 }
 
-// softCompare128 calls the runtime's comparison, passing each operand as
-// its two words, high first, the high word XORed with that of the native
-// encoding of 0E+0 (ssagen's softDecimalCall128).
+// softCompare128 calls the runtime's comparison, the operands passed as
+// BID words (softArgs128).
 func (d *dexp) softCompare128(op dcmp, x, y *ssa.Value) *ssa.Value {
 	name := map[dcmp]string{dcmpEQ: "deq128", dcmpLT: "dlt128", dcmpLE: "dle128"}[op]
-	u64 := types.Types[types.TUINT64]
-	zero128Hi := d.constInt64(u64, int64(ir.DecimalZero128Hi()))
-	var args []*ssa.Value
-	for _, a := range []*ssa.Value{x, y} {
-		hi := d.newValue2(ssaop.OpXor64, u64, d.newValue1(ssaop.OpDecimal128Hi, u64, a), zero128Hi)
-		args = append(args, hi, d.newValue1(ssaop.OpDecimal128Lo, u64, a))
-	}
+	args := append(d.softArgs128(x), d.softArgs128(y)...)
 	return d.rtcall(d.f.Fe.Syslook(name), []*types.Type{types.Types[types.TBOOL]}, args...)[0]
 }
 

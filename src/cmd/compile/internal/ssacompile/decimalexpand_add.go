@@ -59,19 +59,33 @@ func (d *dexp) dpdArith128(op ssaop.Op, x, y *ssa.Value) *ssa.Value {
 }
 
 // softOp128 calls the runtime's operator fn on two decimal128 values,
-// passing and receiving each as its two words, high first, the high word
-// XORed with that of the native encoding of 0E+0 (ssagen's
-// softDecimalCall128).
+// passed and returned as BID words (softArgs128).
 func (d *dexp) softOp128(fn string, x, y *ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
-	zero128Hi := d.constInt64(u64, int64(ir.DecimalZero128Hi()))
-	var args []*ssa.Value
-	for _, a := range []*ssa.Value{x, y} {
-		hi := d.newValue2(ssaop.OpXor64, u64, d.newValue1(ssaop.OpDecimal128Hi, u64, a), zero128Hi)
-		args = append(args, hi, d.newValue1(ssaop.OpDecimal128Lo, u64, a))
-	}
+	args := append(d.softArgs128(x), d.softArgs128(y)...)
 	res := d.rtcall(d.f.Fe.Syslook(fn), []*types.Type{u64, u64}, args...)
-	return d.newValue2(ssaop.OpDecimal128Make, d.v.Type, res[1], d.newValue2(ssaop.OpXor64, u64, res[0], zero128Hi))
+	return d.softResult128(d.v.Type, res)
+}
+
+// softArgs128 returns the decimal128 x as the runtime takes it: its two
+// words, high first, as BID bit patterns. A decimal value in SSA and in
+// memory is its native encoding XORed with the native encoding of 0E+0,
+// so that all bits clear is the zero value; XORing the high word again
+// gives the native encoding, and the runtime converts a native DPD
+// encoding to BID itself.
+func (d *dexp) softArgs128(x *ssa.Value) []*ssa.Value {
+	u64 := types.Types[types.TUINT64]
+	zero128Hi := d.constInt64(u64, int64(ir.DecimalZero128Hi()))
+	hi := d.newValue2(ssaop.OpXor64, u64, d.newValue1(ssaop.OpDecimal128Hi, u64, x), zero128Hi)
+	return []*ssa.Value{hi, d.newValue1(ssaop.OpDecimal128Lo, u64, x)}
+}
+
+// softResult128 is the decimal128 of type t whose words, high first, the
+// runtime returned in res (softArgs128 in reverse).
+func (d *dexp) softResult128(t *types.Type, res []*ssa.Value) *ssa.Value {
+	u64 := types.Types[types.TUINT64]
+	zero128Hi := d.constInt64(u64, int64(ir.DecimalZero128Hi()))
+	return d.newValue2(ssaop.OpDecimal128Make, t, res[1], d.newValue2(ssaop.OpXor64, u64, res[0], zero128Hi))
 }
 
 // ubdKernelOp128 calls the kernel's entry fn on two decimal128 values. The

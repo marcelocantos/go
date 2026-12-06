@@ -89,16 +89,16 @@ func (d *dexp) ubdMinMax3(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 }
 
 // dpdMinMax128 is the built-in min (or max, if isMax) of the decimal128s x
-// and y, as internal/bid's Min128 and Max128 define it. If either is a NaN the result
-// is the NaN that "NaN results" chooses, made quiet, which is what DADD of
-// the two operands gives; that path is a branch, since NaNs are rare.
-// Otherwise the result is the lesser (greater) by value with -0 below +0,
-// and of two equal in value and sign, members of one cohort, the one
-// totalOrder puts first (last): for positive values the smaller exponent
-// first, for negative values the larger. Divergence: Min64 also
-// canonicalizes x, but every DPD encoding is canonical in value, and a
-// redundant declet survives only from unsafe memory, so the result is the
-// operand's encoding as it is.
+// and y, as internal/bid's Min128 and Max128 define it. If either is a NaN
+// the result is the NaN that "NaN results" chooses, made quiet, which is
+// what DADDQ of the two operands gives; that path is a branch, since NaNs
+// are rare. Otherwise the result is the lesser (greater) by value with -0
+// below +0, and of two equal in value and sign, members of one cohort, the
+// one totalOrder puts first (last): for positive values the smaller
+// exponent first, for negative values the larger. Divergence: Min128 also
+// canonicalizes its operands, but every DPD encoding is canonical in
+// value, and a redundant declet survives only from unsafe memory, so the
+// result is the operand's encoding as it is.
 func (d *dexp) dpdMinMax128(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Value {
 	result := &dvar{"dpdminmax"}
 	boolT := types.Types[types.TBOOL]
@@ -163,62 +163,4 @@ func (d *dexp) dpdMinMax128(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Va
 
 	d.startBlock(bAfter)
 	return d.variable(result, rt)
-}
-
-// dpdWords returns the high and low words of the decimal128 x.
-func (d *dexp) dpdWords(x *ssa.Value) (hi, lo *ssa.Value) {
-	u64 := types.Types[types.TUINT64]
-	return d.newValue1(ssaop.OpDecimal128Hi, u64, x), d.newValue1(ssaop.OpDecimal128Lo, u64, x)
-}
-
-// dpdMake returns the decimal128 whose words are hi and lo.
-func (d *dexp) dpdMake(hi, lo *ssa.Value) *ssa.Value {
-	return d.newValue2(ssaop.OpDecimal128Make, types.Types[types.TDECIMAL128], lo, hi)
-}
-
-// dpdIn128 returns the native encoding of the decimal128 a.
-func (d *dexp) dpdIn128(a *ssa.Value) *ssa.Value {
-	return d.newValue1(ssaop.OpDPDNative128, types.Types[types.TDECIMAL128], a)
-}
-
-// dpdOut128 returns the decimal128 of type t whose native encoding is x.
-func (d *dexp) dpdOut128(t *types.Type, x *ssa.Value) *ssa.Value {
-	return d.newValue1(ssaop.OpDPDMemory128, t, x)
-}
-
-// dpdIsNaN reports whether the native word w holding the combination field
-// is a NaN's: bits 58 to 62 are 11111 in DPD as in BID.
-func (d *dexp) dpdIsNaN(w *ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	m := d.constInt64(u64, int64(bid.NaN64))
-	return d.newValue2(ssaop.OpEq64, types.Types[types.TBOOL], d.newValue2(ssaop.OpAnd64, u64, w, m), m)
-}
-
-func (d *dexp) dpdSignbit(w *ssa.Value) *ssa.Value {
-	return d.newValue2(ssaop.OpLess64, types.Types[types.TBOOL], d.newValue1(ssaop.OpCopy, types.Types[types.TINT64], w), d.constInt64(types.Types[types.TINT64], 0))
-}
-
-// dpdExponent128 and dpdExponent64 return the biased exponent of the
-// finite DPD decimal128 (decimal64) whose high (only) word is w: the two leading bits from the combination field (bits
-// 62 to 58), from its first two bits unless those are 11 and then from its
-// next two, and the exponent continuation below it, 8 bits for decimal64
-// and 12 for decimal128 (IEEE 754-2019 clause 3.5.2).
-func (d *dexp) dpdExponent128(w *ssa.Value) *ssa.Value {
-	u64, i64 := types.Types[types.TUINT64], types.Types[types.TINT64]
-	boolT := types.Types[types.TBOOL]
-	shr := func(v *ssa.Value, n int64) *ssa.Value {
-		return d.newValue2(ssaop.OpRsh64Ux64, u64, v, d.constInt64(u64, n))
-	}
-	and := func(v *ssa.Value, m int64) *ssa.Value {
-		return d.newValue2(ssaop.OpAnd64, u64, v, d.constInt64(u64, m))
-	}
-	const combShift = 58
-	g := and(shr(w, combShift), 31)
-	first, second := shr(g, 3), and(shr(g, 1), 3)
-	lead := d.newValue3(ssaop.OpCondSelect, u64, second, first,
-		d.newValue2(ssaop.OpEq64, boolT, first, d.constInt64(u64, 3)))
-	contBits := int64(12)
-	cont := and(shr(w, combShift-contBits), 1<<contBits-1)
-	e := d.newValue2(ssaop.OpOr64, u64, d.newValue2(ssaop.OpLsh64x64, u64, lead, d.constInt64(u64, contBits)), cont)
-	return d.newValue1(ssaop.OpCopy, i64, e)
 }

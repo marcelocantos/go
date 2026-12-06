@@ -38,15 +38,8 @@ func decimalExpand(f *ssa.Func) {
 	var work []*ssa.Value
 	for _, b := range f.Blocks {
 		for _, v := range b.Values {
-			switch v.Op {
-			case ssaop.OpEq128D, ssaop.OpLess128D, ssaop.OpLeq128D,
-				ssaop.OpAdd128D, ssaop.OpSub128D, ssaop.OpMul128D, ssaop.OpDiv128D,
-				ssaop.OpMin128D, ssaop.OpMax128D:
+			if isDecimal128Op(v.Op) {
 				work = append(work, v)
-			default:
-				if _, ok := convRuntime[v.Op]; ok {
-					work = append(work, v)
-				}
 			}
 		}
 	}
@@ -71,6 +64,19 @@ func decimalExpand(f *ssa.Func) {
 		phiopt(f)
 		deadcode(f)
 	}
+}
+
+// isDecimal128Op reports whether op is one of the generic decimal128 ops
+// the pass expands.
+func isDecimal128Op(op ssaop.Op) bool {
+	switch op {
+	case ssaop.OpEq128D, ssaop.OpLess128D, ssaop.OpLeq128D,
+		ssaop.OpAdd128D, ssaop.OpSub128D, ssaop.OpMul128D, ssaop.OpDiv128D,
+		ssaop.OpMin128D, ssaop.OpMax128D:
+		return true
+	}
+	_, ok := convRuntime[op]
+	return ok
 }
 
 // ubdLevel is the -d=decimalinline setting (base.DecimalInline*), which
@@ -158,7 +164,7 @@ func (d *dexp) expand(v *ssa.Value) {
 	case ssaop.OpMax128D:
 		r = d.minMax128(true, v.Args[0], v.Args[1])
 	default:
-		if _, ok := convRuntime[v.Op]; !ok {
+		if !isDecimal128Op(v.Op) {
 			d.Fatalf("decimalExpand: unexpected %v", v.LongString())
 		}
 		r = d.conv128(v.Op, v.Args[0])

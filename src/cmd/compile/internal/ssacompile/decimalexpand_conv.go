@@ -56,10 +56,8 @@ func (d *dexp) conv128(op ssaop.Op, x *ssa.Value) *ssa.Value {
 }
 
 // softConv128 calls the runtime's conversion fn of x, passing a decimal
-// operand and returning a decimal result as BID bit patterns: a decimal
-// value in SSA and in memory is its native encoding XORed with the native
-// encoding of 0E+0, so XORing again converts between the two (ssagen's
-// softDecimalCall128).
+// operand and returning a decimal result as BID bit patterns (softArgs128;
+// a decimal64 is one word, its XOR the same).
 func (d *dexp) softConv128(fn string, rt *types.Type, x *ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
 	var args []*ssa.Value
@@ -68,9 +66,7 @@ func (d *dexp) softConv128(fn string, rt *types.Type, x *ssa.Value) *ssa.Value {
 		zero64 := d.constInt64(u64, int64(ir.DecimalZero64()))
 		args = append(args, d.newValue2(ssaop.OpXor64, u64, d.newValue1(ssaop.OpCopy, u64, x), zero64))
 	case types.TDECIMAL128:
-		zero128Hi := d.constInt64(u64, int64(ir.DecimalZero128Hi()))
-		hi := d.newValue2(ssaop.OpXor64, u64, d.newValue1(ssaop.OpDecimal128Hi, u64, x), zero128Hi)
-		args = append(args, hi, d.newValue1(ssaop.OpDecimal128Lo, u64, x))
+		args = d.softArgs128(x)
 	default:
 		args = append(args, x)
 	}
@@ -81,9 +77,7 @@ func (d *dexp) softConv128(fn string, rt *types.Type, x *ssa.Value) *ssa.Value {
 		res := d.rtcall(sym, []*types.Type{u64}, args...)
 		return d.newValue1(ssaop.OpCopy, rt, d.newValue2(ssaop.OpXor64, u64, res[0], zero64))
 	case types.TDECIMAL128:
-		zero128Hi := d.constInt64(u64, int64(ir.DecimalZero128Hi()))
-		res := d.rtcall(sym, []*types.Type{u64, u64}, args...)
-		return d.newValue2(ssaop.OpDecimal128Make, rt, res[1], d.newValue2(ssaop.OpXor64, u64, res[0], zero128Hi))
+		return d.softResult128(rt, d.rtcall(sym, []*types.Type{u64, u64}, args...))
 	}
 	return d.rtcall(sym, []*types.Type{rt}, args...)[0]
 }
@@ -238,29 +232,6 @@ func zeroExtended(v *ssa.Value) bool {
 	}
 	return false
 }
-
-// dpdIn64 returns the native encoding of the decimal64 a.
-func (d *dexp) dpdIn64(a *ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	return d.newValue2(ssaop.OpXor64, u64, d.newValue1(ssaop.OpCopy, u64, a), d.constInt64(u64, int64(bid.DPDZero64)))
-}
-
-// dpdOut64 returns the decimal64 of type t whose native encoding is x.
-func (d *dexp) dpdOut64(t *types.Type, x *ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	return d.newValue1(ssaop.OpCopy, t, d.newValue2(ssaop.OpXor64, u64, x, d.constInt64(u64, int64(bid.DPDZero64))))
-}
-
-// dpdConst128 returns the native decimal128 whose words are hi and lo.
-func (d *dexp) dpdConst128(hi, lo uint64) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	return d.dpdMake(d.constInt64(u64, int64(hi)), d.constInt64(u64, int64(lo)))
-}
-
-// dpdRoundTowardZero is the R<<2 | RMC of Round To FP Integer Without
-// Inexact (DRINTN) for RoundTowardZero (Power ISA v3.1C, Book I, section
-// 5.5.2, Figure 5.15).
-const dpdRoundTowardZero = 0<<2 | 0b01
 
 // dpdToUint64 converts the native decimal128 x to
 // uint64, toward zero, as internal/bid's Uint64From128 does: 0 for a NaN,
