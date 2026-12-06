@@ -1086,6 +1086,12 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		p.From.Type = obj.TYPE_REG
 		p.From.Reg = int16(ppc64.REG_CR0LT + v.AuxInt)
 
+	case ssaop.OpPPC64XXLXORF:
+		// XXLXOR on the VSRs of the FPRs (FPR n is doubleword 0 of VSR n).
+		p := s.Prog(ppc64.AXXLXOR)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Args[0].Reg())}
+		p.Reg = simdReg(v.Args[1].Reg())
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Reg())}
 	case ssaop.OpPPC64Zero128:
 		// The output may be allocated to the F0-F31 bank; XXLXOR is a VSX
 		// instruction and needs a VSX operand there (see simdReg).
@@ -2199,21 +2205,26 @@ func spillArgReg(pp *objw.Progs, p *obj.Prog, f *ssa.Func, t *types.Type, reg in
 }
 
 // dfp128 generates a decimal128 operation on POWER's decimal floating-point
-// unit. Its operands arrive in GPRs, high word first, because the register
-// allocator cannot allocate FPR pairs; they move into the fixed pairs F0:F1
-// and F2:F3, which the op clobbers, and the result moves back. A pair holds
-// the high word in the even register.
+// unit. Its operands arrive in FPRs outside F0-F3, high word first, because
+// the register allocator cannot allocate FPR pairs; they move into the fixed
+// pairs F0:F1 and F2:F3, which the op clobbers, and the result moves back,
+// to FPRs or, for an integer, a GPR. A pair holds the high word in the even
+// register.
 func dfp128(s *ssagen.State, v *ssa.Value) {
-	mtvsrd := func(r, f int16) {
-		p := s.Prog(ppc64.AMTVSRD)
-		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: r}
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f}
+	isFPR := func(r int16) bool { return ppc64.REG_F0 <= r && r <= ppc64.REG_F31 }
+	move := func(from, to int16) {
+		as := obj.As(ppc64.AFMOVD) // FMR
+		switch {
+		case !isFPR(from):
+			as = ppc64.AMTVSRD
+		case !isFPR(to):
+			as = ppc64.AMFVSRD
+		}
+		p := s.Prog(as)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: from}
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: to}
 	}
-	mfvsrd := func(f, r int16) {
-		p := s.Prog(ppc64.AMFVSRD)
-		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f}
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: r}
-	}
+	mtvsrd, mfvsrd := move, move
 	op := func(as obj.As, from, reg, to int16) {
 		p := s.Prog(as)
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: from}

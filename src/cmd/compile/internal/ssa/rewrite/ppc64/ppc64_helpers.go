@@ -8,6 +8,7 @@ import (
 	"math/bits"
 
 	"cmd/compile/internal/ssa"
+	"cmd/compile/internal/ssa/ssaop"
 )
 
 func getPPC64ShiftMaskLength(v int64) int64 {
@@ -147,4 +148,17 @@ func mergePPC64SldiRlwinm(sldi, rlw int64) int64 {
 // Convenience function to rotate a 32 bit constant value by another constant.
 func rotateLeft32(v, rotate int64) int64 {
 	return int64(bits.RotateLeft32(uint32(v), int(rotate)))
+}
+
+// isDFPTupleOp reports whether op is a lowered decimal128 op whose
+// results, the halves of a decimal128, are in FPRs.
+func isDFPTupleOp(op ssaop.Op) bool {
+	switch op {
+	case ssaop.OpPPC64LoweredDADDQ, ssaop.OpPPC64LoweredDSUBQ, ssaop.OpPPC64LoweredDMULQ, ssaop.OpPPC64LoweredDDIVQ,
+		ssaop.OpPPC64LoweredDCTQPQ, ssaop.OpPPC64LoweredDCFFIXQ, ssaop.OpPPC64LoweredDRINTNQ,
+		ssaop.OpPPC64LoweredDQUAQ, ssaop.OpPPC64LoweredDQUAQDRN, ssaop.OpPPC64LoweredDQUAQVarDRN,
+		ssaop.OpPPC64LoweredDXIEXQ, ssaop.OpPPC64LoweredDIEXQ, ssaop.OpPPC64LoweredDDEDPDQ:
+		return true
+	}
+	return false
 }

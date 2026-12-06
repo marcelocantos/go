@@ -563,9 +563,9 @@ var genericOps = []opData{
 	{name: "DPDSub64", argLength: 2, typ: "UInt64"},
 	{name: "DPDMul64", argLength: 2, typ: "UInt64"},
 	{name: "DPDDiv64", argLength: 2, typ: "UInt64"},
-	{name: "DPDEq64", argLength: 2, typ: "Bool"},   // arg0 == arg1; false if either is a NaN
-	{name: "DPDLess64", argLength: 2, typ: "Bool"}, // arg0 < arg1; false if either is a NaN
-	{name: "DPDLeq64", argLength: 2, typ: "Bool"},  // arg0 <= arg1; false if either is a NaN
+	{name: "DPDEq64", argLength: 2, typ: "Bool"},              // arg0 == arg1; false if either is a NaN
+	{name: "DPDLess64", argLength: 2, typ: "Bool"},            // arg0 < arg1; false if either is a NaN
+	{name: "DPDLeq64", argLength: 2, typ: "Bool"},             // arg0 <= arg1; false if either is a NaN
 	{name: "DPDAdd128", argLength: 4, typ: "(UInt64,UInt64)"}, // (arg0, arg1) + (arg2, arg3), result (hi, lo)
 	{name: "DPDSub128", argLength: 4, typ: "(UInt64,UInt64)"},
 	{name: "DPDMul128", argLength: 4, typ: "(UInt64,UInt64)"},
@@ -573,12 +573,12 @@ var genericOps = []opData{
 	{name: "DPDEq128", argLength: 4, typ: "Bool"},
 	{name: "DPDLess128", argLength: 4, typ: "Bool"},
 	{name: "DPDLeq128", argLength: 4, typ: "Bool"},
-	{name: "DPDWiden", argLength: 1, typ: "(UInt64,UInt64)"},     // decimal64 arg0 to decimal128 (hi, lo), exactly
-	{name: "DPDNarrow", argLength: 2, typ: "UInt64"},             // decimal128 (arg0, arg1) to decimal64
-	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"},          // int64 arg0 to decimal64
+	{name: "DPDWiden", argLength: 1, typ: "(UInt64,UInt64)"},          // decimal64 arg0 to decimal128 (hi, lo), exactly
+	{name: "DPDNarrow", argLength: 2, typ: "UInt64"},                  // decimal128 (arg0, arg1) to decimal64
+	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"},               // int64 arg0 to decimal64
 	{name: "DPDFromInt64To128", argLength: 1, typ: "(UInt64,UInt64)"}, // int64 arg0 to decimal128 (hi, lo), exactly
-	{name: "DPDToInt64", argLength: 1, typ: "Int64"},             // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64
-	{name: "DPDToInt64From128", argLength: 2, typ: "Int64"},      // decimal128 (arg0, arg1) to int64, as DPDToInt64
+	{name: "DPDToInt64", argLength: 1, typ: "Int64"},                  // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64
+	{name: "DPDToInt64From128", argLength: 2, typ: "Int64"},           // decimal128 (arg0, arg1) to int64, as DPDToInt64
 	// decimal128 (arg0, arg1) rounded to an integral value, with no inexact,
 	// in the direction auxint encodes as R<<2 | RMC of the Round To FP
 	// Integer instructions (Power ISA v3.1C, Book I, section 5.5.2).
