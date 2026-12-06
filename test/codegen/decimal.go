@@ -87,6 +87,15 @@ func Mul128(x, y decimal128) decimal128 {
 	return x * y
 }
 
+func Div128(x, y decimal128) decimal128 {
+	// ppc64le:"DDIVQ" -"CALL"
+	// UBD: the kernel's ties-to-even entry at every level, nothing inline.
+	// arm64:"CALL internal/bid.ubdDivTTE128" -"CALL runtime.ddiv128"
+	// amd64:"CALL internal/bid.ubdDivTTE128" -"CALL runtime.ddiv128"
+	// riscv64:"JAL X1, runtime.ddiv128"
+	return x / y
+}
+
 func Eq128(x, y decimal128) bool {
 	// ppc64le:"DCMPUQ" -"CALL"
 	// UBD (the default, ubdLevel 2): operands of one qExp and one sign and

@@ -238,6 +238,7 @@ var genericOps = []opData{
 	{name: "Add128D", argLength: 2}, // arg0 + arg1
 	{name: "Sub128D", argLength: 2}, // arg0 - arg1
 	{name: "Mul128D", argLength: 2}, // arg0 * arg1
+	{name: "Div128D", argLength: 2}, // arg0 / arg1
 
 	// decimal128 comparisons, expanded per target by the decimal expand
 	// pass. x != y is Not (Eq128D x y); x > y and x >= y swap the operands.

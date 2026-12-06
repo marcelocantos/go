@@ -14,7 +14,7 @@ import (
 	"cmd/compile/internal/types"
 )
 
-// The decimal128 multiplication: Mul128D.
+// The decimal128 multiplication and division: Mul128D and Div128D.
 
 // mul128 expands x * y.
 func (d *dexp) mul128(x, y *ssa.Value) *ssa.Value {
@@ -28,6 +28,18 @@ func (d *dexp) mul128(x, y *ssa.Value) *ssa.Value {
 		return d.ubdMulFast(d.v.Type, x, y)
 	}
 	return d.ubdKernelOp128("ubdMulTTE128", x, y)
+}
+
+// div128 expands x / y. On arm64 and amd64 it is the kernel call at every
+// ubdLevel: no division is decided inline.
+func (d *dexp) div128(x, y *ssa.Value) *ssa.Value {
+	if ir.DecimalDPD() {
+		return d.dpdArith128(ssaop.OpDPDDiv128, x, y)
+	}
+	if !ubdKernelDirect(d.f) {
+		return d.softOp128("ddiv128", x, y)
+	}
+	return d.ubdKernelOp128("ubdDivTTE128", x, y)
 }
 
 // ubdMulFast lowers x * y on decimal128 to decimal128-go's first-level

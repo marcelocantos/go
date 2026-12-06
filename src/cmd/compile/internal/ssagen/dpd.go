@@ -119,15 +119,14 @@ func (s *state) dpdTupleType() *types.Type {
 }
 
 var dpdArith = map[opAndType]ssaop.Op{
-	{ir.OADD, types.TDECIMAL64}:  ssaop.OpDPDAdd64,
-	{ir.OSUB, types.TDECIMAL64}:  ssaop.OpDPDSub64,
-	{ir.OMUL, types.TDECIMAL64}:  ssaop.OpDPDMul64,
-	{ir.ODIV, types.TDECIMAL64}:  ssaop.OpDPDDiv64,
-	{ir.ODIV, types.TDECIMAL128}: ssaop.OpDPDDiv128,
-	{ir.OEQ, types.TDECIMAL64}:   ssaop.OpDPDEq64,
-	{ir.ONE, types.TDECIMAL64}:   ssaop.OpDPDEq64,
-	{ir.OLT, types.TDECIMAL64}:   ssaop.OpDPDLess64,
-	{ir.OLE, types.TDECIMAL64}:   ssaop.OpDPDLeq64,
+	{ir.OADD, types.TDECIMAL64}: ssaop.OpDPDAdd64,
+	{ir.OSUB, types.TDECIMAL64}: ssaop.OpDPDSub64,
+	{ir.OMUL, types.TDECIMAL64}: ssaop.OpDPDMul64,
+	{ir.ODIV, types.TDECIMAL64}: ssaop.OpDPDDiv64,
+	{ir.OEQ, types.TDECIMAL64}:  ssaop.OpDPDEq64,
+	{ir.ONE, types.TDECIMAL64}:  ssaop.OpDPDEq64,
+	{ir.OLT, types.TDECIMAL64}:  ssaop.OpDPDLess64,
+	{ir.OLE, types.TDECIMAL64}:  ssaop.OpDPDLeq64,
 }
 
 // decimalOp is the operator op on decimal operands of a common type, with

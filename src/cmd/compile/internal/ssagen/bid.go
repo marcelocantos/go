@@ -120,20 +120,19 @@ func (s *state) bidCompareZero64(op ir.Op, x *ssa.Value, zeroOnLeft bool) *ssa.V
 // targets where it lowers the decimal128 operators to integer fast paths
 // (bidKernelDirect). The runtime's functions for these operators are
 // wrappers there: they pass the same four words on, add the rounding
-// mode, and return what the kernel returns, at the cost of a frame and a
-// second call on every operand pair the fast paths refuse. The UBD
+// direction, and return what the kernel returns, at the cost of a frame
+// and a second call on every operand pair the fast paths refuse. The UBD
 // entries take each decimal128 as internal/bid.UBD128, its two words low
 // first, the order in which it is passed in registers, so the operands go
 // to the kernel where they already are, and the result comes back where
-// it is returned. The operator entries take no rounding mode (the
+// it is returned. The operator entries take no rounding direction (the
 // operators round ties to even); quantize and integral rounding pass the
-// caller's as a fifth argument. The comparison
-// returns its ordering and whether the operands are ordered, and the
-// operator is decided here from the two.
+// caller's as a fifth argument. The comparisons' and the arithmetic
+// operators' entries are looked up by ssacompile's decimal expand pass,
+// through decimalExpandSyms.
 var (
-	ubdKernelDiv, ubdKernelCmp *obj.LSym
 	// Quantize and integral rounding: the entries that take the caller's
-	// mode, and those that round ties to even and take none.
+	// rounding direction, and those that round ties to even and take none.
 	ubdKernelQuantize, ubdKernelIntegral       *obj.LSym
 	ubdKernelQuantizeTTE, ubdKernelIntegralTTE *obj.LSym
 	// The language's min and max, and its conversions to int64 and uint64.
@@ -148,11 +147,10 @@ func initBIDKernelSyms() {
 		return
 	}
 	initBIDKernelSyms64()
-	// The operators round ties to even: their entries take no mode.
-	ubdKernelDiv = base.PkgLinksym("internal/bid", "ubdDivTTE128", obj.ABIInternal)
-	ubdKernelCmp = base.PkgLinksym("internal/bid", "ubdCompare128", obj.ABIInternal)
-	// The predicate entries, for the comparisons (decimal expand).
-	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128", "ubdMulTTE128"} {
+	// The entries decimal expand calls: the comparisons' predicates and
+	// the arithmetic operators', which round ties to even and take no
+	// rounding direction.
+	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128", "ubdMulTTE128", "ubdDivTTE128"} {
 		decimalExpandSyms[name] = base.PkgLinksym("internal/bid", name, obj.ABIInternal)
 	}
 	ubdKernelQuantize = base.PkgLinksym("internal/bid", "ubdQuantizeRnd128", obj.ABIInternal)
@@ -185,8 +183,8 @@ func initBIDKernelSyms() {
 //	   operand pair level 2 decides inline runs level 2's code; the
 //	   inline results are the kernel's by construction.
 //
-// The comparisons, x + y, x - y and x * y are expanded by ssacompile's
-// decimal expand pass, which reads the same setting. decimal64 follows it too
+// The comparisons and x + y, x - y, x * y and x / y are expanded by
+// ssacompile's decimal expand pass, which reads the same setting. decimal64 follows it too
 // (bid64BelowFull). base.ParseFlags rejects any other value.
 func ubdLevel() int { return base.Debug.DecimalInline }
 
@@ -212,7 +210,7 @@ func bidKernelDirect() bool {
 // op, the language's min and max among them, or returns nil for an
 // operator it does not take. Operators round to nearest, ties to even.
 func (s *state) ubdKernelOp(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
+	u64 := types.Types[types.TUINT64]
 	// UBD: the kernel's UBD entries take the stored words as they are, low
 	// first, as they arrive in registers (internal/bid.UBD128).
 	xhi := s.newValue1(ssaop.OpDecimal128Hi, u64, x)
@@ -220,26 +218,6 @@ func (s *state) ubdKernelOp(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	xlo, ylo := s.newValue1(ssaop.OpDecimal128Lo, u64, x), s.newValue1(ssaop.OpDecimal128Lo, u64, y)
 	var fn *obj.LSym
 	switch op {
-	case ir.OEQ, ir.ONE, ir.OLT, ir.OLE:
-		res := s.rtcall(ubdKernelCmp, true, []*types.Type{types.Types[types.TINT64], boolT}, xlo, xhi, ylo, yhi)
-		zero := s.constInt64(types.Types[types.TINT64], 0)
-		var r *ssa.Value
-		switch op {
-		case ir.OLT:
-			r = s.newValue2(ssaop.OpLess64, boolT, res[0], zero)
-		case ir.OLE:
-			r = s.newValue2(ssaop.OpLeq64, boolT, res[0], zero)
-		default:
-			r = s.newValue2(ssaop.OpEq64, boolT, res[0], zero)
-		}
-		// Unordered operands, a NaN among them, satisfy only !=.
-		r = s.newValue2(ssaop.OpAndB, boolT, res[1], r)
-		if op == ir.ONE {
-			r = s.newValue1(ssaop.OpNot, boolT, r)
-		}
-		return r
-	case ir.ODIV:
-		fn = ubdKernelDiv
 	case ir.OMIN:
 		fn = ubdKernelMin
 	case ir.OMAX:
@@ -250,7 +228,7 @@ func (s *state) ubdKernelOp(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	// One call for every operand: the kernel's entry tests for word
 	// coefficients itself, first, as cheaply as a test here, which would
 	// cost every call site a second call sequence. The operator entries
-	// take no rounding mode: the operators round to nearest, ties to even.
+	// take no rounding direction: the operators round ties to even.
 	res := s.rtcall(fn, true, []*types.Type{u64, u64}, xlo, xhi, ylo, yhi)
 	return s.newValue2(ssaop.OpDecimal128Make, rt, res[0], res[1])
 }
