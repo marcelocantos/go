@@ -40,6 +40,9 @@ type Config struct {
 	Fp64RegMask    ssaop.RegMask      // floating point register mask
 	SimdRegMask    ssaop.RegMask      // simd register mask; may be same as fpRegMask
 	SimdMaskReg    ssaop.RegMask      // simd mask (predicate) register mask; empty if the arch has none
+	// Decimal128RegMask is the set of registers that hold a whole decimal128
+	// where types.Decimal128InVR; empty elsewhere.
+	Decimal128RegMask ssaop.RegMask
 	// SpecialRegMask is the set of registers that are allocatable only where
 	// an operation's register mask names them explicitly. The register allocator
 	// must not place a value in one of these merely because of its type.

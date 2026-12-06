@@ -902,6 +902,9 @@ func (s *regAllocState) compatRegs(t *types.Type) ssaop.RegMask {
 			return s.f.Config.GpRegMask.Intersect(s.allocatable)
 		}
 	}
+	if t.IsDecimal() && t.Size() == 16 && !s.f.Config.Decimal128RegMask.Empty() {
+		return s.f.Config.Decimal128RegMask.Intersect(s.allocatable)
+	}
 	if t.IsFloat() || t == types.TypeInt128 {
 		if t.Kind() == types.TFLOAT32 && !s.f.Config.Fp32RegMask.Empty() {
 			m = s.f.Config.Fp32RegMask

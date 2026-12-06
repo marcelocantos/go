@@ -100,7 +100,7 @@
 (Decimal128Lo (Decimal128Make lo _)) => lo
 (Decimal128Hi (Decimal128Make _ hi)) => hi
 
-(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 =>
+(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 && !types.Decimal128InVR() =>
   (Decimal128Make
     (Load <typ.UInt64> ptr mem)
     (Load <typ.UInt64>

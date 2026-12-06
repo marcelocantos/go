@@ -276,6 +276,12 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDToInt64From128W(v)
 	case ssaop.OpDPDWidenW:
 		return rewriteValue_OpDPDWidenW(v)
+	case ssaop.OpDecimal128Hi:
+		return rewriteValue_OpDecimal128Hi(v)
+	case ssaop.OpDecimal128Lo:
+		return rewriteValue_OpDecimal128Lo(v)
+	case ssaop.OpDecimal128Make:
+		return rewriteValue_OpDecimal128Make(v)
 	case ssaop.OpDecimalBitsToFloat:
 		v.Op = ssaop.OpPPC64MTVSRD
 		return true
@@ -753,6 +759,14 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpPPC64XOR(v)
 	case ssaop.OpPPC64XORconst:
 		return rewriteValue_OpPPC64XORconst(v)
+	case ssaop.OpPPC64XXLORVF:
+		return rewriteValue_OpPPC64XXLORVF(v)
+	case ssaop.OpPPC64XXLXORF:
+		return rewriteValue_OpPPC64XXLXORF(v)
+	case ssaop.OpPPC64XXMRGHD:
+		return rewriteValue_OpPPC64XXMRGHD(v)
+	case ssaop.OpPPC64XXSWAPDVF:
+		return rewriteValue_OpPPC64XXSWAPDVF(v)
 	case ssaop.OpPanicBounds:
 		v.Op = ssaop.OpPPC64LoweredPanicBoundsRR
 		return true
@@ -2741,6 +2755,55 @@ func rewriteValue_OpDPDWidenW(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (Decimal128Hi x)
+	// result: (MFVSRD (XXLORVF x))
+	for {
+		x := v_0
+		v.Reset(ssaop.OpPPC64MFVSRD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64XXLORVF, typ.Float64)
+		v0.AddArg(x)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDecimal128Lo(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (Decimal128Lo x)
+	// result: (MFVSRD (XXSWAPDVF x))
+	for {
+		x := v_0
+		v.Reset(ssaop.OpPPC64MFVSRD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64XXSWAPDVF, typ.Float64)
+		v0.AddArg(x)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDecimal128Make(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (Decimal128Make lo hi)
+	// result: (XXMRGHD (MTVSRD hi) (MTVSRD lo))
+	for {
+		lo := v_0
+		hi := v_1
+		v.Reset(ssaop.OpPPC64XXMRGHD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v0.AddArg(hi)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v1.AddArg(lo)
+		v.AddArg2(v0, v1)
+		return true
+	}
+}
 func rewriteValue_OpDiv16(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
@@ -3451,6 +3514,25 @@ func rewriteValue_OpLoad(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
 	typ := &b.Func.Config.Types
+	// match: (Load <t> ptr mem)
+	// cond: t.IsDecimal() && t.Size() == 16
+	// result: (XXMRGHD (FMOVDload [8] ptr mem) (FMOVDload ptr mem))
+	for {
+		t := v.Type
+		ptr := v_0
+		mem := v_1
+		if !(t.IsDecimal() && t.Size() == 16) {
+			break
+		}
+		v.Reset(ssaop.OpPPC64XXMRGHD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64FMOVDload, typ.Float64)
+		v0.AuxInt = ssa.Int32ToAuxInt(8)
+		v0.AddArg2(ptr, mem)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64FMOVDload, typ.Float64)
+		v1.AddArg2(ptr, mem)
+		v.AddArg2(v0, v1)
+		return true
+	}
 	// match: (Load <t> ptr mem)
 	// cond: (ssa.Is64BitInt(t) ||ssa.IsPtr(t))
 	// result: (MOVDload ptr mem)
@@ -14297,6 +14379,65 @@ func rewriteValue_OpPPC64XORconst(v *ssa.Value) bool {
 	}
 	return false
 }
+func rewriteValue_OpPPC64XXLORVF(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (XXLORVF (XXMRGHD hi _))
+	// result: hi
+	for {
+		if v_0.Op != ssaop.OpPPC64XXMRGHD {
+			break
+		}
+		hi := v_0.Args[0]
+		v.CopyOf(hi)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpPPC64XXLXORF(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (XXLXORF (XXLORVF x) m)
+	// result: (XXLXORF x m)
+	for {
+		if v_0.Op != ssaop.OpPPC64XXLORVF {
+			break
+		}
+		x := v_0.Args[0]
+		m := v_1
+		v.Reset(ssaop.OpPPC64XXLXORF)
+		v.AddArg2(x, m)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpPPC64XXMRGHD(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (XXMRGHD (FMOVDconst [0]) (FMOVDconst [0]))
+	// result: (XXLXORV)
+	for {
+		if v_0.Op != ssaop.OpPPC64FMOVDconst || ssa.AuxIntToFloat64(v_0.AuxInt) != 0 || v_1.Op != ssaop.OpPPC64FMOVDconst || ssa.AuxIntToFloat64(v_1.AuxInt) != 0 {
+			break
+		}
+		v.Reset(ssaop.OpPPC64XXLXORV)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpPPC64XXSWAPDVF(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (XXSWAPDVF (XXMRGHD _ lo))
+	// result: lo
+	for {
+		if v_0.Op != ssaop.OpPPC64XXMRGHD {
+			break
+		}
+		lo := v_0.Args[1]
+		v.CopyOf(lo)
+		return true
+	}
+	return false
+}
 func rewriteValue_OpPopCount16(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
@@ -16270,6 +16411,30 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 	v_2 := v.Args[2]
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (Store {t} ptr val mem)
+	// cond: t.IsDecimal() && t.Size() == 16
+	// result: (FMOVDstore [8] ptr (XXLORVF val) (FMOVDstore ptr (XXSWAPDVF val) mem))
+	for {
+		t := ssa.AuxToType(v.Aux)
+		ptr := v_0
+		val := v_1
+		mem := v_2
+		if !(t.IsDecimal() && t.Size() == 16) {
+			break
+		}
+		v.Reset(ssaop.OpPPC64FMOVDstore)
+		v.AuxInt = ssa.Int32ToAuxInt(8)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64XXLORVF, typ.Float64)
+		v0.AddArg(val)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64FMOVDstore, types.TypeMem)
+		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64XXSWAPDVF, typ.Float64)
+		v2.AddArg(val)
+		v1.AddArg3(ptr, v2, mem)
+		v.AddArg3(ptr, v0, v1)
+		return true
+	}
 	// match: (Store {t} ptr val mem)
 	// cond: t.Size() == 8 && t.IsFloat()
 	// result: (FMOVDstore ptr val mem)

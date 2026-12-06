@@ -356,7 +356,14 @@ func init() {
 
 		{name: "MFVSRD", argLength: 1, reg: fpgp, asm: "MFVSRD", typ: "Int64", earlyOk: true},   // move 64 bits of F register into G register
 		{name: "MTVSRD", argLength: 1, reg: gpfp, asm: "MTVSRD", typ: "Float64", earlyOk: true}, // move 64 bits of G register into F register
-		{name: "XXLXORF", argLength: 2, reg: fp21, asm: "XXLXOR", typ: "Float64"},               // the bits of arg0 ^ arg1, doubleword 0 of their VSRs (the decimals' memory-form mask)
+		{name: "XXLXORF", argLength: 2, reg: regInfo{inputs: []regMask{fp.union(vmxReg), fp}, outputs: []regMask{fp}}, asm: "XXLXOR", typ: "Float64"},               // the bits of arg0 ^ arg1, doubleword 0 of their VSRs (the decimals' memory-form mask)
+		// A decimal128 held whole in a vector register (types.Decimal128InVR):
+		// high word in doubleword 0, low word in doubleword 1. The FPRs are
+		// doubleword 0 of VS0-VS31.
+		{name: "XXMRGHD", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{vmxReg}}, asm: "XXPERMDI"}, // decimal128 from its high word (arg0) and low word (arg1)
+		{name: "XXLORVF", argLength: 1, reg: regInfo{inputs: []regMask{vmxReg}, outputs: []regMask{fp}}, asm: "XXLOR", typ: "Float64"},   // high word of the decimal128 arg0
+		{name: "XXSWAPDVF", argLength: 1, reg: regInfo{inputs: []regMask{vmxReg}, outputs: []regMask{fp}}, asm: "XXPERMDI", typ: "Float64"}, // low word of the decimal128 arg0
+		{name: "XXLXORV", argLength: 0, reg: regInfo{outputs: []regMask{vmxReg}}, asm: "XXLXOR", rematerializeable: true},                // decimal128 +0 encoded as all zero bits
 
 		{name: "AND", argLength: 2, reg: gp21, asm: "AND", commutative: true, earlyOk: true},               // arg0&arg1
 		{name: "ANDN", argLength: 2, reg: gp21, asm: "ANDN", earlyOk: true},                                // arg0&^arg1

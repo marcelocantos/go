@@ -375,6 +375,21 @@
 (DPDAbsWord x) => (MFVSRD (FABS <typ.Float64> (MTVSRD x)))
 (DPDNegWord x) => (MFVSRD (FNEG <typ.Float64> (MTVSRD x)))
 (DPDCopysignWord x y) => (MFVSRD (FCPSGN <typ.Float64> (MTVSRD y) (MTVSRD x)))
+// A decimal128 is one value in a vector register (types.Decimal128InVR),
+// [hi | lo]. Its words move to and from the FPRs, where the decimal
+// instructions and the memory-form XOR take them, and the moves cancel
+// between two of those. Loads and stores go through the FPRs.
+(Decimal128Make lo hi) => (XXMRGHD (MTVSRD hi) (MTVSRD lo))
+(Decimal128Hi x) => (MFVSRD (XXLORVF x))
+(Decimal128Lo x) => (MFVSRD (XXSWAPDVF x))
+(XXLORVF (XXMRGHD hi _)) => hi
+(XXSWAPDVF (XXMRGHD _ lo)) => lo
+// XXLXOR reads the whole VSR, so the memory-form XOR takes a high word
+// straight from the vector register (an FPR's doubleword 1 is ignored).
+(XXLXORF (XXLORVF x) m) => (XXLXORF x m)
+(XXMRGHD (FMOVDconst [0]) (FMOVDconst [0])) => (XXLXORV)
+(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 => (XXMRGHD (FMOVDload [8] ptr mem) (FMOVDload ptr mem))
+(Store {t} ptr val mem) && t.IsDecimal() && t.Size() == 16 => (FMOVDstore [8] ptr (XXLORVF val) (FMOVDstore ptr (XXSWAPDVF val) mem))
 
 (Leq(8|16)U x y)  => (LessEqual (CMPWU (ZeroExt(8|16)to32 x) (ZeroExt(8|16)to32 y)))
 (Leq(32|64)U x y) => (LessEqual (CMP(WU|U) x y))

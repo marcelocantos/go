@@ -127,6 +127,10 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 		c.FpRegMask = fpRegMaskPPC64
 		c.SpecialRegMask = specialRegMaskPPC64
 		c.SimdRegMask = simdRegMaskPPC64
+		if arch == "ppc64le" { // types.Decimal128InVR
+			// V0-V31, which overlap no FPR.
+			c.Decimal128RegMask = simdRegMaskPPC64.Minus(fpRegMaskPPC64)
+		}
 		c.IntParamRegs = paramIntRegPPC64
 		c.FloatParamRegs = paramFloatRegPPC64
 		c.FPReg = framepointerRegPPC64

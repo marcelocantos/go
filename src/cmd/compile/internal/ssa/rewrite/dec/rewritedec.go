@@ -540,13 +540,13 @@ func rewriteValue_OpLoad(v *ssa.Value) bool {
 		return true
 	}
 	// match: (Load <t> ptr mem)
-	// cond: t.IsDecimal() && t.Size() == 16
+	// cond: t.IsDecimal() && t.Size() == 16 && !types.Decimal128InVR()
 	// result: (Decimal128Make (Load <typ.UInt64> ptr mem) (Load <typ.UInt64> (OffPtr <typ.UInt64Ptr> [8] ptr) mem) )
 	for {
 		t := v.Type
 		ptr := v_0
 		mem := v_1
-		if !(t.IsDecimal() && t.Size() == 16) {
+		if !(t.IsDecimal() && t.Size() == 16 && !types.Decimal128InVR()) {
 			break
 		}
 		v.Reset(ssaop.OpDecimal128Make)

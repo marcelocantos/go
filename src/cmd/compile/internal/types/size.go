@@ -783,3 +783,11 @@ func PtrDataSize(t *Type) int64 {
 // cmd/compile/internal/abi). The registers carry the bits of the value's
 // memory form, as the integer registers do elsewhere.
 func DecimalInFPRs() bool { return buildcfg.GOARCH == "ppc64le" }
+
+// Decimal128InVR reports whether a decimal128 stays one SSA value through
+// register allocation, held whole in one vector register (V0-V31 on
+// linux/ppc64le) with its high word in doubleword 0, instead of being
+// decomposed into two uint64 words. The decimal instructions still take
+// the words in an even/odd FPR pair; the back end moves them between the
+// vector register and the FPRs (see the XXMRGHD rules in PPC64.rules).
+func Decimal128InVR() bool { return buildcfg.GOARCH == "ppc64le" }

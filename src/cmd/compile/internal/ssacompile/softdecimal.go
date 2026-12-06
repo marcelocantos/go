@@ -27,6 +27,9 @@ import (
 // by expand_calls (Decimal128Make/Lo/Hi ops) and the decomposeBuiltin pass
 // (dec.rules). This pass handles Neg128D for decimal128, and splits the
 // whole-value decimal128 DPD ops into their word forms (splitDPD128).
+// Where types.Decimal128InVR (linux/ppc64le), decomposeBuiltin leaves
+// decimal128 values whole; the back end keeps each in a vector register
+// and lowers Decimal128Make/Hi/Lo to moves between it and the FPRs.
 func softdecimal(f *ssa.Func) {
 	for _, b := range f.Blocks {
 		for _, v := range b.Values {

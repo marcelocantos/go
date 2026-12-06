@@ -465,3 +465,30 @@ func ToFloat128(x decimal128) float64 {
 	// amd64:"CALL runtime.dd128tof64"
 	return float64(x)
 }
+
+// On linux/ppc64le a decimal128 is one value in a vector register
+// (V0-V31): a loop's running sum stays there, its words moving to and
+// from the FPRs around DADDQ, never through the GPRs.
+func Sum128(a []decimal128) decimal128 {
+	var s decimal128
+	for i := range a {
+		// ppc64le:"DADDQ" "XXPERMDI" -"MTVSRD" -"MFVSRD" -"CALL [^r]"
+		s += a[i]
+	}
+	return s
+}
+
+//go:noinline
+func nop128() {}
+
+// A decimal128 live across a call spills whole, with the POWER8
+// X-form vector store and load.
+func Spill128(a []decimal128) decimal128 {
+	var s decimal128
+	for _, v := range a { // ppc64le:"STXVD2X"
+		nop128()
+		// ppc64le:"LXVD2X" "DADDQ"
+		s += v
+	}
+	return s
+}

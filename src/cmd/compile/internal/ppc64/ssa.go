@@ -60,6 +60,35 @@ func simdReg(r int16) int16 {
 	return r
 }
 
+// isDecimal128 reports whether t is a decimal128 held whole in a vector
+// register (types.Decimal128InVR).
+func isDecimal128(t *types.Type) bool {
+	return t.IsDecimal() && t.Size() == 16
+}
+
+// decimal128Spill emits the spill (STXVD2X) or restore (LXVD2X) of the
+// decimal128 in vector register r to or from the stack slot of slot, the
+// StoreReg. Both are
+// POWER8 instructions; their X-form takes the slot's address in REGTMP,
+// so the slot needs no 16-byte alignment (LXV/STXV would). On
+// little-endian they store doubleword 0 first, so the slot holds the
+// words in the opposite order to a decimal128 in memory; only the
+// matching restore reads it.
+func decimal128Spill(s *ssagen.State, as obj.As, slot *ssa.Value, r int16) {
+	p := s.Prog(ppc64.AMOVD)
+	ssagen.AddrAuto(&p.From, slot)
+	p.From.Type = obj.TYPE_ADDR
+	p.To = obj.Addr{Type: obj.TYPE_REG, Reg: ppc64.REGTMP}
+	p = s.Prog(as)
+	mem := obj.Addr{Type: obj.TYPE_MEM, Reg: ppc64.REGTMP, Index: ppc64.REGZERO}
+	reg := obj.Addr{Type: obj.TYPE_REG, Reg: r}
+	if as == ppc64.ASTXVD2X {
+		p.From, p.To = reg, mem
+	} else {
+		p.From, p.To = mem, reg
+	}
+}
+
 // loadByType returns the load instruction of the given type.
 func loadByType(t *types.Type) obj.As {
 	if t.IsSIMD() {
@@ -145,7 +174,7 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 			rt := obj.TYPE_REG
 			op := ppc64.AMOVD
 
-			if t.IsSIMD() {
+			if t.IsSIMD() || isDecimal128(t) {
 				op = ppc64.AXXLOR
 				// A Vec128 may live in the F0-F31 bank; emit it as a
 				// VSX operand (see simdReg).
@@ -159,7 +188,7 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 			p.From.Reg = x
 			p.To.Type = rt
 			p.To.Reg = y
-			if t.IsSIMD() {
+			if t.IsSIMD() || isDecimal128(t) {
 				p.Reg = x
 			}
 		}
@@ -492,6 +521,10 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		// input is already rounded
 
 	case ssaop.OpLoadReg:
+		if isDecimal128(v.Type) {
+			decimal128Spill(s, ppc64.ALXVD2X, v.Args[0], v.Reg())
+			break
+		}
 		loadOp := loadByType(v.Type)
 		p := s.Prog(loadOp)
 		ssagen.AddrAuto(&p.From, v.Args[0])
@@ -502,6 +535,10 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		}
 
 	case ssaop.OpStoreReg:
+		if isDecimal128(v.Type) {
+			decimal128Spill(s, ppc64.ASTXVD2X, v, v.Args[0].Reg())
+			break
+		}
 		storeOp := storeByType(v.Type)
 		p := s.Prog(storeOp)
 		p.From.Type = obj.TYPE_REG
@@ -1093,7 +1130,28 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Args[0].Reg())}
 		p.Reg = simdReg(v.Args[1].Reg())
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Reg())}
-	case ssaop.OpPPC64Zero128:
+	case ssaop.OpPPC64XXMRGHD:
+		// XXPERMDI VS(hi), VS(lo), $0, Vt: doubleword 0 of each.
+		p := s.Prog(ppc64.AXXPERMDI)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Args[0].Reg())}
+		p.Reg = simdReg(v.Args[1].Reg())
+		p.AddRestSourceConst(0)
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: v.Reg()}
+	case ssaop.OpPPC64XXLORVF:
+		// The high word is doubleword 0 already; an FPR's doubleword 1
+		// is ignored by the instructions that read it.
+		p := s.Prog(ppc64.AXXLOR)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: v.Args[0].Reg()}
+		p.Reg = v.Args[0].Reg()
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Reg())}
+	case ssaop.OpPPC64XXSWAPDVF:
+		// XXSWAPD: the low word into doubleword 0.
+		p := s.Prog(ppc64.AXXPERMDI)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: v.Args[0].Reg()}
+		p.Reg = v.Args[0].Reg()
+		p.AddRestSourceConst(2)
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Reg())}
+	case ssaop.OpPPC64Zero128, ssaop.OpPPC64XXLXORV:
 		// The output may be allocated to the F0-F31 bank; XXLXOR is a VSX
 		// instruction and needs a VSX operand there (see simdReg).
 		r := simdReg(v.Reg())
