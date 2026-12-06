@@ -154,6 +154,13 @@ func appendParamTypes(rts []*types.Type, t *types.Type) []*types.Type {
 		if t.IsComplex() {
 			c := types.FloatForComplex(t)
 			return append(rts, c, c)
+		} else if t.IsDecimal() && types.DecimalInFPRs() {
+			// The bits of a decimal64, or of a decimal128's halves (lo,
+			// hi), in floating-point registers.
+			if t.Size() == 16 {
+				return append(rts, types.Types[types.TFLOAT64], types.Types[types.TFLOAT64])
+			}
+			return append(rts, types.Types[types.TFLOAT64])
 		} else if t.IsDecimal() && t.Size() == 16 {
 			// decimal128: two uint64 halves (lo, hi).
 			return append(rts, types.Types[types.TUINT64], types.Types[types.TUINT64])
@@ -523,7 +530,23 @@ func (state *assignState) allocateRegs(regs []RegIndex, t *types.Type) []RegInde
 	ri := state.rUsed.intRegs
 	rf := state.rUsed.floatRegs
 	if t.IsScalar() || t.IsPtrShaped() || t.IsSIMD() {
-		if t.IsComplex() {
+		if t.IsDecimal() && types.DecimalInFPRs() {
+			if t.Size() == 16 {
+				// An even/odd pair, as the ELFv2 ABI passes a quad-precision
+				// decimal: float index i is F(i+1), so an even register has
+				// an odd index, and an odd register is skipped and left
+				// unused to reach one. The parts are the low word, then the
+				// high (appendParamTypes): the odd register, then the even.
+				if rf%2 == 0 {
+					rf++
+				}
+				regs = append(regs, RegIndex(rf+1+state.rTotal.intRegs), RegIndex(rf+state.rTotal.intRegs))
+				rf += 2
+			} else {
+				regs = append(regs, RegIndex(rf+state.rTotal.intRegs))
+				rf++
+			}
+		} else if t.IsComplex() {
 			regs = append(regs, RegIndex(rf+state.rTotal.intRegs), RegIndex(rf+1+state.rTotal.intRegs))
 			rf += 2
 		} else if t.IsFloat() || t.IsSIMD() {
@@ -636,6 +659,17 @@ func (state *assignState) tryAllocRegs(typ *types.Type) []RegIndex {
 	}
 
 	regs := make([]RegIndex, 0, int(intRegs)+int(floatRegs))
+	if types.DecimalInFPRs() {
+		// Aligning a decimal128 to a register pair can skip a register
+		// that floatRegs does not count.
+		saved := state.rUsed
+		regs = state.allocateRegs(regs, typ)
+		if state.rUsed.floatRegs > state.rTotal.floatRegs {
+			state.rUsed = saved
+			return nil
+		}
+		return regs
+	}
 	return state.allocateRegs(regs, typ)
 }
 

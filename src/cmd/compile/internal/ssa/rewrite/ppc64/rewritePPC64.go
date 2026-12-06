@@ -293,6 +293,12 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpDPDWiden:
 		v.Op = ssaop.OpPPC64LoweredDCTQPQ
 		return true
+	case ssaop.OpDecimalBitsToFloat:
+		v.Op = ssaop.OpPPC64MTVSRD
+		return true
+	case ssaop.OpDecimalFloatToBits:
+		v.Op = ssaop.OpPPC64MFVSRD
+		return true
 	case ssaop.OpDiv16:
 		return rewriteValue_OpDiv16(v)
 	case ssaop.OpDiv16u:

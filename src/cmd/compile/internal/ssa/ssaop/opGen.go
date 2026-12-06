@@ -7269,6 +7269,8 @@ const (
 	OpDPDInsertBiasedExp128
 	OpDPDLogb128
 	OpDPDDecodeBCD128
+	OpDecimalBitsToFloat
+	OpDecimalFloatToBits
 	OpDPDAbsWord
 	OpDPDNegWord
 	OpDPDCopysignWord
@@ -115790,6 +115792,16 @@ var OpcodeTable = [...]OpInfo{
 	{
 		Name:    "DPDDecodeBCD128",
 		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DecimalBitsToFloat",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DecimalFloatToBits",
+		ArgLen:  1,
 		Generic: true,
 	},
 	{

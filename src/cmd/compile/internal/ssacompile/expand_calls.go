@@ -470,6 +470,9 @@ func (x *expandState) decomposeAsNecessary(pos src.XPos, b *ssa.Block, a, m0 *ss
 		if x.debug > 1 {
 			x.Printf("...recur addArg %s\n", a.LongString())
 		}
+		if rc.bitsInFloatReg(at) {
+			a = b.NewValue1(pos, ssaop.OpDecimalBitsToFloat, x.typs.Float64, a)
+		}
 		rc.addArg(a)
 	} else {
 		dst := x.offsetFrom(b, rc.storeDest, rc.storeOffset, types.NewPtr(at))
@@ -661,9 +664,14 @@ func (x *expandState) rewriteSelectOrArg(pos src.XPos, b *ssa.Block, container, 
 		if rc.hasRegs() {
 			op, i := rc.ArgOpAndRegisterFor()
 			name := container.Aux.(*ir.Name)
-			a = makeOf(a, op, nil)
-			a.AuxInt = i
-			a.Aux = &ssa.AuxNameOffset{Name: name, Offset: rc.storeOffset}
+			if rc.bitsInFloatReg(at) {
+				f := b.NewValue0IA(pos, op, x.typs.Float64, i, &ssa.AuxNameOffset{Name: name, Offset: rc.storeOffset})
+				a = makeOf(a, ssaop.OpDecimalFloatToBits, []*ssa.Value{f})
+			} else {
+				a = makeOf(a, op, nil)
+				a.AuxInt = i
+				a.Aux = &ssa.AuxNameOffset{Name: name, Offset: rc.storeOffset}
+			}
 		} else {
 			key := selKey{container, rc.storeOffset, at.Size(), at}
 			w := x.commonArgs[key]
@@ -699,8 +707,13 @@ func (x *expandState) rewriteSelectOrArg(pos src.XPos, b *ssa.Block, container, 
 				firstReg += uint32(len(aux.AbiInfo.OutParam(i).Registers))
 			}
 			reg := int64(rc.nextSlice + Abi1RO(firstReg))
-			a = makeOf(a, ssaop.OpSelectN, []*ssa.Value{call})
-			a.AuxInt = reg
+			if rc.bitsInFloatReg(at) {
+				f := b.NewValue1I(pos, ssaop.OpSelectN, x.typs.Float64, reg, call)
+				a = makeOf(a, ssaop.OpDecimalFloatToBits, []*ssa.Value{f})
+			} else {
+				a = makeOf(a, ssaop.OpSelectN, []*ssa.Value{call})
+				a.AuxInt = reg
+			}
 		} else {
 			off := x.offsetFrom(x.f.Entry, x.sp, rc.storeOffset+aux.OffsetOfResult(which), types.NewPtr(at))
 			a = makeOf(a, ssaop.OpLoad, []*ssa.Value{off, m0})
@@ -812,6 +825,9 @@ func (x *expandState) rewriteWideSelectToStores(pos src.XPos, b *ssa.Block, cont
 				firstReg += uint32(len(aux.AbiInfo.OutParam(i).Registers))
 			}
 			reg := int64(rc.nextSlice + Abi1RO(firstReg))
+			if rc.bitsInFloatReg(at) {
+				at = x.typs.Float64 // stored as the bits it carries
+			}
 			a := b.NewValue1I(pos, ssaop.OpSelectN, at, reg, call)
 			dst := x.offsetFrom(b, rc.storeDest, rc.storeOffset, types.NewPtr(at))
 			m0 = b.NewValue3A(pos, ssaop.OpStore, types.TypeMem, at, dst, a, m0)
@@ -895,6 +911,13 @@ func (c *registerCursor) addArg(v *ssa.Value) {
 
 func (c *registerCursor) hasRegs() bool {
 	return len(c.regs) > 0
+}
+
+// bitsInFloatReg reports whether the next register is a floating-point
+// register that carries the bits of a value of type t that is not a float:
+// a decimal, or a decimal128's half, under types.DecimalInFPRs.
+func (c *registerCursor) bitsInFloatReg(t *types.Type) bool {
+	return !t.IsFloat() && c.config.FloatIndexFor(c.regs[c.nextSlice]) >= 0
 }
 
 func (c *registerCursor) ArgOpAndRegisterFor() (ssaop.Op, int64) {

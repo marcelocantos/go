@@ -211,8 +211,14 @@ func (a *abiSeq) regAssign(t *abi.Type, offset uintptr) bool {
 	case Float32, Float64:
 		return a.assignFloatN(offset, t.Size(), 1)
 	case decimal64Kind:
+		if decimalInFPRs {
+			return a.assignFloatN(offset, 8, 1)
+		}
 		return a.assignIntN(offset, 8, 1, 0b0)
 	case decimal128Kind:
+		if decimalInFPRs {
+			return a.assignDecimal128Pair(offset)
+		}
 		// The compiler passes decimal128 as two uint64 integer registers.
 		return a.assignIntN(offset, 8, 2, 0b0)
 	case Complex64:
@@ -295,6 +301,30 @@ func (a *abiSeq) assignIntN(offset, size uintptr, n int, ptrMap uint8) bool {
 // next n floating-point registers.
 //
 // Returns whether assignment succeeded.
+// decimalInFPRs reports whether the compiler passes decimals in the
+// floating-point registers (cmd/compile/internal/types.DecimalInFPRs).
+const decimalInFPRs = goarch.IsPpc64le == 1
+
+// assignDecimal128Pair assigns the decimal128 at offset to an even/odd
+// floating-point register pair as the compiler does: float register index
+// i is F(i+1), so an odd index is an even register; an odd register is
+// skipped to reach one; the high word, at offset+8, goes in the even
+// register and the low word in the odd.
+func (a *abiSeq) assignDecimal128Pair(offset uintptr) bool {
+	f := a.fregs
+	if f%2 == 0 {
+		f++
+	}
+	if f+2 > floatArgRegs {
+		return false
+	}
+	a.steps = append(a.steps,
+		abiStep{kind: abiStepFloatReg, offset: offset, size: 8, freg: f + 1},
+		abiStep{kind: abiStepFloatReg, offset: offset + 8, size: 8, freg: f})
+	a.fregs = f + 2
+	return true
+}
+
 func (a *abiSeq) assignFloatN(offset, size uintptr, n int) bool {
 	if n < 0 {
 		panic("invalid n")

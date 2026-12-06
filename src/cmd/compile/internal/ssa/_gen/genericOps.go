@@ -623,6 +623,12 @@ var genericOps = []opData{
 	// (arg0, arg1) in unsigned BCD, (hi, lo), as DFP Decode DPD To BCD
 	// gives them.
 	{name: "DPDDecodeBCD128", argLength: 2, typ: "(UInt64,UInt64)"},
+	// The bits of arg0, a uint64 or a decimal64, as a float64, and back:
+	// a decimal's words in the floating-point registers of an ABI that
+	// passes decimals there (types.DecimalInFPRs).
+	{name: "DecimalBitsToFloat", argLength: 1, typ: "Float64"},
+	{name: "DecimalFloatToBits", argLength: 1},
+
 	// The word arg0 of a DPD decimal that holds its sign (a decimal64, or
 	// a decimal128's high word), DPD or its memory form, with the sign
 	// cleared, inverted, or arg1's: the Floating-Point Move instructions,
