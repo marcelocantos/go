@@ -131,7 +131,7 @@ func (s *state) bidCompareZero64(op ir.Op, x *ssa.Value, zeroOnLeft bool) *ssa.V
 // returns its ordering and whether the operands are ordered, and the
 // operator is decided here from the two.
 var (
-	ubdKernelAdd, ubdKernelSub, ubdKernelMul, ubdKernelDiv, ubdKernelCmp *obj.LSym
+	ubdKernelMul, ubdKernelDiv, ubdKernelCmp *obj.LSym
 	// Quantize and integral rounding: the entries that take the caller's
 	// mode, and those that round ties to even and take none.
 	ubdKernelQuantize, ubdKernelIntegral       *obj.LSym
@@ -149,13 +149,11 @@ func initBIDKernelSyms() {
 	}
 	initBIDKernelSyms64()
 	// The operators round ties to even: their entries take no mode.
-	ubdKernelAdd = base.PkgLinksym("internal/bid", "ubdAddTTE128", obj.ABIInternal)
-	ubdKernelSub = base.PkgLinksym("internal/bid", "ubdSubTTE128", obj.ABIInternal)
 	ubdKernelMul = base.PkgLinksym("internal/bid", "ubdMulTTE128", obj.ABIInternal)
 	ubdKernelDiv = base.PkgLinksym("internal/bid", "ubdDivTTE128", obj.ABIInternal)
 	ubdKernelCmp = base.PkgLinksym("internal/bid", "ubdCompare128", obj.ABIInternal)
 	// The predicate entries, for the comparisons (decimal expand).
-	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128"} {
+	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128"} {
 		decimalExpandSyms[name] = base.PkgLinksym("internal/bid", name, obj.ABIInternal)
 	}
 	ubdKernelQuantize = base.PkgLinksym("internal/bid", "ubdQuantizeRnd128", obj.ABIInternal)
@@ -175,23 +173,22 @@ func initBIDKernelSyms() {
 //
 //	1  every operation is its kernel call, with nothing inline: the
 //	   smallest code at each call site; comparisons call the predicate
-//	   entries (ubdComparePredCall)
+//	   entries
 //	2  the narrowed inline paths in front of those calls (the default):
-//	   x + y and x - y with one-word coefficients (ubdAddNarrow), x * y
-//	   with one-word coefficients (ubdMulFast), comparisons with a
-//	   constant zero with no call (ubdIsZero128, ubdCompareZeroOrdered), and
-//	   comparisons of two values with one-word coefficients
-//	   (ubdCompareNarrow)
+//	   x + y and x - y with one-word coefficients, x * y with one-word
+//	   coefficients (ubdMulFast), comparisons with a constant zero with
+//	   no call, and comparisons of two values with one-word coefficients
 //	3  level 2's paths, unchanged, then the kernel's own first paths
-//	   promoted inline behind them, for one-word coefficients
-//	   (ubd_level3.go): add and subtract at exponents up to 14 apart,
-//	   comparisons, min and max, integral rounding and quantize to a
-//	   coarser exponent (multiply's, one-word coefficients, is level 2's). Every operand pair level 2 decides inline
-//	   runs level 2's code; the inline results are the kernel's by
-//	   construction.
+//	   promoted inline behind them, for one-word coefficients: add and
+//	   subtract at exponents up to 14 apart, comparisons, min and max
+//	   (ubd_level3.go), integral rounding and quantize to a coarser
+//	   exponent (multiply's, one-word coefficients, is level 2's). Every
+//	   operand pair level 2 decides inline runs level 2's code; the
+//	   inline results are the kernel's by construction.
 //
-// decimal64 follows the same setting (bid64BelowFull). base.ParseFlags
-// rejects any other value.
+// The comparisons, x + y and x - y are expanded by ssacompile's decimal
+// expand pass, which reads the same setting. decimal64 follows it too
+// (bid64BelowFull). base.ParseFlags rejects any other value.
 func ubdLevel() int { return base.Debug.DecimalInline }
 
 // ubdLevel3 reports whether ubdLevel is 3: level 2's lowering, with the
@@ -203,79 +200,6 @@ func ubdLevel3() bool { return ubdLevel() == base.DecimalInlineFull }
 // decimal128 operation on a target bidKernelDirect accepts.
 func ubdLowered(x *ssa.Value) bool {
 	return x.Type.Kind() == types.TDECIMAL128 && bidKernelDirect()
-}
-
-// ubdAddNarrow lowers x + y and x - y at ubdLevel 2: decimal128-go's add
-// fast paths, its first level for x + y (d128_add_rnd_ctxnull's fast entry)
-// and its second for x - y (the first test of d128_add_slow_rnd_ctxnull),
-// narrowed to operands whose coefficients fit the low word. Every other
-// pair is the kernel call.
-//
-// The guard is one test: the high words are equal (one qExp, one sign) and
-// x's holds no coefficient bits, (xh ^ yh) | xh<<15 == 0. That also
-// excludes the specials, whose coefficients have the 0x1F prefix in the
-// high word.
-//
-// x + y: the coefficients add with a carry into the high word, below 2^65
-// and so below 10^34: exact. x - y of one sign is an effective subtraction:
-// the low words subtract, a borrow means |y| > |x|, so the difference is
-// negated and the sign flipped; an exact zero is +0 (IEEE 754-2019 clause
-// 6.3, ties to even). The qExp and sign ride along in xh.
-func (s *state) ubdAddNarrow(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	// The paths below merge through a variable of their own, as ternary
-	// does. The phi builder for functions of more than smallBlocks blocks
-	// gives a variable the type of the first read it meets, so a marker
-	// shared by every lowering would give a function that lowers both
-	// decimal widths a phi of the wrong width.
-	result := ssaMarker("ubdadd1")
-	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
-	zero := s.constInt64(u64, 0)
-	xh, yh := s.newValue1(ssaop.OpDecimal128Hi, u64, x), s.newValue1(ssaop.OpDecimal128Hi, u64, y)
-	xl, yl := s.newValue1(ssaop.OpDecimal128Lo, u64, x), s.newValue1(ssaop.OpDecimal128Lo, u64, y)
-	guard := s.newValue2(ssaop.OpOr64, u64, s.newValue2(ssaop.OpXor64, u64, xh, yh),
-		s.newValue2(ssaop.OpLsh64x64, u64, xh, s.constInt64(u64, 64-bid.UBDExpShift+1)))
-
-	bSlow := s.f.NewBlock(block.BlockPlain)
-	bAfter := s.f.NewBlock(block.BlockPlain)
-	fast := s.newValue2(ssaop.OpEq64, boolT, guard, zero)
-	b := s.endBlock()
-	b.Kind = block.BlockIf
-	b.SetControl(fast)
-	if ubdLevel3() {
-		// Lay level 3's promoted paths out of line, so that the fast
-		// path runs as at level 2.
-		b.Likely = ssa.BranchLikely
-	}
-	bFast := s.f.NewBlock(block.BlockPlain)
-	b.AddEdgeTo(bFast)
-	b.AddEdgeTo(bSlow)
-	s.startBlock(bFast)
-	if op == ir.OADD {
-		sum := s.newValue3(ssaop.OpAdd64carry, types.NewTuple(u64, u64), xl, yl, zero)
-		hi := s.newValue1(ssaop.OpSelect0, u64, s.newValue3(ssaop.OpAdd64carry, types.NewTuple(u64, u64), xh, zero, s.newValue1(ssaop.OpSelect1, u64, sum)))
-		s.vars[result] = s.newValue2(ssaop.OpDecimal128Make, rt, s.newValue1(ssaop.OpSelect0, u64, sum), hi)
-	} else {
-		d := s.newValue3(ssaop.OpSub64borrow, types.NewTuple(u64, u64), xl, yl, zero)
-		m := s.newValue2(ssaop.OpSub64, u64, zero, s.newValue1(ssaop.OpSelect1, u64, d)) // all ones on a borrow
-		lo := s.newValue2(ssaop.OpSub64, u64, s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpSelect0, u64, d), m), m)
-		hi := s.newValue2(ssaop.OpXor64, u64, xh, s.newValue2(ssaop.OpAnd64, u64, m, s.constInt64(u64, bid.UBDSignHi)))
-		cancelled := s.newValue2(ssaop.OpEq64, boolT, lo, zero)
-		hi = s.newValue3(ssaop.OpCondSelect, u64, s.newValue2(ssaop.OpAnd64, u64, hi, s.constInt64(u64, ^int64(bid.UBDSignHi))), hi, cancelled)
-		s.vars[result] = s.newValue2(ssaop.OpDecimal128Make, rt, lo, hi)
-	}
-	s.endBlock().AddEdgeTo(bAfter)
-
-	s.startBlock(bSlow)
-	if ubdLevel3() {
-		s.vars[result] = s.ubdAddWord3(op, rt, x, y, xh, yh, xl, yl)
-	} else {
-		s.vars[result] = s.softDecimalOp128(op, rt, x, y)
-	}
-	s.endBlock().AddEdgeTo(bAfter)
-	s.startBlock(bAfter)
-	r := s.variable(result, rt)
-	delete(s.vars, result)
-	return r
 }
 
 // ubdMulFast lowers x * y on decimal128 to decimal128-go's first-level
@@ -309,7 +233,7 @@ func (s *state) ubdAddNarrow(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Val
 // is 20 instructions a site on arm64, as that one was, and 27 on amd64
 // against 28.
 func (s *state) ubdMulFast(rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	result := ssaMarker("ubdmul1") // one per lowering; see ubdAddNarrow
+	result := ssaMarker("ubdmul1") // one per lowering; see ssaMarker
 	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
 	c := func(v int64) *ssa.Value { return s.constInt64(u64, v) }
 	xh, yh := s.newValue1(ssaop.OpDecimal128Hi, u64, x), s.newValue1(ssaop.OpDecimal128Hi, u64, y)
@@ -396,11 +320,6 @@ func (s *state) ubdKernelOp(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 			r = s.newValue1(ssaop.OpNot, boolT, r)
 		}
 		return r
-	case ir.OADD:
-		fn = ubdKernelAdd
-	case ir.OSUB:
-		// The kernel negates y unless it is a NaN, which keeps its sign.
-		fn = ubdKernelSub
 	case ir.OMUL:
 		fn = ubdKernelMul
 	case ir.ODIV:

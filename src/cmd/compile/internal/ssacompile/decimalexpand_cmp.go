@@ -325,6 +325,19 @@ func (u *ubd3) guard(cond *ssa.Value, otherwise *ssa.Block) {
 	d.startBlock(next)
 }
 
+// branch ends the current block in a two-way branch on cond and returns
+// the blocks for true and false.
+func (u *ubd3) branch(cond *ssa.Value) (yes, no *ssa.Block) {
+	d := u.d
+	b := d.endBlock()
+	b.Kind = block.BlockIf
+	b.SetControl(cond)
+	yes, no = d.f.NewBlock(block.BlockPlain), d.f.NewBlock(block.BlockPlain)
+	b.AddEdgeTo(yes)
+	b.AddEdgeTo(no)
+	return yes, no
+}
+
 // done makes v the result of the current block and ends it at the join.
 func (u *ubd3) done(v *ssa.Value) {
 	u.d.vars[u.res] = v

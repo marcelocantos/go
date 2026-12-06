@@ -30,7 +30,7 @@ import (
 // Any unproved case calls the portable typed helper with already-evaluated args;
 // this preserves special values, arbitrary encodings and argument evaluation.
 func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fallback *obj.LSym) *ssa.Value {
-	result := ssaMarker("bidround") // one per lowering; see ubdAddNarrow
+	result := ssaMarker("bidround") // one per lowering; see ssaMarker
 	u64, u8, boolT := types.Types[types.TUINT64], types.Types[types.TUINT8], types.Types[types.TBOOL]
 	zero, one := s.constInt64(u64, 0), s.constInt64(u64, 1)
 	x, mode := args[0], args[len(args)-1]

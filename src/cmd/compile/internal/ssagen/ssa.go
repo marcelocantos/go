@@ -1170,6 +1170,11 @@ func (s *state) Fatalf(msg string, args ...any) {
 func (s *state) Warnl(pos src.XPos, msg string, args ...any) { s.f.Warnl(pos, msg, args...) }
 func (s *state) Debug_checknil() bool                        { return s.f.Frontend().Debug_checknil() }
 
+// ssaMarker returns a new variable for joining values across blocks.
+// A lowering that merges paths uses a marker of its own, as ternary does:
+// the phi builder for functions of more than smallBlocks blocks gives a
+// variable the type of the first read it meets, so a marker shared by
+// lowerings of different widths would get a phi of the wrong width.
 func ssaMarker(name string) *ir.Name {
 	return ir.NewNameAt(base.Pos, &types.Sym{Name: name}, nil)
 }
@@ -3567,6 +3572,13 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 		if n.Type().IsFloat() {
 			return s.newValueOrSfCall2(s.ssaOp(n.Op(), n.Type()), a.Type, a, b)
 		}
+		if n.Type().Kind() == types.TDECIMAL128 {
+			// One generic op on every target (decimal expand).
+			if n.Op() == ir.OADD {
+				return s.newValue2(ssaop.OpAdd128D, a.Type, a, b)
+			}
+			return s.newValue2(ssaop.OpSub128D, a.Type, a, b)
+		}
 		if n.Type().IsDecimal() {
 			return s.decimalOp(n.Op(), n.Type(), a, b)
 		}
@@ -5000,9 +5012,11 @@ func softdecimalInit() {
 	// The functions and tables the decimal expand pass calls and reads,
 	// which it looks up by name (ssafn.Syslook).
 	decimalExpandSyms = map[string]*obj.LSym{
-		"deq128": typecheck.LookupRuntimeFunc("deq128"),
-		"dlt128": typecheck.LookupRuntimeFunc("dlt128"),
-		"dle128": typecheck.LookupRuntimeFunc("dle128"),
+		"deq128":  typecheck.LookupRuntimeFunc("deq128"),
+		"dlt128":  typecheck.LookupRuntimeFunc("dlt128"),
+		"dle128":  typecheck.LookupRuntimeFunc("dle128"),
+		"dadd128": typecheck.LookupRuntimeFunc("dadd128"),
+		"dsub128": typecheck.LookupRuntimeFunc("dsub128"),
 	}
 	initBIDKernelSyms()
 	softDecimalOps = map[opAndType]*obj.LSym{
@@ -5017,8 +5031,6 @@ func softdecimalInit() {
 		{ir.OMIN, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dmin64"),
 		{ir.OMAX, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dmax64"),
 
-		{ir.OADD, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dadd128"),
-		{ir.OSUB, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dsub128"),
 		{ir.OMUL, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmul128"),
 		{ir.ODIV, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("ddiv128"),
 		{ir.OMIN, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmin128"),
@@ -8458,6 +8470,9 @@ func (e *ssafn) Syslook(name string) *obj.LSym {
 	case "decimalWordPowers":
 		// 10^0 to 10^19, one uint64 each (decimal expand).
 		return bidComparePowers
+	case "decimalAddPowers":
+		// 10^0 to 10^14, one uint64 each (decimal expand).
+		return ubdAddPowers
 	}
 	if sym := decimalExpandSyms[name]; sym != nil {
 		return sym

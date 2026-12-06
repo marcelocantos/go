@@ -7076,6 +7076,8 @@ const (
 	OpNeg64F
 	OpNeg64D
 	OpNeg128D
+	OpAdd128D
+	OpSub128D
 	OpEq128D
 	OpLess128D
 	OpLeq128D
@@ -114719,6 +114721,16 @@ var OpcodeTable = [...]OpInfo{
 	{
 		Name:    "Neg128D",
 		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Add128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Sub128D",
+		ArgLen:  2,
 		Generic: true,
 	},
 	{

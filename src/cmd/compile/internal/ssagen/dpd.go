@@ -123,8 +123,6 @@ var dpdArith = map[opAndType]ssaop.Op{
 	{ir.OSUB, types.TDECIMAL64}:  ssaop.OpDPDSub64,
 	{ir.OMUL, types.TDECIMAL64}:  ssaop.OpDPDMul64,
 	{ir.ODIV, types.TDECIMAL64}:  ssaop.OpDPDDiv64,
-	{ir.OADD, types.TDECIMAL128}: ssaop.OpDPDAdd128,
-	{ir.OSUB, types.TDECIMAL128}: ssaop.OpDPDSub128,
 	{ir.OMUL, types.TDECIMAL128}: ssaop.OpDPDMul128,
 	{ir.ODIV, types.TDECIMAL128}: ssaop.OpDPDDiv128,
 	{ir.OEQ, types.TDECIMAL64}:   ssaop.OpDPDEq64,
@@ -147,9 +145,6 @@ func (s *state) decimalOp(op ir.Op, rt *types.Type, args ...*ssa.Value) *ssa.Val
 // decimalOp128 is decimalOp on decimal128 operands.
 func (s *state) decimalOp128(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
 	if ubdLowered(x) {
-		if ubdLevel() >= 2 && (op == ir.OADD || op == ir.OSUB) {
-			return s.ubdAddNarrow(op, rt, x, y)
-		}
 		if ubdLevel() >= 2 && op == ir.OMUL {
 			return s.ubdMulFast(rt, x, y)
 		}
@@ -287,7 +282,7 @@ func (s *state) dpdExponent64(w *ssa.Value) *ssa.Value {
 // redundant declet survives only from unsafe memory, so the result is the
 // operand's encoding as it is.
 func (s *state) dpdMinMax128(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	result := ssaMarker("dpdminmax") // one per lowering; see ubdAddNarrow
+	result := ssaMarker("dpdminmax") // one per lowering; see ssaMarker
 	boolT := types.Types[types.TBOOL]
 	xn, yn := s.dpdIn128(x), s.dpdIn128(y)
 	xh, xl := s.dpdWords(xn)
@@ -355,7 +350,7 @@ func (s *state) dpdMinMax128(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.V
 }
 
 func (s *state) dpdMinMax64(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	result := ssaMarker("dpdminmax") // one per lowering; see ubdAddNarrow
+	result := ssaMarker("dpdminmax") // one per lowering; see ssaMarker
 	boolT := types.Types[types.TBOOL]
 	xh, yh := s.dpdIn64(x), s.dpdIn64(y)
 	nan := s.newValue2(ssaop.OpOrB, boolT, s.dpdIsNaN(xh), s.dpdIsNaN(yh))
