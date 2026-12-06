@@ -17,9 +17,12 @@ import "math/bits"
 // DPDIsNaN128, DPDIsSignaling128, DPDIsZero128, DPDIsSubnormal128,
 // DPDIsNormal128 and DPDSignbit128 with DFP Test Data Class,
 // DPDSameQuantum128 and dpdExpLess128 with DFP Test Exponent, dpdLess128
-// and dpdEqual128 with DFP Compare Unordered, and dpdQuantumFinite128 with
-// DFP Extract and Insert Biased Exponent (cmd/compile/internal/ssagen's
-// dpd.go); their bodies here define them.
+// and dpdEqual128 with DFP Compare Unordered, dpdQuantumFinite128 with
+// DFP Extract and Insert Biased Exponent, dpdBiasedExp128 and
+// dpdWithBiasedExp128 with each of those, DPDLogb128 with DFP Insert
+// Biased Exponent, Reround and Extract Biased Exponent, and
+// DPDIsNonzeroFinite128 with DFP Test Data Class (cmd/compile/internal/
+// ssagen's dpd.go); their bodies here define them.
 //
 // A DPD high word holds the sign in bit 63, the 5-bit combination field in
 // bits 62 to 58 (11110 an infinity, 11111 a NaN, with bit 57 the signaling
@@ -299,4 +302,60 @@ func dpdTotalCompareMag128(x, y Uint128) int {
 		return 0
 	}
 	return 1
+}
+
+// maxBiasedExp128 is the largest biased exponent of a decimal128.
+const maxBiasedExp128 = MaxExp128 + Bias128
+
+// DPDIsNonzeroFinite128 reports whether x is finite and not a zero: normal
+// or subnormal.
+func DPDIsNonzeroFinite128(x Uint128) bool { return !dpdIsSpecial128(x.Hi) && !DPDIsZero128(x) }
+
+// dpdBiasedExp128 returns what DFP Extract Biased Exponent Quad gives for
+// x: the biased exponent of a finite x, -1 for an infinity, -2 for a quiet
+// NaN and -3 for a signaling NaN (Power ISA v3.1C, Book I, section 5.6.6).
+func dpdBiasedExp128(x Uint128) int {
+	switch x.Hi >> dpdCombShift & 0x1F {
+	case 0x1E:
+		return -1
+	case 0x1F:
+		if x.Hi&SignalingBit128Hi != 0 {
+			return -3
+		}
+		return -2
+	}
+	return dpdExp128(x) + Bias128
+}
+
+// dpdWithBiasedExp128 returns the finite x with the biased exponent e,
+// 0 <= e <= maxBiasedExp128: its sign and coefficient at another exponent,
+// as DFP Insert Biased Exponent Quad gives it.
+func dpdWithBiasedExp128(x Uint128, e int) Uint128 {
+	lead, _ := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
+	hi := x.Hi&(SignMask128Hi|dpdTrailingMask128Hi) | dpdComb(lead, uint64(e)>>12)<<dpdCombShift |
+		uint64(e)&dpdExpContMask128<<dpdExpContShift128
+	return Uint128{Hi: hi, Lo: x.Lo}
+}
+
+// DPDLogb128 returns the exponent of the most significant digit of the
+// finite non-zero x, the integer part of log10(|x|) (logB, IEEE 754-2019
+// clause 5.3.3): Q(x) plus the number of digits of its coefficient, less
+// one. On ppc64le it is the sequence of the ISA's programming note on DFP
+// Reround: the coefficient is moved to a fixed exponent, rerounded to one
+// digit toward zero, and the exponent of that is the digit count's.
+func DPDLogb128(x Uint128) int { return dpdExp128(x) + dpdDigits128(x) - 1 }
+
+// DPDScaleB128 returns x × 10^n with the exponent Q(x) + n, exactly, and
+// true, when x is finite and that exponent is one of decimal128's
+// (scaleB, IEEE 754-2019 clause 5.3.3, without rounding); otherwise it
+// returns false, and the result needs the general scaleB.
+func DPDScaleB128(x Uint128, n int) (Uint128, bool) {
+	e := dpdBiasedExp128(x)
+	if e < 0 || n < -maxBiasedExp128 || n > maxBiasedExp128 {
+		return x, false
+	}
+	if e += n; e < 0 || e > maxBiasedExp128 {
+		return x, false
+	}
+	return dpdWithBiasedExp128(x, e), true
 }

@@ -220,10 +220,16 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDEq64(v)
 	case ssaop.OpDPDExpLess128:
 		return rewriteValue_OpDPDExpLess128(v)
+	case ssaop.OpDPDExtractExp128:
+		v.Op = ssaop.OpPPC64LoweredDXEXQ
+		return true
 	case ssaop.OpDPDFromInt64:
 		return rewriteValue_OpDPDFromInt64(v)
 	case ssaop.OpDPDFromInt64To128:
 		v.Op = ssaop.OpPPC64LoweredDCFFIXQ
+		return true
+	case ssaop.OpDPDInsertBiasedExp128:
+		v.Op = ssaop.OpPPC64LoweredDIEXQ
 		return true
 	case ssaop.OpDPDInsertExp128:
 		v.Op = ssaop.OpPPC64LoweredDXIEXQ
@@ -236,6 +242,9 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDLess128(v)
 	case ssaop.OpDPDLess64:
 		return rewriteValue_OpDPDLess64(v)
+	case ssaop.OpDPDLogb128:
+		v.Op = ssaop.OpPPC64LoweredDLOGBQ
+		return true
 	case ssaop.OpDPDMul128:
 		v.Op = ssaop.OpPPC64LoweredDMULQ
 		return true

@@ -516,6 +516,13 @@ func allocCases() map[string]func() {
 		"DPDQuantum128":         each(all128, func(x bid.Uint128) { asU128 = bid.DPDQuantum128(bid.DPDFromBID128(x)) }),
 		"DPDPayload128":         each(all128, func(x bid.Uint128) { asU128 = bid.DPDPayload128(bid.DPDFromBID128(x)) }),
 		"DPDNaNWithPayload128":  each(all128, func(x bid.Uint128) { asU128 = bid.DPDNaNWithPayload128(bid.DPDFromBID128(x), x.Lo&1 != 0) }),
+		"DPDIsNonzeroFinite128": each(all128, func(x bid.Uint128) { asBool = bid.DPDIsNonzeroFinite128(bid.DPDFromBID128(x)) }),
+		"DPDLogb128": each(all128, func(x bid.Uint128) {
+			if d := bid.DPDFromBID128(x); bid.DPDIsNonzeroFinite128(d) {
+				asInt = bid.DPDLogb128(d)
+			}
+		}),
+		"DPDScaleB128": each(all128, func(x bid.Uint128) { asU128, asBool = bid.DPDScaleB128(bid.DPDFromBID128(x), int(x.Lo%64)-32) }),
 
 		// encoding.go.
 		"Unpack64": each(all64, func(x uint64) {

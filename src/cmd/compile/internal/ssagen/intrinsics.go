@@ -223,7 +223,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	for fn, dcm := range map[string]int8{
 		"DPDIsZero128": 0x20, "DPDIsSubnormal128": 0x10, "DPDIsNormal128": 0x08,
 		"DPDIsNaN128": 0x03, "DPDIsSignaling128": 0x01,
-		"DPDIsInf128": 0x04, "DPDIsFinite128": 0x38,
+		"DPDIsInf128": 0x04, "DPDIsFinite128": 0x38, "DPDIsNonzeroFinite128": 0x18,
 	} {
 		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdTestDataClass(args[0], dcm)
@@ -244,6 +244,18 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	}
 	add("internal/bid", "dpdQuantumFinite128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdQuantumFinite(n.Type(), args[0])
+	}, sys.ArchPPC64LE)
+	add("internal/bid", "dpdBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		hi, lo := s.dpdWordsOf(args[0])
+		return s.newValue2(ssaop.OpDPDExtractExp128, n.Type(), hi, lo)
+	}, sys.ArchPPC64LE)
+	add("internal/bid", "dpdWithBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		hi, lo := s.dpdWordsOf(args[0])
+		return s.dpdUint128(n.Type(), s.newValue3(ssaop.OpDPDInsertBiasedExp128, s.dpdTupleType(), args[1], hi, lo))
+	}, sys.ArchPPC64LE)
+	add("internal/bid", "DPDLogb128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		hi, lo := s.dpdWordsOf(args[0])
+		return s.newValue2(ssaop.OpDPDLogb128, n.Type(), hi, lo)
 	}, sys.ArchPPC64LE)
 
 	/******** runtime ********/

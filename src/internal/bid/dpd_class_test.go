@@ -70,6 +70,7 @@ func TestDPDClass128(t *testing.T) {
 				t.Fatalf("DPD%s128(%#016x%016x) = %v, want %v", c.name, x.Hi, x.Lo, c.got, c.want)
 			}
 		}
+		checkScale128(t, x, u, i)
 		if got, want := bid.DPDClass128(x), bid.UBDClass128(u); got != want {
 			t.Fatalf("DPDClass128(%#016x%016x) = %d, want %d", x.Hi, x.Lo, got, want)
 		}
@@ -124,6 +125,44 @@ func TestDPDClass128(t *testing.T) {
 	}
 	t.Logf("%d operands, %d total-order pairs", len(xs), len(es)*len(es))
 }
+
+// checkScale128 checks DPDIsNonzeroFinite128, DPDLogb128 and DPDScaleB128
+// on x, whose UBD encoding is u, against u's coefficient and exponent, with
+// shifts n that reach both ends of the exponent range and pass them.
+func checkScale128(t *testing.T, x bid.Uint128, u bid.UBD128, i int) {
+	t.Helper()
+	kind, neg, c, e := bid.UBDUnpack128(u)
+	digits := 0
+	for p := (bid.Uint128{Lo: 1}); digits < bid.Precision128 && !less128(c, p); p = mul10u128(p) {
+		digits++
+	}
+	nonzero := kind == bid.KindFinite && digits > 0
+	if got := bid.DPDIsNonzeroFinite128(x); got != nonzero {
+		t.Fatalf("DPDIsNonzeroFinite128(%#016x%016x) = %v, want %v", x.Hi, x.Lo, got, nonzero)
+	}
+	if nonzero {
+		if got, want := bid.DPDLogb128(x), e+digits-1; got != want {
+			t.Fatalf("DPDLogb128(%#016x%016x) = %d, want %d", x.Hi, x.Lo, got, want)
+		}
+	}
+	for _, n := range []int{0, 1, -1, 33, -34, i%9000 - 4500, bid.MaxExp128 - e, bid.MaxExp128 - e + 1,
+		bid.MinExp128 - e, bid.MinExp128 - e - 1, 1 << 40, -1 << 40} {
+		got, ok := bid.DPDScaleB128(x, n)
+		wantOK := kind == bid.KindFinite && e+n >= bid.MinExp128 && e+n <= bid.MaxExp128
+		if ok != wantOK {
+			t.Fatalf("DPDScaleB128(%#016x%016x, %d) ok = %v, want %v", x.Hi, x.Lo, n, ok, wantOK)
+		}
+		if !ok {
+			continue
+		}
+		b, _ := bid.Pack128(neg, c, e+n)
+		if want := bid.DPDFromBID128(b); got != want {
+			t.Fatalf("DPDScaleB128(%#016x%016x, %d) = %#016x%016x, want %#016x%016x", x.Hi, x.Lo, n, got.Hi, got.Lo, want.Hi, want.Lo)
+		}
+	}
+}
+
+func less128(x, y bid.Uint128) bool { return x.Hi < y.Hi || x.Hi == y.Hi && x.Lo < y.Lo }
 
 func pow10u128(k int) bid.Uint128 {
 	p := bid.Uint128{Lo: 1}

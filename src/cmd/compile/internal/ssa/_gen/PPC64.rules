@@ -356,6 +356,9 @@
 (DPDTestSign128 [m] hi lo) => (LessThan (LoweredDTSTDCQ [m] hi lo))
 (DPDExpLess128 xh xl yh yl) => (LessThan (LoweredDTSTEXQ xh xl yh yl))
 (DPDInsertExp128 ...) => (LoweredDXIEXQ ...)
+(DPDExtractExp128 ...) => (LoweredDXEXQ ...)
+(DPDInsertBiasedExp128 ...) => (LoweredDIEXQ ...)
+(DPDLogb128 ...) => (LoweredDLOGBQ ...)
 
 (Leq(8|16)U x y)  => (LessEqual (CMPWU (ZeroExt(8|16)to32 x) (ZeroExt(8|16)to32 y)))
 (Leq(32|64)U x y) => (LessEqual (CMP(WU|U) x y))

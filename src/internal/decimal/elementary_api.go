@@ -94,8 +94,19 @@ func Logb[D Decimal](x D) D {
 	return D(logB128(decimal128(x)))
 }
 
-func logB64(x decimal64) decimal64    { return unary64(x, (*format).logBDec) }
-func logB128(x decimal128) decimal128 { return unary128(x, (*format).logBDec) }
+func logB64(x decimal64) decimal64 { return unary64(x, (*format).logBDec) }
+
+// logB128 is logB. On a DPD target a finite non-zero x takes the DFP
+// instructions of bid.DPDLogb128 and the conversion of the exponent,
+// exact, from int64.
+func logB128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		if w := dpdWords(x); bid.DPDIsNonzeroFinite128(w) {
+			return decimal128(bid.DPDLogb128(w))
+		}
+	}
+	return unary128(x, (*format).logBDec)
+}
 
 // The results of Ilogb for the special cases, which are math.Ilogb's.
 const (
@@ -104,6 +115,9 @@ const (
 )
 
 func Ilogb[D Decimal](x D) int {
+	if !is64(x) && bid.NativeDPD {
+		return ilogb128(decimal128(x))
+	}
 	switch {
 	case IsNaN(x) || x-x != 0:
 		return ilogbInfNaN
@@ -111,6 +125,19 @@ func Ilogb[D Decimal](x D) int {
 		return ilogbZero
 	}
 	return int(Logb(x))
+}
+
+// ilogb128 is Ilogb on a DPD target: DFP Test Data Class for the class,
+// and the DFP instructions of bid.DPDLogb128 for a finite non-zero x.
+func ilogb128(x decimal128) int {
+	w := dpdWords(x)
+	switch {
+	case bid.DPDIsNonzeroFinite128(w):
+		return bid.DPDLogb128(w)
+	case bid.DPDIsZero128(w):
+		return ilogbZero
+	}
+	return ilogbInfNaN
 }
 
 func Nextafter[D Decimal](x, y D) D {
@@ -156,6 +183,13 @@ func Ldexp[D Decimal](frac D, exp int) D {
 
 func scaleB64(x decimal64, n int) decimal64 { return count64(x, n, false, (*format).scaleBDec) }
 func scaleB128(x decimal128, n int) decimal128 {
+	if bid.NativeDPD {
+		// DFP Extract and Insert Biased Exponent, when the exact result's
+		// exponent is in range.
+		if r, ok := bid.DPDScaleB128(dpdWords(x), n); ok {
+			return fromDPD(r)
+		}
+	}
 	return count128(x, n, false, (*format).scaleBDec)
 }
 

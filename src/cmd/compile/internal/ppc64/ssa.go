@@ -869,7 +869,8 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ssaop.OpPPC64LoweredDCMPUQ, ssaop.OpPPC64LoweredDCTQPQ, ssaop.OpPPC64LoweredDCFFIXQ,
 		ssaop.OpPPC64LoweredDRDPQ, ssaop.OpPPC64LoweredDCTFIXQ,
 		ssaop.OpPPC64LoweredDRINTNQ, ssaop.OpPPC64LoweredDQUAQ,
-		ssaop.OpPPC64LoweredDTSTDCQ, ssaop.OpPPC64LoweredDTSTEXQ, ssaop.OpPPC64LoweredDXIEXQ:
+		ssaop.OpPPC64LoweredDTSTDCQ, ssaop.OpPPC64LoweredDTSTEXQ, ssaop.OpPPC64LoweredDXIEXQ,
+		ssaop.OpPPC64LoweredDXEXQ, ssaop.OpPPC64LoweredDIEXQ, ssaop.OpPPC64LoweredDLOGBQ:
 		dfp128(s, v)
 
 	case ssaop.OpPPC64FCMPU, ssaop.OpPPC64DCMPU, ssaop.OpPPC64CMP, ssaop.OpPPC64CMPW, ssaop.OpPPC64CMPU, ssaop.OpPPC64CMPWU:
@@ -2309,6 +2310,60 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		op(ppc64.ADIEXQ, f2, f0, f0)
 		mfvsrd(f0, v.Reg0())
 		mfvsrd(f1, v.Reg1())
+	case ssaop.OpPPC64LoweredDXEXQ:
+		// F0 = DXEXQ F2:F3.
+		mtvsrd(v.Args[0].Reg(), f2)
+		mtvsrd(v.Args[1].Reg(), f3)
+		op(ppc64.ADXEXQ, f2, 0, f0)
+		mfvsrd(f0, v.Reg())
+	case ssaop.OpPPC64LoweredDIEXQ:
+		// F0:F1 = DIEXQ F0 (the biased exponent), F2:F3.
+		mtvsrd(v.Args[0].Reg(), f0)
+		mtvsrd(v.Args[1].Reg(), f2)
+		mtvsrd(v.Args[2].Reg(), f3)
+		op(ppc64.ADIEXQ, f2, f0, f0)
+		mfvsrd(f0, v.Reg0())
+		mfvsrd(f1, v.Reg1())
+	case ssaop.OpPPC64LoweredDLOGBQ:
+		// The programming note on DFP Reround (Power ISA v3.1C, Book I,
+		// section 5.6.4): rerounded to one digit toward zero, a value's
+		// exponent is that of its most significant digit. The
+		// coefficient is first moved to the exponent 0, so that the
+		// rerounded exponent, at most 33, cannot pass Xmax; the result is
+		// E(x) + E(reround(1, x at 0)) less twice the bias.
+		//
+		//	F2:F3 = x
+		//	F0 = DXEXQ F2:F3            (E(x), biased)
+		//	F1 = bias; F2:F3 = DIEXQ F1, F2:F3
+		//	F1 = 1; F2:F3 = DRRNDQ F1, F2:F3, toward zero
+		//	F1 = DXEXQ F2:F3
+		const bias = 6176 // bid.Bias128
+		mtvsrd(v.Args[0].Reg(), f2)
+		mtvsrd(v.Args[1].Reg(), f3)
+		op(ppc64.ADXEXQ, f2, 0, f0)
+		movdconst := func(c int64, r int16) {
+			p := s.Prog(ppc64.AMOVD)
+			p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: c}
+			p.To = obj.Addr{Type: obj.TYPE_REG, Reg: r}
+		}
+		movdconst(bias, ppc64.REGTMP)
+		mtvsrd(ppc64.REGTMP, f1)
+		op(ppc64.ADIEXQ, f2, f1, f2)
+		movdconst(1, ppc64.REGTMP)
+		mtvsrd(ppc64.REGTMP, f1)
+		p := s.Prog(ppc64.ADRRNDQ)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f1}
+		p.Reg = f2
+		p.AddRestSourceConst(1) // RMC 01: toward zero
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f2}
+		op(ppc64.ADXEXQ, f2, 0, f1)
+		mfvsrd(f0, v.Reg())
+		mfvsrd(f1, ppc64.REGTMP)
+		op(ppc64.AADD, ppc64.REGTMP, v.Reg(), v.Reg())
+		p = s.Prog(ppc64.AADD)
+		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: -2 * bias}
+		p.Reg = v.Reg()
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: v.Reg()}
 	case ssaop.OpPPC64LoweredDQUAQ:
 		// F0:F1 = DQUAQ F0:F1 (the exponent's source, FRA), F2:F3 (the
 		// value, FRB), RMC.

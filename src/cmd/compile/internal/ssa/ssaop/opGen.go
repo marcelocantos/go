@@ -6076,6 +6076,9 @@ const (
 	OpPPC64LoweredDTSTDCQ
 	OpPPC64LoweredDTSTEXQ
 	OpPPC64LoweredDXIEXQ
+	OpPPC64LoweredDXEXQ
+	OpPPC64LoweredDIEXQ
+	OpPPC64LoweredDLOGBQ
 	OpPPC64CMP
 	OpPPC64CMPU
 	OpPPC64CMPW
@@ -7257,6 +7260,9 @@ const (
 	OpDPDTestSign128
 	OpDPDExpLess128
 	OpDPDInsertExp128
+	OpDPDExtractExp128
+	OpDPDInsertBiasedExp128
+	OpDPDLogb128
 	OpStringMake
 	OpStringPtr
 	OpStringLen
@@ -101611,6 +101617,50 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:   "LoweredDXEXQ",
+		ArgLen: 2,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
+		Name:   "LoweredDIEXQ",
+		ArgLen: 3,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
+		Name:   "LoweredDLOGBQ",
+		ArgLen: 2,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
 		Name:   "CMP",
 		ArgLen: 2,
 		asm:    ppc64.ACMP,
@@ -115647,6 +115697,21 @@ var OpcodeTable = [...]OpInfo{
 	{
 		Name:    "DPDInsertExp128",
 		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDExtractExp128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDInsertBiasedExp128",
+		ArgLen:  3,
+		Generic: true,
+	},
+	{
+		Name:    "DPDLogb128",
+		ArgLen:  2,
 		Generic: true,
 	},
 	{

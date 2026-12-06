@@ -541,10 +541,16 @@ func (s *state) dpdQuantumFinite(t *types.Type, x *ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
 	xh, xl := s.dpdWordsOf(x)
 	oneHi, oneLo := s.constInt64(u64, int64(bid.DPDZero128Hi)), s.constInt64(u64, 1)
-	hi, lo := s.dpdTuple(s.newValue4(ssaop.OpDPDInsertExp128, s.dpdTupleType(), xh, xl, oneHi, oneLo))
-	v := s.newValue0(ssaop.OpStructMake, t)
-	v.AddArgs(hi, lo)
-	return v
+	return s.dpdUint128(t, s.newValue4(ssaop.OpDPDInsertExp128, s.dpdTupleType(), xh, xl, oneHi, oneLo))
+}
+
+// dpdUint128 returns the internal/bid Uint128 of type t from the (hi, lo)
+// result v of a decimal128 DPD op.
+func (s *state) dpdUint128(t *types.Type, v *ssa.Value) *ssa.Value {
+	hi, lo := s.dpdTuple(v)
+	r := s.newValue0(ssaop.OpStructMake, t)
+	r.AddArgs(hi, lo)
+	return r
 }
 
 // dpdTestSign is the LT bit of DTSTDCQ with the mask dcm: whether the

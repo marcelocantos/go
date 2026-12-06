@@ -604,6 +604,16 @@ var genericOps = []opData{
 	// The finite decimal128 (arg2, arg3), a coefficient of 1, at the
 	// exponent of the finite decimal128 (arg0, arg1).
 	{name: "DPDInsertExp128", argLength: 4, typ: "(UInt64,UInt64)"},
+	// The biased exponent of decimal128 (arg0, arg1) if it is finite, -1
+	// for an infinity, -2 for a quiet NaN and -3 for a signaling NaN, as
+	// DFP Extract Biased Exponent gives it.
+	{name: "DPDExtractExp128", argLength: 2, typ: "Int64"},
+	// The finite decimal128 (arg1, arg2) with the biased exponent arg0,
+	// which is in range.
+	{name: "DPDInsertBiasedExp128", argLength: 3, typ: "(UInt64,UInt64)"},
+	// The exponent of the most significant digit of the finite non-zero
+	// decimal128 (arg0, arg1).
+	{name: "DPDLogb128", argLength: 2, typ: "Int64"},
 
 	// Strings
 	{name: "StringMake", argLength: 2},                // arg0=ptr, arg1=len

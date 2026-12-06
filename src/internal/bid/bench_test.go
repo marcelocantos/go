@@ -653,6 +653,12 @@ func benchRowList() benchRows {
 	for i, x := range mixed.x128 {
 		dpd128[i], ubd128[i] = bid.DPDFromBID128(x), bid.UBDFromBID128(x)
 	}
+	var dpdNonzero128 []bid.Uint128 // the finite non-zero operands, for DPDLogb128
+	for _, x := range dpd128 {
+		if bid.DPDIsNonzeroFinite128(x) {
+			dpdNonzero128 = append(dpdNonzero128, x)
+		}
+	}
 	rs.add("UBDFromDPD", "128", "mixed", "UBDFromDPD128", func(b *testing.B) { loop1(b, dpd128, bid.UBDFromDPD128) })
 	rs.add("DPDFromUBD", "128", "mixed", "DPDFromUBD128", func(b *testing.B) { loop1(b, ubd128, bid.DPDFromUBD128) })
 	rs.add("UBDFromNative", "128", "mixed", "UBDFromNative128", func(b *testing.B) { loop1(b, dpd128, bid.UBDFromNative128) })
@@ -671,6 +677,11 @@ func benchRowList() benchRows {
 	rs.add("DPDTotalCompareMag", "128", "mixed", "DPDTotalCompareMag128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDTotalCompareMag128) })
 	rs.add("DPDTotalOrderMag", "128", "mixed", "DPDTotalOrderMag128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDTotalOrderMag128) })
 	rs.add("DPDQuantum", "128", "mixed", "DPDQuantum128", func(b *testing.B) { loop1(b, dpd128, bid.DPDQuantum128) })
+	rs.add("DPDIsNonzeroFinite", "128", "mixed", "DPDIsNonzeroFinite128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsNonzeroFinite128) })
+	rs.add("DPDLogb", "128", "mixed", "DPDLogb128", func(b *testing.B) { loop1(b, dpdNonzero128, bid.DPDLogb128) })
+	rs.add("DPDScaleB", "128", "mixed", "DPDScaleB128", func(b *testing.B) {
+		loop1(b, dpd128, func(x bid.Uint128) bid.Uint128 { r, _ := bid.DPDScaleB128(x, 3); return r })
+	})
 	rs.add("DPDPayload", "128", "mixed", "DPDPayload128", func(b *testing.B) { loop1(b, dpd128, bid.DPDPayload128) })
 	rs.add("DPDSameQuantum", "128", "mixed", "DPDSameQuantum128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDSameQuantum128) })
 	rs.add("DPDNaNWithPayload", "128", "mixed", "DPDNaNWithPayload128", func(b *testing.B) {
