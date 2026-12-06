@@ -92,6 +92,9 @@ const (
 // package (assembler).
 func ObjRegForAbiReg(r abi.RegIndex, c *Config) int16 {
 	m := ArchRegForAbiReg(r, c)
+	if c.Registers[m].Pair {
+		panic("ObjRegForAbiReg: pair register " + c.Registers[m].Name)
+	}
 	return c.Registers[m].ObjNum
 }
 

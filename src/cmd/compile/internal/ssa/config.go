@@ -43,6 +43,13 @@ type Config struct {
 	// Decimal128RegMask is the set of registers that hold a whole decimal128
 	// where types.Decimal128InVR; empty elsewhere.
 	Decimal128RegMask ssaop.RegMask
+	// RegPairs lists the allocator-only pair registers (ppc64's P0-P15);
+	// nil on targets without them.
+	RegPairs []ssabase.RegPair
+	// RegAliases[r] is the set of registers that share storage with r:
+	// for a pair register, its two halves; for a half, its pair register.
+	// Nil when RegPairs is empty, so every register is independent.
+	RegAliases []ssaop.RegMask
 	// SpecialRegMask is the set of registers that are allocatable only where
 	// an operation's register mask names them explicitly. The register allocator
 	// must not place a value in one of these merely because of its type.

@@ -4,7 +4,10 @@
 
 package main
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Notes:
 //  - Less-than-64-bit integer types live in the low portion of registers.
@@ -117,7 +120,29 @@ var regNamesPPC64 = []string{
 
 	"XER",
 
-	// If you add registers, update asyncPreempt in runtime.
+	// P0-P15 are allocator-only pair registers: Pn is the even/odd FPR
+	// pair F2n:F2n+1, the register of a whole decimal128 (DFP Extended
+	// operands name a pair by its even register). They are not machine
+	// registers: they have no obj register number, and code generation
+	// reaches their FPRs through Config.RegPairs. See regpairs below.
+	"P0",
+	"P1",
+	"P2",
+	"P3",
+	"P4",
+	"P5",
+	"P6",
+	"P7",
+	"P8",
+	"P9",
+	"P10",
+	"P11",
+	"P12",
+	"P13",
+	"P14",
+	"P15",
+
+	// If you add machine registers, update asyncPreempt in runtime.
 
 	// "CR0",
 	// "CR1",
@@ -889,6 +914,7 @@ func init() {
 		regnames:           regNamesPPC64,
 		ParamIntRegNames:   "R3 R4 R5 R6 R7 R8 R9 R10 R14 R15 R16 R17",
 		ParamFloatRegNames: "F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12",
+		regpairs:           fprPairsPPC64(),
 		gpregmask:          gp,
 		fpregmask:          fp,
 		simdregmask:        vsxReg,
@@ -896,4 +922,17 @@ func init() {
 		framepointerreg:    -1,
 		linkreg:            -1, // not used
 	})
+}
+
+// fprPairsPPC64 returns the pair registers P0-P15: Pn is F2n:F2n+1.
+func fprPairsPPC64() []regPair {
+	var pairs []regPair
+	for n := 0; n < 16; n++ {
+		pairs = append(pairs, regPair{
+			name: fmt.Sprintf("P%d", n),
+			even: fmt.Sprintf("F%d", 2*n),
+			odd:  fmt.Sprintf("F%d", 2*n+1),
+		})
+	}
+	return pairs
 }

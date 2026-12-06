@@ -584,7 +584,7 @@ func (v *Value) ResultReg() int16 {
 	if reg == nil {
 		v.Fatalf("nil reg0 for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // Reg returns the register assigned to v, in cmd/internal/obj/$ARCH numbering.
@@ -593,7 +593,7 @@ func (v *Value) Reg() int16 {
 	if reg == nil {
 		v.Fatalf("nil register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // Reg0 returns the register assigned to the first output of v, in cmd/internal/obj/$ARCH numbering.
@@ -602,7 +602,7 @@ func (v *Value) Reg0() int16 {
 	if reg == nil {
 		v.Fatalf("nil first register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // Reg1 returns the register assigned to the second output of v, in cmd/internal/obj/$ARCH numbering.
@@ -611,7 +611,7 @@ func (v *Value) Reg1() int16 {
 	if reg == nil {
 		v.Fatalf("nil second register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // RegTmp returns the temporary register assigned to v, in cmd/internal/obj/$ARCH numbering.
@@ -620,7 +620,17 @@ func (v *Value) RegTmp() int16 {
 	if reg == nil {
 		v.Fatalf("nil tmp register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.ObjNum
+	return v.objNum(reg)
+}
+
+// objNum returns r's register number in cmd/internal/obj/$ARCH numbering.
+// A pair register (Register.Pair) has none: code that handles a value in
+// one must name the two halves from Config.RegPairs.
+func (v *Value) objNum(r *ssabase.Register) int16 {
+	if r.Pair {
+		v.Fatalf("pair register %s has no single machine register: %s", r, v.LongString())
+	}
+	return r.ObjNum
 }
 
 func (v *Value) RegName() string {

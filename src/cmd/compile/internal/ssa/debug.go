@@ -1075,7 +1075,11 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 					expr = dwarf.AppendSleb128(expr, int64(loc.stackOffsetValue()))
 				}
 			} else {
-				regnum := state.Ctxt.Arch.DWARFRegisters[state.Registers[firstReg(loc.Registers)].ObjNum]
+				reg := &state.Registers[firstReg(loc.Registers)]
+				if reg.Pair {
+					state.F.Fatalf("DWARF location for pair register %s not implemented", reg)
+				}
+				regnum := state.Ctxt.Arch.DWARFRegisters[reg.ObjNum]
 				if regnum < 32 {
 					expr = append(expr, dwarf.DW_OP_reg0+byte(regnum))
 				} else {

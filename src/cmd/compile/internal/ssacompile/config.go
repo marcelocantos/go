@@ -123,6 +123,7 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 		c.LateLowerBlock = ppc64latelower.RewriteBlock
 		c.LateLowerValue = ppc64latelower.RewriteValue
 		c.Registers = registersPPC64[:]
+		c.RegPairs = regPairsPPC64
 		c.GpRegMask = gpRegMaskPPC64
 		c.FpRegMask = fpRegMaskPPC64
 		c.SpecialRegMask = specialRegMaskPPC64
@@ -247,6 +248,15 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 		c.HaveCondSelect = true
 	default:
 		ctxt.Diag("arch %s not implemented", arch)
+	}
+	if len(c.RegPairs) > 0 {
+		c.RegAliases = make([]ssaop.RegMask, len(c.Registers))
+		for _, p := range c.RegPairs {
+			r, e, o := ssaop.Register(p.Reg), ssaop.Register(p.Even), ssaop.Register(p.Odd)
+			c.RegAliases[r] = c.RegAliases[r].AddReg(e).AddReg(o)
+			c.RegAliases[e] = c.RegAliases[e].AddReg(r)
+			c.RegAliases[o] = c.RegAliases[o].AddReg(r)
+		}
 	}
 	c.Ctxt = ctxt
 	c.Optimize = optimize
