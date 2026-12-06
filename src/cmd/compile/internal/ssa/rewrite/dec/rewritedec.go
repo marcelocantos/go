@@ -540,13 +540,13 @@ func rewriteValue_OpLoad(v *ssa.Value) bool {
 		return true
 	}
 	// match: (Load <t> ptr mem)
-	// cond: t.IsDecimal() && t.Size() == 16 && !types.Decimal128InVR()
+	// cond: t.IsDecimal() && t.Size() == 16
 	// result: (Decimal128Make (Load <typ.UInt64> ptr mem) (Load <typ.UInt64> (OffPtr <typ.UInt64Ptr> [8] ptr) mem) )
 	for {
 		t := v.Type
 		ptr := v_0
 		mem := v_1
-		if !(t.IsDecimal() && t.Size() == 16 && !types.Decimal128InVR()) {
+		if !(t.IsDecimal() && t.Size() == 16) {
 			break
 		}
 		v.Reset(ssaop.OpDecimal128Make)
@@ -833,19 +833,15 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 		v.AddArg3(v0, data, v1)
 		return true
 	}
-	// match: (Store {t} dst (Decimal128Make lo hi) mem)
-	// cond: t.Size() == 16
-	// result: (Store {typ.UInt64} (OffPtr <typ.UInt64Ptr> [8] dst) hi (Store {typ.UInt64} dst lo mem))
+	// match: (Store {t} dst x mem)
+	// cond: t.IsDecimal() && t.Size() == 16
+	// result: (Store {typ.UInt64} (OffPtr <typ.UInt64Ptr> [8] dst) (Decimal128Hi <typ.UInt64> x) (Store {typ.UInt64} dst (Decimal128Lo <typ.UInt64> x) mem))
 	for {
 		t := ssa.AuxToType(v.Aux)
 		dst := v_0
-		if v_1.Op != ssaop.OpDecimal128Make {
-			break
-		}
-		hi := v_1.Args[1]
-		lo := v_1.Args[0]
+		x := v_1
 		mem := v_2
-		if !(t.Size() == 16) {
+		if !(t.IsDecimal() && t.Size() == 16) {
 			break
 		}
 		v.Reset(ssaop.OpStore)
@@ -853,10 +849,14 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 		v0 := b.NewValue0(v.Pos, ssaop.OpOffPtr, typ.UInt64Ptr)
 		v0.AuxInt = ssa.Int64ToAuxInt(8)
 		v0.AddArg(dst)
-		v1 := b.NewValue0(v.Pos, ssaop.OpStore, types.TypeMem)
-		v1.Aux = ssa.TypeToAux(typ.UInt64)
-		v1.AddArg3(dst, lo, mem)
-		v.AddArg3(v0, hi, v1)
+		v1 := b.NewValue0(v.Pos, ssaop.OpDecimal128Hi, typ.UInt64)
+		v1.AddArg(x)
+		v2 := b.NewValue0(v.Pos, ssaop.OpStore, types.TypeMem)
+		v2.Aux = ssa.TypeToAux(typ.UInt64)
+		v3 := b.NewValue0(v.Pos, ssaop.OpDecimal128Lo, typ.UInt64)
+		v3.AddArg(x)
+		v2.AddArg3(dst, v3, mem)
+		v.AddArg3(v0, v1, v2)
 		return true
 	}
 	// match: (Store _ (StructMake ___) _)

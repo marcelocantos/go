@@ -100,18 +100,21 @@
 (Decimal128Lo (Decimal128Make lo _)) => lo
 (Decimal128Hi (Decimal128Make _ hi)) => hi
 
-(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 && !types.Decimal128InVR() =>
+(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 =>
   (Decimal128Make
     (Load <typ.UInt64> ptr mem)
     (Load <typ.UInt64>
       (OffPtr <typ.UInt64Ptr> [8] ptr)
       mem)
     )
-(Store {t} dst (Decimal128Make lo hi) mem) && t.Size() == 16 =>
+// Any decimal128, not only a Decimal128Make: where the value stays whole
+// (types.Decimal128InVR), a word read back through memory must still
+// forward from these stores.
+(Store {t} dst x mem) && t.IsDecimal() && t.Size() == 16 =>
   (Store {typ.UInt64}
     (OffPtr <typ.UInt64Ptr> [8] dst)
-    hi
-    (Store {typ.UInt64} dst lo mem))
+    (Decimal128Hi <typ.UInt64> x)
+    (Store {typ.UInt64} dst (Decimal128Lo <typ.UInt64> x) mem))
 
 (Decimal128Lo x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 => @x.Block (Load <typ.UInt64> ptr mem)
 (Decimal128Hi x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 => @x.Block (Load <typ.UInt64>

@@ -378,7 +378,10 @@
 // A decimal128 is one value in a vector register (types.Decimal128InVR),
 // [hi | lo]. Its words move to and from the FPRs, where the decimal
 // instructions and the memory-form XOR take them, and the moves cancel
-// between two of those. Loads and stores go through the FPRs.
+// between two of those. The decompose builtin pass splits loads and
+// stores into word accesses, as elsewhere, so that a word read through
+// memory still forwards from a store; the two rules below only catch a
+// whole access made later.
 (Decimal128Make lo hi) => (XXMRGHD (MTVSRD hi) (MTVSRD lo))
 (Decimal128Hi x) => (MFVSRD (XXLORVF x))
 (Decimal128Lo x) => (MFVSRD (XXSWAPDVF x))
