@@ -351,6 +351,8 @@
 (DPDToInt64From128 ...) => (LoweredDCTFIXQ ...)
 (DPDRoundToIntegral128 ...) => (LoweredDRINTNQ ...)
 (DPDQuantize128 ...) => (LoweredDQUAQ ...)
+(DPDQuantizeDRN128 ...) => (LoweredDQUAQDRN ...)
+(DPDQuantizeVarDRN128 ...) => (LoweredDQUAQVarDRN ...)
 (DPDTestDataClass128 [m] hi lo) => (Equal (LoweredDTSTDCQ [m] hi lo))
 (DPDSameQuantum128 xh xl yh yl) => (Equal (LoweredDTSTEXQ xh xl yh yl))
 (DPDTestSign128 [m] hi lo) => (LessThan (LoweredDTSTDCQ [m] hi lo))

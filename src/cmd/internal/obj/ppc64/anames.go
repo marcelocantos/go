@@ -192,6 +192,8 @@ var Anames = []string{
 	"MOVWU",
 	"MOVFL",
 	"MOVCRFS",
+	"MTFSF",
+	"MTFSFI",
 	"MTFSB0",
 	"MTFSB0CC",
 	"MTFSB1",

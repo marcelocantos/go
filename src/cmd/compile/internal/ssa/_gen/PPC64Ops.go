@@ -220,6 +220,7 @@ func init() {
 		dfp128un    = regInfo{inputs: []regMask{gp, gp}, outputs: []regMask{gp, gp}, clobbers: dfpPairs}
 		dfp128test  = regInfo{inputs: []regMask{gp, gp}, clobbers: dfpPairs}
 		dfp128ins   = regInfo{inputs: []regMask{gp, gp, gp}, outputs: []regMask{gp, gp}, clobbers: dfpPairs}
+		dfp128op5   = regInfo{inputs: []regMask{gp, gp, gp, gp, gp}, outputs: []regMask{gp, gp}, clobbers: dfpPairs}
 		first7      = buildReg("R3 R4 R5 R6 R7 R8 R9")
 	)
 	ops := []opData{
@@ -490,6 +491,14 @@ func init() {
 		{name: "LoweredDCTFIXQ", argLength: 2, reg: dfp128to, typ: "Int64"},            // decimal128 (arg0, arg1) to int64, toward zero
 		{name: "LoweredDRINTNQ", argLength: 2, reg: dfp128un, aux: "Int8", typ: "(UInt64,UInt64)"}, // decimal128 (arg0, arg1) to an integral value; auxint R<<2 | RMC
 		{name: "LoweredDQUAQ", argLength: 4, reg: dfp128op, aux: "Int8", typ: "(UInt64,UInt64)"},   // decimal128 (arg0, arg1) to the exponent of (arg2, arg3); auxint RMC
+		// LoweredDQUAQ with RMC 0b11, in the direction FPSCR[DRN] holds
+		// for that one instruction: auxint, or arg0's bits 34:32. DRN is
+		// set and then cleared, Go's DRN being 0 (see ssagen's dpd.go); an
+		// asynchronous preemption between would run other code with the
+		// direction, and the runtime restores only FPSCR's low word, so
+		// the ops are unsafe points.
+		{name: "LoweredDQUAQDRN", argLength: 4, reg: dfp128op, aux: "Int8", typ: "(UInt64,UInt64)", unsafePoint: true},
+		{name: "LoweredDQUAQVarDRN", argLength: 5, reg: dfp128op5, typ: "(UInt64,UInt64)", unsafePoint: true},
 		{name: "LoweredDTSTDCQ", argLength: 2, reg: dfp128test, aux: "Int8", typ: "Flags"},         // test decimal128 (arg0, arg1) for the data classes in auxint (DCM); EQ on a match, LT if negative
 		{name: "LoweredDTSTEXQ", argLength: 4, reg: dfp128cmp, typ: "Flags"},                       // compare the exponents of decimal128 (arg0, arg1) and (arg2, arg3); EQ if the same quantum
 		{name: "LoweredDXIEXQ", argLength: 4, reg: dfp128op, typ: "(UInt64,UInt64)"},               // (arg2, arg3) with the exponent of (arg0, arg1): DXEXQ, then DIEXQ

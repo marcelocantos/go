@@ -332,6 +332,8 @@ var optabBase = []Optab{
 	{as: AREMD, a1: C_REG, a6: C_REG, type_: 51, size: 12},
 	{as: AREMD, a1: C_REG, a2: C_REG, a6: C_REG, type_: 51, size: 12},
 	{as: AMTFSB0, a1: C_U15CON, type_: 52, size: 4},
+	{as: AMTFSF, a1: C_FREG, a3: C_U15CON, a4: C_U15CON, a6: C_U15CON, type_: 114, size: 4},
+	{as: AMTFSFI, a1: C_U15CON, a3: C_U15CON, a6: C_U15CON, type_: 114, size: 4},
 	/* Other ISA 2.05+ instructions */
 	{as: APOPCNTD, a1: C_REG, a6: C_REG, type_: 93, size: 4},            /* population count, x-form */
 	{as: ACMPB, a1: C_REG, a2: C_REG, a6: C_REG, type_: 92, size: 4},    /* compare byte, x-form */
@@ -1952,6 +1954,8 @@ func buildop(ctxt *obj.Link) {
 			opset(ADRINTXQ, r0)
 
 		case ADRDPQ, ADIEX, ADIEXQ, ADQUA, ADQUAQ, ADRRND, ADRRNDQ, ADQUAI, ADQUAIQ, ADTSTDC, ADTSTDCQ:
+
+		case AMTFSF, AMTFSFI:
 
 		case AMTFSB0:
 			opset(AMTFSB0CC, r0)
@@ -3575,6 +3579,23 @@ func asmout(c *ctxt9, p *obj.Prog, o *Optab, out *[5]uint32) {
 			v <<= 4 // S is bit 11, the high bit of the RA field
 		}
 		o1 = AOP_RRR(c.oprrr(p.As), uint32(p.To.Reg), uint32(v), uint32(p.Reg))
+
+	case 114: /* mtfsf frb,$l,$w,$flm; mtfsfi $u,$w,$bf: FPSCR fields, W selecting the upper word */
+		w := c.regoff(p.GetFrom3())
+		if p.As == AMTFSF {
+			l, flm := w, c.regoff(&p.To)
+			w = c.regoff(&p.RestArgs[1].Addr)
+			if l>>1 != 0 || w>>1 != 0 || flm>>8 != 0 {
+				c.ctxt.Diag("MTFSF field out of range: %v", p)
+			}
+			o1 = OP_MTFSF | uint32(l)<<25 | uint32(flm)<<17 | uint32(w)<<16 | uint32(p.From.Reg&31)<<11
+			break
+		}
+		u, bf := c.regoff(&p.From), c.regoff(&p.To)
+		if u>>4 != 0 || w>>1 != 0 || bf>>3 != 0 {
+			c.ctxt.Diag("MTFSFI field out of range: %v", p)
+		}
+		o1 = OP_MTFSFI | uint32(bf)<<23 | uint32(w)<<16 | uint32(u)<<12
 
 	case 113: /* Z22-form: dtstdc fra,[cr,]$dcm (BF, FRA, DCM in bits 16-21) */
 		dcm := c.regoff(&p.To)

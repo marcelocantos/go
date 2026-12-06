@@ -470,42 +470,92 @@ var (
 		bid.RoundTowardZero: 0b01,
 		bid.RoundTiesToAway: 0b10,
 	}
+	// dpdDRN gives FPSCR[DRN] for each direction (section 5.5.2, and the
+	// FPSCR's description in section 5.2.1): DRN alone selects Round05Up,
+	// "round to prepare for shorter precision", and Quantize takes the
+	// directions its RMC lacks from DRN.
+	dpdDRN = map[bid.RoundingDirection]int8{
+		bid.RoundTiesToEven:     0b000,
+		bid.RoundTowardZero:     0b001,
+		bid.RoundTowardPositive: 0b010,
+		bid.RoundTowardNegative: 0b011,
+		bid.RoundTiesToAway:     0b100,
+		bid.RoundAwayFromZero:   0b110,
+		bid.Round05Up:           0b111,
+	}
 )
+
+// dpdDRNTable is dpdDRN as a word: the DRN of direction d in bits 3d+2 to
+// 3d, and so 0, ties to even, for a d past Round05Up, as math/decimal's
+// RoundingDirection.direction maps one.
+var dpdDRNTable = func() (t int64) {
+	for d, drn := range dpdDRN {
+		t |= int64(drn) << (3 * d)
+	}
+	return t
+}()
 
 // dpdRounding is the decimal128 integral rounding (integral) or quantize
 // of args, x then, for quantize, y, and the rounding direction last, on a
-// DPD target: one DRINTNQ or DQUAQ when the direction is a constant the
-// instruction encodes, and otherwise a call of fallback, the portable
-// function, with args. The instructions give the kernel's results: the
-// value, the exponent (max(0, Q(x)) for DRINTN, Q(y) for DQUA), and the
-// NaN that propagates, made quiet (sections 5.5.1 and 5.6.4), except
-// DQUA's between two NaNs, below.
+// DPD target: one DRINTNQ when the direction is a constant the instruction
+// encodes, one DQUAQ in any direction, and otherwise a call of fallback,
+// the portable function, with args. The instructions give the kernel's
+// results: the value, the exponent (max(0, Q(x)) for DRINTN, Q(y) for
+// DQUA), and the NaN that propagates, made quiet (sections 5.5.1 and
+// 5.6.4), except DQUA's between two NaNs, below.
+//
+// DQUAQ takes ties to even, toward zero and ties away from zero from its
+// RMC; any other direction, and one that is not a constant, from
+// FPSCR[DRN] with RMC 0b11, DRN being set for that one instruction and
+// cleared after (LoweredDQUAQDRN). The programming note on DFP Convert To
+// Fixed (section 5.6.5.2) calls saving, modifying and restoring the FPSCR
+// to change the rounding mode less efficient than an instruction's own
+// rounding control; there is none for these directions, and setting DRN
+// from a known 0 and clearing it saves nothing.
 func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fallback *obj.LSym) *ssa.Value {
 	x, mode := args[0], args[len(args)-1]
-	if x.Type.Kind() == types.TDECIMAL128 && mode.Op == ssaop.OpConst8 {
-		d := bid.RoundingDirection(mode.AuxInt)
-		xh, xl := s.dpdIn128(x)
-		if rmc, ok := dpdIntegralRMC[d]; ok && integral {
+	if x.Type.Kind() != types.TDECIMAL128 {
+		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
+	}
+	xh, xl := s.dpdIn128(x)
+	if integral {
+		if rmc, ok := dpdIntegralRMC[bid.RoundingDirection(mode.AuxInt)]; ok && mode.Op == ssaop.OpConst8 {
 			hi, lo := s.dpdTuple(s.newValue2I(ssaop.OpDPDRoundToIntegral128, s.dpdTupleType(), int64(rmc), xh, xl))
 			return s.dpdOut128(n.Type(), hi, lo)
 		}
-		if rmc, ok := dpdQuantizeRMC[d]; ok && !integral {
-			// DQUA's FRA is y, and between two NaNs it propagates
-			// FRA's unless only FRB's is signaling, where the kernel
-			// propagates x's unless only y's is (ubdNaN2). With y not
-			// a NaN the two agree; a NaN y, rare and usually ruled
-			// out by a constant y, takes the portable function.
-			yh, yl := s.dpdIn128(args[1])
-			hi, lo := s.dpdTuple(s.newValue4I(ssaop.OpDPDQuantize128, s.dpdTupleType(), int64(rmc), xh, xl, yh, yl))
-			u64 := types.Types[types.TUINT64]
-			nanBits := s.constInt64(u64, int64(bid.NaN128Hi)) // combination 11111, in DPD as in BID
-			yNotNaN := s.newValue2(ssaop.OpNeq64, types.Types[types.TBOOL], s.newValue2(ssaop.OpAnd64, u64, yh, nanBits), nanBits)
-			return s.ubdEarlyExit(n.Type(), yNotNaN, s.dpdOut128(n.Type(), hi, lo), func() *ssa.Value {
-				return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
-			})
-		}
+		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 	}
-	return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
+	// DQUA's FRA is y, and between two NaNs it propagates FRA's unless
+	// only FRB's is signaling, where the kernel propagates x's unless only
+	// y's is (ubdNaN2). With y not a NaN the two agree; a NaN y, rare and
+	// usually ruled out by a constant y, takes the portable function.
+	yh, yl := s.dpdIn128(args[1])
+	var q *ssa.Value
+	if mode.Op == ssaop.OpConst8 {
+		d := bid.RoundingDirection(mode.AuxInt)
+		if rmc, ok := dpdQuantizeRMC[d]; ok {
+			q = s.newValue4I(ssaop.OpDPDQuantize128, s.dpdTupleType(), int64(rmc), xh, xl, yh, yl)
+		} else {
+			q = s.newValue4I(ssaop.OpDPDQuantizeDRN128, s.dpdTupleType(), int64(dpdDRN[d]), xh, xl, yh, yl)
+		}
+	} else {
+		// DRN = dpdDRNTable >> 3d & 7, into FPSCR bits 29:31, which are
+		// bits 34:32 of the doubleword MTFSF reads.
+		u64 := types.Types[types.TUINT64]
+		d := s.newValue1(ssaop.OpZeroExt8to64, u64, mode)
+		sh := s.newValue2(ssaop.OpAdd64, u64, d, s.newValue2(ssaop.OpLsh64x64, u64, d, s.constInt64(u64, 1)))
+		drn := s.newValue2(ssaop.OpAnd64, u64, s.newValue2(ssaop.OpRsh64Ux64, u64, s.constInt64(u64, dpdDRNTable), sh), s.constInt64(u64, 7))
+		drn = s.newValue2(ssaop.OpLsh64x64, u64, drn, s.constInt64(u64, 32))
+		q = s.newValue0(ssaop.OpDPDQuantizeVarDRN128, s.dpdTupleType())
+		q.AddArgs(drn, xh, xl, yh, yl)
+	}
+	hi, lo := s.dpdTuple(q)
+	u64 := types.Types[types.TUINT64]
+	nanBits := s.constInt64(u64, int64(bid.NaN128Hi)) // combination 11111, in DPD as in BID
+	yNotNaN := s.newValue2(ssaop.OpNeq64, types.Types[types.TBOOL], s.newValue2(ssaop.OpAnd64, u64, yh, nanBits), nanBits)
+	return s.ubdEarlyExit(n.Type(), yNotNaN, s.dpdOut128(n.Type(), hi, lo), func() *ssa.Value {
+		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
+	})
 }
 
 // The internal/bid functions that read a decimal128's DPD bits

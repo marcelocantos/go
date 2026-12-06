@@ -870,7 +870,8 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ssaop.OpPPC64LoweredDRDPQ, ssaop.OpPPC64LoweredDCTFIXQ,
 		ssaop.OpPPC64LoweredDRINTNQ, ssaop.OpPPC64LoweredDQUAQ,
 		ssaop.OpPPC64LoweredDTSTDCQ, ssaop.OpPPC64LoweredDTSTEXQ, ssaop.OpPPC64LoweredDXIEXQ,
-		ssaop.OpPPC64LoweredDXEXQ, ssaop.OpPPC64LoweredDIEXQ, ssaop.OpPPC64LoweredDLOGBQ:
+		ssaop.OpPPC64LoweredDXEXQ, ssaop.OpPPC64LoweredDIEXQ, ssaop.OpPPC64LoweredDLOGBQ,
+		ssaop.OpPPC64LoweredDQUAQDRN, ssaop.OpPPC64LoweredDQUAQVarDRN:
 		dfp128(s, v)
 
 	case ssaop.OpPPC64FCMPU, ssaop.OpPPC64DCMPU, ssaop.OpPPC64CMP, ssaop.OpPPC64CMPW, ssaop.OpPPC64CMPU, ssaop.OpPPC64CMPWU:
@@ -2364,18 +2365,42 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: -2 * bias}
 		p.Reg = v.Reg()
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: v.Reg()}
-	case ssaop.OpPPC64LoweredDQUAQ:
+	case ssaop.OpPPC64LoweredDQUAQ, ssaop.OpPPC64LoweredDQUAQDRN, ssaop.OpPPC64LoweredDQUAQVarDRN:
 		// F0:F1 = DQUAQ F0:F1 (the exponent's source, FRA), F2:F3 (the
-		// value, FRB), RMC.
-		mtvsrd(v.Args[0].Reg(), f2)
-		mtvsrd(v.Args[1].Reg(), f3)
-		mtvsrd(v.Args[2].Reg(), f0)
-		mtvsrd(v.Args[3].Reg(), f1)
+		// value, FRB), RMC. With DRN, RMC is 0b11 and FPSCR[DRN] is set
+		// before and cleared after: DRN is FPSCR field 7 of the upper
+		// word (W=1), whose reserved bit 28 is written 0.
+		mtfsfi := func(u int64) {
+			p := s.Prog(ppc64.AMTFSFI)
+			p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: u}
+			p.AddRestSourceConst(1) // W
+			p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: 7}
+		}
+		args, rmc := v.Args, v.AuxInt&3
+		switch v.Op {
+		case ssaop.OpPPC64LoweredDQUAQDRN:
+			mtfsfi(v.AuxInt & 7)
+			rmc = 3
+		case ssaop.OpPPC64LoweredDQUAQVarDRN:
+			mtvsrd(args[0].Reg(), f0)
+			p := s.Prog(ppc64.AMTFSF)
+			p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
+			p.AddRestSourceArgs([]obj.Addr{{Type: obj.TYPE_CONST, Offset: 0}, {Type: obj.TYPE_CONST, Offset: 1}}) // L, W
+			p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: 1}                                                      // FLM: field 7
+			args, rmc = args[1:], 3
+		}
+		mtvsrd(args[0].Reg(), f2)
+		mtvsrd(args[1].Reg(), f3)
+		mtvsrd(args[2].Reg(), f0)
+		mtvsrd(args[3].Reg(), f1)
 		p := s.Prog(ppc64.ADQUAQ)
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		p.Reg = f2
-		p.AddRestSourceConst(v.AuxInt & 3)
+		p.AddRestSourceConst(rmc)
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
+		if v.Op != ssaop.OpPPC64LoweredDQUAQ {
+			mtfsfi(0)
+		}
 		mfvsrd(f0, v.Reg0())
 		mfvsrd(f1, v.Reg1())
 	default:

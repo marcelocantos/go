@@ -304,6 +304,11 @@ func widthTable() []*dwidth {
 			return dval{kind: kind, neg: neg, coeff: coeff, exp: e}
 		},
 	}
+	for name, rd := range quantVarDir {
+		w128.quants[name] = func(x, y bid.Uint128) bid.Uint128 {
+			return b(quantizeVar(d(x), d(y), rd))
+		}
+	}
 	return []*dwidth{w64, w128}
 }
 
@@ -316,6 +321,25 @@ var quantModeOf = map[string]bid.RoundingDirection{
 	"TowardPositive": bid.RoundTowardPositive,
 	"05Up":           bid.Round05Up,
 	"var TiesToAway": bid.RoundTiesToAway,
+	// The variable direction in every direction, and past the last, which
+	// Quantize reads as RoundTiesToEven.
+	"var TiesToEven":     bid.RoundTiesToEven,
+	"var TowardZero":     bid.RoundTowardZero,
+	"var AwayFromZero":   bid.RoundAwayFromZero,
+	"var TowardNegative": bid.RoundTowardNegative,
+	"var TowardPositive": bid.RoundTowardPositive,
+	"var 05Up":           bid.Round05Up,
+	"var 7":              bid.RoundTiesToEven,
+	"var 200":            bid.RoundTiesToEven,
+}
+
+// quantVarDir gives the math/decimal direction of each "var" entry of
+// quantModeOf.
+var quantVarDir = map[string]decimal.RoundingDirection{
+	"var TiesToEven": decimal.RoundTiesToEven, "var TowardZero": decimal.RoundTowardZero,
+	"var AwayFromZero": decimal.RoundAwayFromZero, "var TowardNegative": decimal.RoundTowardNegative,
+	"var TowardPositive": decimal.RoundTowardPositive, "var 05Up": decimal.Round05Up,
+	"var 7": 7, "var 200": 200,
 }
 
 // quantizeVar is Quantize with the direction a variable, not a constant.

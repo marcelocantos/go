@@ -6073,6 +6073,8 @@ const (
 	OpPPC64LoweredDCTFIXQ
 	OpPPC64LoweredDRINTNQ
 	OpPPC64LoweredDQUAQ
+	OpPPC64LoweredDQUAQDRN
+	OpPPC64LoweredDQUAQVarDRN
 	OpPPC64LoweredDTSTDCQ
 	OpPPC64LoweredDTSTEXQ
 	OpPPC64LoweredDXIEXQ
@@ -7255,6 +7257,8 @@ const (
 	OpDPDToInt64From128
 	OpDPDRoundToIntegral128
 	OpDPDQuantize128
+	OpDPDQuantizeDRN128
+	OpDPDQuantizeVarDRN128
 	OpDPDTestDataClass128
 	OpDPDSameQuantum128
 	OpDPDTestSign128
@@ -101575,6 +101579,44 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:        "LoweredDQUAQDRN",
+		AuxType:     AuxTypeInt8,
+		ArgLen:      4,
+		unsafePoint: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
+		Name:        "LoweredDQUAQVarDRN",
+		ArgLen:      5,
+		unsafePoint: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{4, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
 		Name:    "LoweredDTSTDCQ",
 		AuxType: AuxTypeInt8,
 		ArgLen:  2,
@@ -115670,6 +115712,17 @@ var OpcodeTable = [...]OpInfo{
 		Name:    "DPDQuantize128",
 		AuxType: AuxTypeInt8,
 		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantizeDRN128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantizeVarDRN128",
+		ArgLen:  5,
 		Generic: true,
 	},
 	{

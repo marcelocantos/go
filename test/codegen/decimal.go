@@ -294,8 +294,9 @@ func TruncThroughDispatch128(x decimal128) decimal128 {
 }
 
 // On linux/ppc64le, decimal128 integral rounding is one DRINTNQ, and
-// Quantize in a direction DQUAQ encodes is one DQUAQ (with a constant y,
-// no NaN test); in any other direction it is a call.
+// Quantize is one DQUAQ (with a constant y, no NaN test): in a direction
+// its RMC encodes, with that RMC, and in any other or a variable one, with
+// RMC 3 between setting FPSCR[DRN] and clearing it.
 func Trunc128(x decimal128) decimal128 {
 	// ppc64le:"DRINTNQ [$]0, F0, [$]1, F0" -"CALL"
 	return decimal.Trunc(x)
@@ -332,6 +333,16 @@ func QuantizeTowardZero128(x, y decimal128) decimal128 {
 }
 
 func QuantizeCeiling128(x decimal128) decimal128 {
-	// ppc64le:"CALL internal/decimal.quantize128" -"DQUAQ"
+	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
 	return decimal.Quantize(x, 0.01, decimal.RoundTowardPositive)
+}
+
+func Quantize05Up128(x decimal128) decimal128 {
+	// ppc64le:"MTFSFI [$]7, [$]1, [$]7" "DQUAQ F0, F2, [$]3, F0" -"CALL"
+	return decimal.Quantize(x, 0.01, decimal.Round05Up)
+}
+
+func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal128 {
+	// ppc64le:"MTFSF F0, [$]0, [$]1, [$]1" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	return decimal.Quantize(x, 0.01, d)
 }

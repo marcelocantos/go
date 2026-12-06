@@ -1083,6 +1083,10 @@ TEXT asmtest(SB),DUPOK|NOSPLIT,$0
 	MTVSRWS R4, VS32                // 7c040327
 	MTVSRWZ R4, VS63                // 7fe401e7
 	MTFSB0 $2                       // fc40008c
+	MTFSF F0, $0, $1, $1            // fc03058e
+	MTFSF F0, $0, $0, $255          // fdfe058e
+	MTFSFI $0, $1, $7               // ff81010c
+	MTFSFI $5, $0, $7               // ff80510c
 	MTFSB0CC $2                     // fc40008d
 	MTFSB1 $2                       // fc40004c
 	MTFSB1CC $2                     // fc40004d
