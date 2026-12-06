@@ -3409,22 +3409,23 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 			}
 		}
 
-		// On a UBD target, the comparisons with zero are inline from
-		// ubdLevel 2, with no call (ubdIsZero128, ubdCompareZeroOrdered).
-		// They inspect already evaluated SSA values, before OGT/OGE are
-		// reversed. This also recognizes simple locals initialized to
-		// zero, at any quantum, without assuming anything about loads.
+		// A decimal128 comparison is one generic op on every target,
+		// which the decimal expand pass expands for the target.
 		if n.X.Type().Kind() == types.TDECIMAL128 {
-			if !ir.DecimalDPD() && (!ubdLowered(a) || ubdLevel() >= 2) {
-				if ubdConstZero128(a) {
-					return s.ubdCompareZero128(n.Op(), b, true)
-				}
-				if ubdConstZero128(b) {
-					return s.ubdCompareZero128(n.Op(), a, false)
-				}
-			}
-			if ubdLowered(a) {
-				return s.ubdComparePred(n.Op(), a, b)
+			boolT := types.Types[types.TBOOL]
+			switch n.Op() {
+			case ir.OEQ:
+				return s.newValue2(ssaop.OpEq128D, boolT, a, b)
+			case ir.ONE:
+				return s.newValue1(ssaop.OpNot, boolT, s.newValue2(ssaop.OpEq128D, boolT, a, b))
+			case ir.OLT:
+				return s.newValue2(ssaop.OpLess128D, boolT, a, b)
+			case ir.OLE:
+				return s.newValue2(ssaop.OpLeq128D, boolT, a, b)
+			case ir.OGT:
+				return s.newValue2(ssaop.OpLess128D, boolT, b, a)
+			case ir.OGE:
+				return s.newValue2(ssaop.OpLeq128D, boolT, b, a)
 			}
 		}
 		if n.X.Type().Kind() == types.TDECIMAL64 && !ir.DecimalDPD() {
@@ -4992,7 +4993,17 @@ var (
 	softDecimalConvs map[twoTypes]*obj.LSym
 )
 
+// decimalExpandSyms holds the symbols of the decimal expand pass, by name.
+var decimalExpandSyms map[string]*obj.LSym
+
 func softdecimalInit() {
+	// The functions and tables the decimal expand pass calls and reads,
+	// which it looks up by name (ssafn.Syslook).
+	decimalExpandSyms = map[string]*obj.LSym{
+		"deq128": typecheck.LookupRuntimeFunc("deq128"),
+		"dlt128": typecheck.LookupRuntimeFunc("dlt128"),
+		"dle128": typecheck.LookupRuntimeFunc("dle128"),
+	}
 	initBIDKernelSyms()
 	softDecimalOps = map[opAndType]*obj.LSym{
 		{ir.OADD, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dadd64"),
@@ -5010,10 +5021,6 @@ func softdecimalInit() {
 		{ir.OSUB, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dsub128"),
 		{ir.OMUL, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmul128"),
 		{ir.ODIV, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("ddiv128"),
-		{ir.OEQ, types.TDECIMAL128}:  typecheck.LookupRuntimeFunc("deq128"),
-		{ir.ONE, types.TDECIMAL128}:  typecheck.LookupRuntimeFunc("deq128"),
-		{ir.OLT, types.TDECIMAL128}:  typecheck.LookupRuntimeFunc("dlt128"),
-		{ir.OLE, types.TDECIMAL128}:  typecheck.LookupRuntimeFunc("dle128"),
 		{ir.OMIN, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmin128"),
 		{ir.OMAX, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmax128"),
 	}
@@ -8448,6 +8455,12 @@ func (e *ssafn) Syslook(name string) *obj.LSym {
 		return ir.Syms.CgoCheckMemmove
 	case "cgoCheckPtrWrite":
 		return ir.Syms.CgoCheckPtrWrite
+	case "decimalWordPowers":
+		// 10^0 to 10^19, one uint64 each (decimal expand).
+		return bidComparePowers
+	}
+	if sym := decimalExpandSyms[name]; sym != nil {
+		return sym
 	}
 	e.Fatalf(src.NoXPos, "unknown Syslook func %v", name)
 	return nil

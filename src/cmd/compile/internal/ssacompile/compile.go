@@ -415,6 +415,7 @@ var passes = [...]ssa.Pass{
 	{Name: "number lines", Fn: numberLines, Required: true},
 	{Name: "early phielim and copyelim", Fn: copyelim},
 	{Name: "early deadcode", Fn: deadcode}, // remove generated dead code to avoid doing pointless work during opt
+	{Name: "decimal expand", Fn: decimalExpand, Required: true},
 	{Name: "short circuit", Fn: shortcircuit},
 	{Name: "decompose user", Fn: decomposeUser, Required: true},
 	{Name: "pre-opt deadcode", Fn: deadcode},
@@ -529,6 +530,8 @@ var passOrder = [...]constraint{
 	// softdecimal must run after expand calls (to see expanded args)
 	// and before decompose builtin (so new Decimal128Make ops get decomposed)
 	{"expand calls", "softdecimal"},
+	// decimal expand inserts calls, which expand calls lowers.
+	{"decimal expand", "expand calls"},
 	{"softdecimal", "decompose builtin"},
 	// tuple selectors must be tightened to generators and de-duplicated before scheduling
 	{"tighten tuple selectors", "schedule"},

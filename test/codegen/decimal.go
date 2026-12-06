@@ -109,9 +109,9 @@ func Less128(x, y decimal128) bool {
 }
 
 func Greater128(x, y decimal128) bool {
-	// UBD: its own entry, with the operands where they are.
-	// arm64:"ORR R[0-9]+<<15" -"SBCS" "CALL internal/bid.ubdGreater128" -"ubdLess128"
-	// amd64:"SHLQ [$]15" -"SBBQ" "CALL internal/bid.ubdGreater128" -"ubdLess128"
+	// UBD: y < x, the less-than entry with the operands swapped.
+	// arm64:"ORR R[0-9]+<<15" -"SBCS" "CALL internal/bid.ubdLess128" -"ubdGreater128"
+	// amd64:"SHLQ [$]15" -"SBBQ" "CALL internal/bid.ubdLess128" -"ubdGreater128"
 	return x > y
 }
 

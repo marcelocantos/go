@@ -232,6 +232,12 @@ var genericOps = []opData{
 	{name: "Neg64D", argLength: 1},  // decimal64 negation
 	{name: "Neg128D", argLength: 1}, // decimal128 negation
 
+	// decimal128 comparisons, expanded per target by the decimal expand
+	// pass. x != y is Not (Eq128D x y); x > y and x >= y swap the operands.
+	{name: "Eq128D", argLength: 2, commutative: true, typ: "Bool"}, // arg0 == arg1; false if either is a NaN
+	{name: "Less128D", argLength: 2, typ: "Bool"},                  // arg0 < arg1; false if either is a NaN
+	{name: "Leq128D", argLength: 2, typ: "Bool"},                   // arg0 <= arg1; false if either is a NaN
+
 	{name: "Com8", argLength: 1, earlyOk: true}, // ^arg0
 	{name: "Com16", argLength: 1, earlyOk: true},
 	{name: "Com32", argLength: 1, earlyOk: true},

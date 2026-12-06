@@ -131,10 +131,6 @@ var dpdArith = map[opAndType]ssaop.Op{
 	{ir.ONE, types.TDECIMAL64}:   ssaop.OpDPDEq64,
 	{ir.OLT, types.TDECIMAL64}:   ssaop.OpDPDLess64,
 	{ir.OLE, types.TDECIMAL64}:   ssaop.OpDPDLeq64,
-	{ir.OEQ, types.TDECIMAL128}:  ssaop.OpDPDEq128,
-	{ir.ONE, types.TDECIMAL128}:  ssaop.OpDPDEq128,
-	{ir.OLT, types.TDECIMAL128}:  ssaop.OpDPDLess128,
-	{ir.OLE, types.TDECIMAL128}:  ssaop.OpDPDLeq128,
 }
 
 // decimalOp is the operator op on decimal operands of a common type, with
@@ -173,14 +169,7 @@ func (s *state) decimalOp128(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Val
 		s.Fatalf("unhandled decimal operator %v on %v", op, x.Type)
 	}
 	xn, yn := s.dpdIn128(x), s.dpdIn128(y)
-	if !rt.IsBoolean() {
-		return s.dpdOut128(rt, s.newValue2(dop, types.Types[types.TDECIMAL128], xn, yn))
-	}
-	r := s.newValue2(dop, rt, xn, yn)
-	if op == ir.ONE {
-		return s.newValue1(ssaop.OpNot, rt, r)
-	}
-	return r
+	return s.dpdOut128(rt, s.newValue2(dop, types.Types[types.TDECIMAL128], xn, yn))
 }
 
 // decimalOp64 is decimalOp on decimal64 operands.

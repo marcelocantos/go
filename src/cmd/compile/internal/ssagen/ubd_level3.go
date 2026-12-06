@@ -214,44 +214,6 @@ func (s *state) ubdAddWord3(op ir.Op, rt *types.Type, x, y, xh, yh, xl, yl *ssa.
 	return u.finish(rt, func() *ssa.Value { return s.softDecimalOp128(op, rt, x, y) })
 }
 
-// ubdCmpWord3 is the comparison op of x and y at ubdLevel 3 where level
-// 2's guard has failed (ubdCompareNarrow): the kernel's ubdCmpWord, the
-// predicate entries' first path, for a pair of one-word coefficients
-// (which excludes NaN) whose exponents are at most 19 apart, written for
-// the one predicate the site asks. a, the operand with the larger
-// exponent, scaled by 10^gap, is compared with b once each way, P > b and
-// P < b, one borrow chain each; which of the two is x < y depends on
-// whether x is a and on the sign, and one select picks it. Signs that
-// differ decide by themselves, unless both values are zero. Branch-free
-// past the guards, since a comparison's outcome is the data's, not its
-// kind's. Every other pair is the predicate entry's call.
-func (s *state) ubdCmpWord3(op ir.Op, xh, yh, xl, yl *ssa.Value) *ssa.Value {
-	u := s.newUBD3("ubdcmp3")
-	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
-	zero := s.constInt64(u64, 0)
-	notB := func(a *ssa.Value) *ssa.Value { return s.newValue1(ssaop.OpNot, boolT, a) }
-	less, equal := s.ubdWordOrder(u, xh, yh, xl, yl)
-	var res *ssa.Value
-	switch op {
-	case ir.OEQ:
-		res = equal()
-	case ir.ONE:
-		res = notB(equal())
-	case ir.OLT:
-		res = s.newValue2(ssaop.OpNeq64, boolT, less(true), zero)
-	case ir.OGT:
-		res = s.newValue2(ssaop.OpNeq64, boolT, less(false), zero)
-	case ir.OLE:
-		res = s.newValue2(ssaop.OpEq64, boolT, less(false), zero)
-	case ir.OGE:
-		res = s.newValue2(ssaop.OpEq64, boolT, less(true), zero)
-	default:
-		s.Fatalf("ubdCmpWord3: %v", op)
-	}
-	u.done(res)
-	return u.finish(boolT, func() *ssa.Value { return s.ubdComparePredCall(op, xl, xh, yl, yh) })
-}
-
 // ubdWordOrder emits ubdCmpWord3's guards, which send every other pair to
 // u's call, and returns the orders of x and y: less(true) is 1 when
 // x < y, else 0, less(false) the same for y < x, and equal() whether
