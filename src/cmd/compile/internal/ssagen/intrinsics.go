@@ -217,6 +217,21 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 			return s.dpdRounding(n, []*ssa.Value{args[1], args[2], args[3]}, false, fallback)
 		}, sys.ArchPPC64LE)
 
+	// On the DPD target, the class predicates, sameQuantum and the finite
+	// quantum of internal/bid's DPD functions are DFP instructions (see
+	// dpdTestDataClass).
+	for fn, dcm := range map[string]int8{"DPDIsZero128": 0x20, "DPDIsSubnormal128": 0x10, "DPDIsNormal128": 0x08} {
+		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+			return s.dpdTestDataClass(args[0], dcm)
+		}, sys.ArchPPC64LE)
+	}
+	add("internal/bid", "DPDSameQuantum128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.dpdSameQuantum(args[0], args[1])
+	}, sys.ArchPPC64LE)
+	add("internal/bid", "dpdQuantumFinite128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.dpdQuantumFinite(n.Type(), args[0])
+	}, sys.ArchPPC64LE)
+
 	/******** runtime ********/
 	if !cfg.instrumenting {
 		add("runtime", "slicebytetostringtmp",

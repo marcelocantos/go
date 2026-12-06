@@ -586,6 +586,17 @@ var genericOps = []opData{
 	// decimal128 (arg0, arg1) quantized to the exponent of (arg2, arg3), in
 	// the direction auxint encodes as the primary RMC of DFP Quantize.
 	{name: "DPDQuantize128", argLength: 4, aux: "Int8", typ: "(UInt64,UInt64)"},
+	// Whether decimal128 (arg0, arg1) is in one of the data classes auxint
+	// selects, as the DCM of DFP Test Data Class (Power ISA v3.1C, Book I,
+	// section 5.6.3): 0x20 zero, 0x10 subnormal, 0x08 normal, 0x04
+	// infinity, 0x02 quiet NaN, 0x01 signaling NaN.
+	{name: "DPDTestDataClass128", argLength: 2, aux: "Int8", typ: "Bool"},
+	// Whether decimal128 (arg0, arg1) and (arg2, arg3) have the same
+	// quantum: both finite with one exponent, both infinities or both NaNs.
+	{name: "DPDSameQuantum128", argLength: 4, typ: "Bool"},
+	// The finite decimal128 (arg2, arg3), a coefficient of 1, at the
+	// exponent of the finite decimal128 (arg0, arg1).
+	{name: "DPDInsertExp128", argLength: 4, typ: "(UInt64,UInt64)"},
 
 	// Strings
 	{name: "StringMake", argLength: 2},                // arg0=ptr, arg1=len

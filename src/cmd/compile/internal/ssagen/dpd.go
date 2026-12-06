@@ -507,3 +507,42 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	}
 	return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 }
+
+// The internal/bid functions that read a decimal128's DPD bits
+// (dpd_class.go) are, on the DPD target, the DFP test instructions: their Go
+// bodies are the portable definition the tests hold the instructions to.
+// Each takes and returns the native DPD words as an internal/bid Uint128,
+// {Hi, Lo}.
+
+// dpdWordsOf returns the high and low words of the internal/bid Uint128 v.
+func (s *state) dpdWordsOf(v *ssa.Value) (hi, lo *ssa.Value) {
+	u64 := types.Types[types.TUINT64]
+	return s.newValue1I(ssaop.OpStructSelect, u64, 0, v), s.newValue1I(ssaop.OpStructSelect, u64, 1, v)
+}
+
+// dpdTestDataClass is DTSTDCQ: whether the Uint128 x is in one of the data
+// classes of the mask dcm.
+func (s *state) dpdTestDataClass(x *ssa.Value, dcm int8) *ssa.Value {
+	hi, lo := s.dpdWordsOf(x)
+	return s.newValue2I(ssaop.OpDPDTestDataClass128, types.Types[types.TBOOL], int64(dcm), hi, lo)
+}
+
+// dpdSameQuantum is DTSTEXQ: whether the Uint128s x and y have the same
+// quantum.
+func (s *state) dpdSameQuantum(x, y *ssa.Value) *ssa.Value {
+	xh, xl := s.dpdWordsOf(x)
+	yh, yl := s.dpdWordsOf(y)
+	return s.newValue4(ssaop.OpDPDSameQuantum128, types.Types[types.TBOOL], xh, xl, yh, yl)
+}
+
+// dpdQuantumFinite is DXEXQ and DIEXQ: the Uint128 of 1 at the exponent of
+// the finite Uint128 x, of type t.
+func (s *state) dpdQuantumFinite(t *types.Type, x *ssa.Value) *ssa.Value {
+	u64 := types.Types[types.TUINT64]
+	xh, xl := s.dpdWordsOf(x)
+	oneHi, oneLo := s.constInt64(u64, int64(bid.DPDZero128Hi)), s.constInt64(u64, 1)
+	hi, lo := s.dpdTuple(s.newValue4(ssaop.OpDPDInsertExp128, s.dpdTupleType(), xh, xl, oneHi, oneLo))
+	v := s.newValue0(ssaop.OpStructMake, t)
+	v.AddArgs(hi, lo)
+	return v
+}

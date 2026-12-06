@@ -223,6 +223,9 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpDPDFromInt64To128:
 		v.Op = ssaop.OpPPC64LoweredDCFFIXQ
 		return true
+	case ssaop.OpDPDInsertExp128:
+		v.Op = ssaop.OpPPC64LoweredDXIEXQ
+		return true
 	case ssaop.OpDPDLeq128:
 		return rewriteValue_OpDPDLeq128(v)
 	case ssaop.OpDPDLeq64:
@@ -245,11 +248,15 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpDPDRoundToIntegral128:
 		v.Op = ssaop.OpPPC64LoweredDRINTNQ
 		return true
+	case ssaop.OpDPDSameQuantum128:
+		return rewriteValue_OpDPDSameQuantum128(v)
 	case ssaop.OpDPDSub128:
 		v.Op = ssaop.OpPPC64LoweredDSUBQ
 		return true
 	case ssaop.OpDPDSub64:
 		return rewriteValue_OpDPDSub64(v)
+	case ssaop.OpDPDTestDataClass128:
+		return rewriteValue_OpDPDTestDataClass128(v)
 	case ssaop.OpDPDToInt64:
 		return rewriteValue_OpDPDToInt64(v)
 	case ssaop.OpDPDToInt64From128:
@@ -2085,6 +2092,26 @@ func rewriteValue_OpDPDMul64(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDPDSameQuantum128(v *ssa.Value) bool {
+	v_3 := v.Args[3]
+	v_2 := v.Args[2]
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	// match: (DPDSameQuantum128 xh xl yh yl)
+	// result: (Equal (LoweredDTSTEXQ xh xl yh yl))
+	for {
+		xh := v_0
+		xl := v_1
+		yh := v_2
+		yl := v_3
+		v.Reset(ssaop.OpPPC64Equal)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64LoweredDTSTEXQ, types.TypeFlags)
+		v0.AddArg4(xh, xl, yh, yl)
+		v.AddArg(v0)
+		return true
+	}
+}
 func rewriteValue_OpDPDSub64(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
@@ -2102,6 +2129,24 @@ func rewriteValue_OpDPDSub64(v *ssa.Value) bool {
 		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
 		v2.AddArg(y)
 		v0.AddArg2(v1, v2)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDTestDataClass128(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	// match: (DPDTestDataClass128 [m] hi lo)
+	// result: (Equal (LoweredDTSTDCQ [m] hi lo))
+	for {
+		m := ssa.AuxIntToInt8(v.AuxInt)
+		hi := v_0
+		lo := v_1
+		v.Reset(ssaop.OpPPC64Equal)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64LoweredDTSTDCQ, types.TypeFlags)
+		v0.AuxInt = ssa.Int8ToAuxInt(m)
+		v0.AddArg2(hi, lo)
 		v.AddArg(v0)
 		return true
 	}

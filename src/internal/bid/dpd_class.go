@@ -12,7 +12,11 @@ import "math/bits"
 // decimal128 is stored as DPD (native_ppc64le.go), they spare the conversion
 // to UBD and back. Each takes the canonical encoding that every stored
 // decimal128 is, and returns, bit for bit, what the UBD version gives on
-// UBDFromDPD128(x), converted back with DPDFromUBD128.
+// UBDFromDPD128(x), converted back with DPDFromUBD128. On ppc64le the
+// compiler replaces DPDIsZero128, DPDIsSubnormal128, DPDIsNormal128 and
+// DPDSameQuantum128 with DFP Test Data Class and DFP Test Exponent, and
+// dpdQuantumFinite128 with DFP Extract and Insert Biased Exponent
+// (cmd/compile/internal/ssagen's dpd.go); their bodies here define them.
 //
 // A DPD high word holds the sign in bit 63, the 5-bit combination field in
 // bits 62 to 58 (11110 an infinity, 11111 a NaN, with bit 57 the signaling
@@ -106,6 +110,8 @@ func DPDIsNormal128(x Uint128) bool {
 }
 
 // DPDClass128 returns the class of x (class), one of the Class constants.
+// A finite x is tested for normal first, the common class, so that it
+// takes one DFP test on ppc64le.
 func DPDClass128(x Uint128) int {
 	neg := x.Hi&SignMask128Hi != 0
 	switch {
@@ -115,14 +121,12 @@ func DPDClass128(x Uint128) int {
 		return ClassQuietNaN
 	case dpdIsSpecial128(x.Hi):
 		return signedClass(neg, ClassPositiveInfinity, ClassNegativeInfinity)
-	}
-	switch {
+	case DPDIsNormal128(x):
+		return signedClass(neg, ClassPositiveNormal, ClassNegativeNormal)
 	case DPDIsZero128(x):
 		return signedClass(neg, ClassPositiveZero, ClassNegativeZero)
-	case DPDIsSubnormal128(x):
-		return signedClass(neg, ClassPositiveSubnormal, ClassNegativeSubnormal)
 	}
-	return signedClass(neg, ClassPositiveNormal, ClassNegativeNormal)
+	return signedClass(neg, ClassPositiveSubnormal, ClassNegativeSubnormal)
 }
 
 // DPDSameQuantum128 reports whether x and y have the same quantum
@@ -144,8 +148,13 @@ func DPDQuantum128(x Uint128) Uint128 {
 	case dpdIsSpecial128(x.Hi):
 		return Uint128{Hi: Inf128Hi}
 	}
-	// The exponent's two leading bits with a leading digit 0, the
-	// continuation, and the declet 001.
+	return dpdQuantumFinite128(x)
+}
+
+// dpdQuantumFinite128 returns 1 × 10^Q(x) for the finite x: the exponent's
+// two leading bits with a leading digit 0, the continuation, and the
+// declet 001.
+func dpdQuantumFinite128(x Uint128) Uint128 {
 	_, top := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
 	return Uint128{Hi: dpdComb(0, top)<<dpdCombShift | x.Hi&(dpdExpContMask128<<dpdExpContShift128), Lo: 1}
 }
