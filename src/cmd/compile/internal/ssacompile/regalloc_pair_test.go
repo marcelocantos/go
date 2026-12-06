@@ -6,6 +6,7 @@ package ssacompile
 
 import (
 	"fmt"
+	"math/rand"
 	"testing"
 
 	"cmd/compile/internal/ssa"
@@ -103,9 +104,10 @@ func (p *pairTest) f64() *types.Type { return p.c.config.Types.Float64 }
 // allocated code (simulate).
 func (p *pairTest) run(f fun) {
 	p.t.Helper()
+	n := f.f.NumValues()
 	regalloc(f.f)
 	checkFunc(f.f)
-	simulate(p.t, f.f)
+	simulate(p.t, f.f, n)
 }
 
 func (p *pairTest) home(v *ssa.Value) *ssabase.Register {
@@ -116,76 +118,175 @@ func (p *pairTest) home(v *ssa.Value) *ssabase.Register {
 	return r
 }
 
-// simulate replays the allocated code of a single-block function and
-// checks that every register argument holds the value it stands for.
-// Registers that share storage are modelled: writing a register
-// destroys what its aliases held, and an instruction's clobbers
-// destroy the aliases of the clobbered registers too.
-func simulate(t *testing.T, f *ssa.Func) {
+// simState is the machine state of simulate: for each register and
+// stack slot, the original value it holds.
+type simState struct {
+	regs  map[ssaop.Register]*ssa.Value
+	slots map[slotKey]*ssa.Value
+}
+
+type slotKey struct {
+	n   any
+	off int64
+}
+
+func (s simState) clone() simState {
+	c := simState{map[ssaop.Register]*ssa.Value{}, map[slotKey]*ssa.Value{}}
+	for k, v := range s.regs {
+		c.regs[k] = v
+	}
+	for k, v := range s.slots {
+		c.slots[k] = v
+	}
+	return c
+}
+
+// simulate replays the allocated code of f along every path from the
+// entry, entering each block at most twice per path, and checks that
+// every argument, and every phi argument on each edge, is where its
+// location says it is. Registers that share storage are modelled:
+// writing a register destroys what its aliases held, and an
+// instruction's clobbers destroy the aliases of the clobbered registers
+// too. Values with IDs >= norig were created by register allocation.
+func simulate(t *testing.T, f *ssa.Func, norig int) {
 	t.Helper()
-	if len(f.Blocks) != 1 {
-		t.Fatalf("simulate handles straight-line code only")
-	}
 	aliases := f.Config.RegAliases
-	orig := func(v *ssa.Value) *ssa.Value {
-		for v.Op == ssaop.OpCopy || v.Op == ssaop.OpLoadReg || v.Op == ssaop.OpStoreReg {
-			v = v.Args[0]
+	var orig func(v *ssa.Value) *ssa.Value
+	orig = func(v *ssa.Value) *ssa.Value {
+		for {
+			switch {
+			case v.Op == ssaop.OpCopy || v.Op == ssaop.OpLoadReg || v.Op == ssaop.OpStoreReg:
+				v = v.Args[0]
+			case v.Op == ssaop.OpPhi && int(v.ID) >= norig:
+				// A phi of copies of one value (reestablishSSA).
+				v = v.Args[0]
+			default:
+				return v
+			}
 		}
-		return v
 	}
-	regs := map[ssaop.Register]*ssa.Value{}
-	slots := map[string]*ssa.Value{}
-	write := func(r ssaop.Register, v *ssa.Value) {
+	type where struct {
+		reg   ssaop.Register
+		slot  slotKey
+		isReg bool
+	}
+	locOf := func(v *ssa.Value) (where, bool) {
+		switch h := f.GetHome(v.ID).(type) {
+		case *ssabase.Register:
+			if h.Name == "SP" || h.Name == "SB" {
+				return where{}, false
+			}
+			return where{reg: ssaop.Register(h.Num), isReg: true}, true
+		case ssa.LocalSlot:
+			return where{slot: slotKey{h.N, h.Off}}, true
+		}
+		return where{}, false
+	}
+	get := func(st simState, w where) *ssa.Value {
+		if w.isReg {
+			return st.regs[w.reg]
+		}
+		return st.slots[w.slot]
+	}
+	write := func(st simState, r ssaop.Register, v *ssa.Value) {
 		if aliases != nil {
 			for m := aliases[r]; !m.Empty(); {
 				a := m.PickReg()
 				m = m.RemoveReg(a)
-				delete(regs, a)
+				delete(st.regs, a)
 			}
 		}
-		regs[r] = v
+		if v == nil {
+			delete(st.regs, r)
+		} else {
+			st.regs[r] = v
+		}
 	}
-	for _, v := range f.Blocks[0].Values {
-		// Arguments in registers must hold what they stand for.
-		for i, a := range v.Args {
-			if a.Type.IsMemory() || a.Type.IsFlags() {
+	paths := 0
+	var walk func(b *ssa.Block, predIdx int, st simState, visits map[*ssa.Block]int, trail string)
+	walk = func(b *ssa.Block, predIdx int, st simState, visits map[*ssa.Block]int, trail string) {
+		trail += " " + b.String()
+		// Phis read their arguments in parallel.
+		var phiDefs []func()
+		for _, v := range b.Values {
+			if v.Op != ssaop.OpPhi {
+				break
+			}
+			w, ok := locOf(v)
+			if !ok || v.Type.IsMemory() {
 				continue
 			}
-			r, ok := f.GetHome(a.ID).(*ssabase.Register)
-			if !ok {
-				continue
+			a := v.Args[predIdx]
+			if got, want := get(st, w), orig(a); got != want {
+				t.Fatalf("path%s: %s: arg %d in %v holds %v, want %v\n%s", trail, v.LongString(), predIdx, f.GetHome(v.ID), got, want, f)
 			}
-			if r.Name == "SP" || r.Name == "SB" {
-				continue
-			}
-			if got, want := regs[ssaop.Register(r.Num)], orig(a); got != want {
-				t.Fatalf("%s: arg %d in %s holds %v, want %v\n%s", v.LongString(), i, r, got, want, f)
-			}
+			o := orig(v)
+			phiDefs = append(phiDefs, func() {
+				if w.isReg {
+					write(st, w.reg, o)
+				} else {
+					st.slots[w.slot] = o
+				}
+			})
 		}
-		switch v.Op {
-		case ssaop.OpStoreReg:
-			slots[f.GetHome(v.ID).String()] = orig(v)
-			continue
-		case ssaop.OpLoadReg:
-			a := v.Args[0]
-			if a.Op != ssaop.OpArg {
-				if got, want := slots[f.GetHome(a.ID).String()], orig(a); got != want {
-					t.Fatalf("%s: slot %s holds %v, want %v", v.LongString(), f.GetHome(a.ID), got, want)
+		for _, d := range phiDefs {
+			d()
+		}
+		for _, v := range b.Values {
+			if v.Op == ssaop.OpPhi {
+				continue
+			}
+			for i, a := range v.Args {
+				if a.Type.IsMemory() || a.Type.IsFlags() {
+					continue
+				}
+				if v.Op == ssaop.OpLoadReg && a.Op == ssaop.OpArg {
+					continue
+				}
+				w, ok := locOf(a)
+				if !ok {
+					continue
+				}
+				if got, want := get(st, w), orig(a); got != want {
+					t.Fatalf("path%s: %s: arg %d in %v holds %v, want %v\n%s", trail, v.LongString(), i, f.GetHome(a.ID), got, want, f)
+				}
+			}
+			if !ssaop.OpcodeTable[v.Op].Generic {
+				for m := ssaop.OpcodeTable[v.Op].Reg.Clobbers; !m.Empty(); {
+					c := m.PickReg()
+					m = m.RemoveReg(c)
+					write(st, c, nil)
+				}
+			}
+			if v.Type.IsMemory() || v.Type.IsFlags() {
+				continue
+			}
+			if w, ok := locOf(v); ok {
+				if w.isReg {
+					write(st, w.reg, orig(v))
+				} else {
+					st.slots[w.slot] = orig(v)
 				}
 			}
 		}
-		// Clobbers, closed under aliases.
-		if !ssaop.OpcodeTable[v.Op].Generic {
-			for m := ssaop.OpcodeTable[v.Op].Reg.Clobbers; !m.Empty(); {
-				c := m.PickReg()
-				m = m.RemoveReg(c)
-				write(c, nil)
-				delete(regs, c)
+		if len(b.Succs) == 0 {
+			paths++
+			return
+		}
+		for _, e := range b.Succs {
+			if visits[e.B] >= 2 {
+				paths++
+				continue
 			}
+			visits[e.B]++
+			walk(e.B, e.I, st.clone(), visits, trail)
+			visits[e.B]--
 		}
-		if r, ok := f.GetHome(v.ID).(*ssabase.Register); ok {
-			write(ssaop.Register(r.Num), orig(v))
-		}
+	}
+	visits := map[*ssa.Block]int{f.Entry: 1}
+	walk(f.Entry, -1, simState{map[ssaop.Register]*ssa.Value{}, map[slotKey]*ssa.Value{}}, visits, "")
+	if paths == 0 {
+		t.Fatalf("simulate: no paths")
 	}
 }
 
@@ -423,5 +524,230 @@ func TestPairNotAllocatableWithoutHalves(t *testing.T) {
 		if want := s.allocatable.HasReg(e) && s.allocatable.HasReg(o); s.allocatable.HasReg(r) != want {
 			t.Errorf("%s allocatable = %v, want %v", &s.registers[r], s.allocatable.HasReg(r), want)
 		}
+	}
+}
+
+// Merge edges.
+
+func (p *pairTest) entryVals() []any {
+	return []any{
+		Valu("mem", ssaop.OpInitMem, types.TypeMem, 0, nil),
+		Valu("ptr", ssaop.OpArg, p.dec().PtrTo(), 0, p.c.Temp(p.dec().PtrTo())),
+		Valu("cond", ssaop.OpArg, p.c.config.Types.Bool, 0, p.c.Temp(p.c.config.Types.Bool)),
+	}
+}
+
+// stores returns stores of the named values, decimal or float64 by
+// their first letter, chained from mem, and an Exit.
+func (p *pairTest) stores(names ...string) []any {
+	var vals []any
+	prev := "mem"
+	for i, n := range names {
+		st := fmt.Sprintf("st_%s", n)
+		op := opDecStore
+		if n[0] != 'd' {
+			op = ssaop.OpPPC64FMOVDstore
+		}
+		vals = append(vals, Valu(st, op, types.TypeMem, int64(16*i), nil, "ptr", n, prev))
+		prev = st
+	}
+	return append(vals, Exit(prev))
+}
+
+func TestPairDiamond(t *testing.T) {
+	// The two sides leave the merged decimal in different pairs, and d
+	// is live across both.
+	p := newPairTest(t)
+	p.spec(opDecOp, []ssaop.RegMask{p.pmsk, p.pmsk}, p.mask("P2"), ssaop.RegMask{})
+	p.spec(opF64Load, []ssaop.RegMask{p.gp}, p.mask("F5"), ssaop.RegMask{})
+	f := p.c.Fun("entry",
+		Bloc("entry", append(p.entryVals(),
+			Valu("d", opDecLoad, p.dec(), 0, nil, "ptr", "mem"),
+			If("cond", "left", "right"))...),
+		Bloc("left",
+			Valu("da", opDecOp, p.dec(), 0, nil, "d", "d"),
+			Goto("merge")),
+		Bloc("right",
+			Valu("db", opDecLoad, p.dec(), 16, nil, "ptr", "mem"),
+			Valu("x", opF64Load, p.f64(), 32, nil, "ptr", "mem"),
+			Valu("db2", opDecOp, p.dec(), 0, nil, "db", "db"),
+			Goto("merge")),
+		Bloc("merge", append([]any{
+			Valu("dm", ssaop.OpPhi, p.dec(), 0, nil, "da", "db2")},
+			p.stores("dm", "d")...)...))
+	p.run(f)
+}
+
+// loop builds entry -> header -> (body -> header | exit), where the
+// header's phis take init[i] from the entry and next[i] from the body.
+// pre are values for the entry, body values for the body; the exit
+// stores the phis.
+func (p *pairTest) loop(pre []any, phis, init, next []string, body []any) fun {
+	var hdr []any
+	for i, ph := range phis {
+		typ := p.f64()
+		if ph[0] == 'd' {
+			typ = p.dec()
+		}
+		hdr = append(hdr, Valu(ph, ssaop.OpPhi, typ, 0, nil, init[i], next[i]))
+	}
+	hdr = append(hdr, If("cond", "body", "exit"))
+	return p.c.Fun("entry",
+		Bloc("entry", append(append(p.entryVals(), pre...), Goto("header"))...),
+		Bloc("header", hdr...),
+		Bloc("body", append(body, Goto("header"))...),
+		Bloc("exit", p.stores(phis...)...))
+}
+
+func (p *pairTest) decLoads(names ...string) []any {
+	var vals []any
+	for i, n := range names {
+		vals = append(vals, Valu(n, opDecLoad, p.dec(), int64(16*i), nil, "ptr", "mem"))
+	}
+	return vals
+}
+
+func TestPairLoopCarried(t *testing.T) {
+	// A decimal and a float64 carried around a loop.
+	p := newPairTest(t)
+	f := p.loop(
+		[]any{
+			Valu("d0", opDecLoad, p.dec(), 0, nil, "ptr", "mem"),
+			Valu("x0", opF64Load, p.f64(), 16, nil, "ptr", "mem"),
+		},
+		[]string{"d", "x"}, []string{"d0", "x0"}, []string{"d1", "x1"},
+		[]any{
+			Valu("d1", opDecOp, p.dec(), 0, nil, "d", "d"),
+			Valu("x1", opClobber, p.f64(), 0, nil, "x"),
+		})
+	p.run(f)
+}
+
+func TestPairSwap(t *testing.T) {
+	// d0 and d1 trade pairs on every iteration.
+	p := newPairTest(t)
+	f := p.loop(p.decLoads("a", "b"),
+		[]string{"d0", "d1"}, []string{"a", "b"}, []string{"d1", "d0"}, nil)
+	p.run(f)
+}
+
+func TestPairRotate(t *testing.T) {
+	// Rotations of 3 and of all 16 pairs; with 16, breaking the cycle
+	// has no free pair register and must spill.
+	for _, k := range []int{3, 16} {
+		t.Run(fmt.Sprint(k), func(t *testing.T) {
+			p := newPairTest(t)
+			var init, phis, next []string
+			for i := 0; i < k; i++ {
+				init = append(init, fmt.Sprintf("i%d", i))
+				phis = append(phis, fmt.Sprintf("d%d", i))
+				next = append(next, fmt.Sprintf("d%d", (i+1)%k))
+			}
+			f := p.loop(p.decLoads(init...), phis, init, next, nil)
+			p.run(f)
+		})
+	}
+}
+
+func TestPairMixedCycle(t *testing.T) {
+	// The header has d in P1 (F2:F3) and x in F4 (half of P2); the body
+	// leaves d's next value in P2 and x's in F3. Moving d to P1 needs
+	// F3, which holds x's next value; moving it to F4 needs P2, which
+	// holds d's.
+	p := newPairTest(t)
+	p.spec(opDecLoad, []ssaop.RegMask{p.gp}, p.mask("P1"), ssaop.RegMask{})
+	p.spec(opF64Load, []ssaop.RegMask{p.gp}, p.mask("F4"), ssaop.RegMask{})
+	p.spec(opDecOp, []ssaop.RegMask{p.pmsk, p.pmsk}, p.mask("P2"), ssaop.RegMask{})
+	p.spec(opClobber, []ssaop.RegMask{p.fmsk}, p.mask("F3"), ssaop.RegMask{})
+	f := p.loop(
+		[]any{
+			Valu("d0", opDecLoad, p.dec(), 0, nil, "ptr", "mem"),
+			Valu("x0", opF64Load, p.f64(), 16, nil, "ptr", "mem"),
+		},
+		[]string{"d", "x"}, []string{"d0", "x0"}, []string{"d1", "x1"},
+		[]any{
+			Valu("d1", opDecOp, p.dec(), 0, nil, "d", "d"),
+			Valu("x1", opClobber, p.f64(), 0, nil, "x"),
+		})
+	p.run(f)
+	if got := p.pairOf(f.values["d"]); got != "P1" {
+		t.Errorf("d in %s, want P1", got)
+	}
+	if got := p.home(f.values["x"]).Name; got != "F4" {
+		t.Errorf("x in %s, want F4", got)
+	}
+}
+
+func TestPairRandomLoops(t *testing.T) {
+	// Loops carrying decimals and floats, permuted on the back edge,
+	// with fixed registers chosen at random for where the values are
+	// made and for what the body clobbers. Seed 463 once made the edge
+	// shuffle trade two blockers of one pair forever.
+	for seed := int64(0); seed < 1000; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		p := newPairTest(t)
+		pick := func(m ssaop.RegMask, n int) ssaop.RegMask {
+			var regs []ssaop.Register
+			for x := m; !x.Empty(); {
+				r := x.PickReg()
+				x = x.RemoveReg(r)
+				regs = append(regs, r)
+			}
+			rng.Shuffle(len(regs), func(i, j int) { regs[i], regs[j] = regs[j], regs[i] })
+			var out ssaop.RegMask
+			for _, r := range regs[:min(n, len(regs))] {
+				out = out.AddReg(r)
+			}
+			return out
+		}
+		p.spec(opDecLoad, []ssaop.RegMask{p.gp}, pick(p.pmsk, 1+rng.Intn(16)), ssaop.RegMask{})
+		p.spec(opF64Load, []ssaop.RegMask{p.gp}, pick(p.fmsk, 1+rng.Intn(32)), ssaop.RegMask{})
+		p.spec(opDecOp, []ssaop.RegMask{p.pmsk, p.pmsk}, pick(p.pmsk, 1+rng.Intn(16)), ssaop.RegMask{})
+		var clob ssaop.RegMask
+		if rng.Intn(2) == 0 {
+			clob = pick(p.fmsk, rng.Intn(6))
+		}
+		p.spec(opClobber, []ssaop.RegMask{p.fmsk}, pick(p.fmsk, 1+rng.Intn(32)), clob)
+
+		nd, nx := rng.Intn(14), rng.Intn(20)
+		var pre, body []any
+		var phis, init, next []string
+		for i := 0; i < nd; i++ {
+			pre = append(pre, Valu(fmt.Sprintf("di%d", i), opDecLoad, p.dec(), int64(16*i), nil, "ptr", "mem"))
+			phis = append(phis, fmt.Sprintf("d%d", i))
+			init = append(init, fmt.Sprintf("di%d", i))
+		}
+		for i := 0; i < nx; i++ {
+			pre = append(pre, Valu(fmt.Sprintf("xi%d", i), opF64Load, p.f64(), int64(8*i), nil, "ptr", "mem"))
+			phis = append(phis, fmt.Sprintf("x%d", i))
+			init = append(init, fmt.Sprintf("xi%d", i))
+		}
+		rng.Shuffle(len(pre), func(i, j int) { pre[i], pre[j] = pre[j], pre[i] })
+		dperm, xperm := rng.Perm(nd), rng.Perm(nx)
+		for i := 0; i < nd; i++ {
+			if rng.Intn(2) == 0 {
+				n := fmt.Sprintf("dn%d", i)
+				body = append(body, Valu(n, opDecOp, p.dec(), 0, nil, fmt.Sprintf("d%d", dperm[i]), fmt.Sprintf("d%d", dperm[i])))
+				next = append(next, n)
+			} else {
+				next = append(next, fmt.Sprintf("d%d", dperm[i]))
+			}
+		}
+		for i := 0; i < nx; i++ {
+			if rng.Intn(2) == 0 {
+				n := fmt.Sprintf("xn%d", i)
+				body = append(body, Valu(n, opClobber, p.f64(), 0, nil, fmt.Sprintf("x%d", xperm[i])))
+				next = append(next, n)
+			} else {
+				next = append(next, fmt.Sprintf("x%d", xperm[i]))
+			}
+		}
+		if len(phis) == 0 {
+			continue
+		}
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			p.t = t
+			p.run(p.loop(pre, phis, init, next, body))
+		})
 	}
 }
