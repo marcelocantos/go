@@ -180,6 +180,12 @@ func DPDPayload128(x Uint128) Uint128 {
 	if !DPDIsNaN128(x) {
 		return Uint128{Hi: SignMask128Hi | dpdExpZero128, Lo: 1}
 	}
+	return dpdPayloadValue128(x)
+}
+
+// dpdPayloadValue128 returns the payload of the canonical NaN x as a
+// finite value: x's trailing significand field at exponent 0.
+func dpdPayloadValue128(x Uint128) Uint128 {
 	return Uint128{Hi: dpdExpZero128 | x.Hi&dpdTrailingMask128Hi, Lo: x.Lo}
 }
 
@@ -251,15 +257,36 @@ func DPDTotalCompareMag128(x, y Uint128) int { return dpdTotalCompareMag128(x, y
 // DPDTotalOrderMag128 is totalOrderMag: totalOrder(abs(x), abs(y)).
 func DPDTotalOrderMag128(x, y Uint128) bool { return dpdTotalCompareMag128(x, y) <= 0 }
 
-// dpdTotalCompareMag128 orders the magnitudes of x and y: two numbers by
-// value, then members of one cohort by exponent, the smaller first, and an
-// infinity is the infinity. A NaN, ordered by its kind and payload, takes
-// the UBD order, as no instruction reads a payload as an integer.
+// dpdTotalCompareMag128 orders the magnitudes of x and y as
+// ubdTotalCompareMag128 does: two numbers by value, then members of one
+// cohort by exponent, the smaller first, and an infinity is the infinity;
+// every number before every NaN; signaling NaNs before quiet ones; and two
+// NaNs of one kind by payload, compared as the finite values with those
+// coefficients at exponent 0.
 func dpdTotalCompareMag128(x, y Uint128) int {
 	x.Hi &^= SignMask128Hi
 	y.Hi &^= SignMask128Hi
-	if DPDIsNaN128(x) || DPDIsNaN128(y) {
-		return ubdTotalCompareMag128(dpdUBD(x), dpdUBD(y))
+	if xn, yn := DPDIsNaN128(x), DPDIsNaN128(y); xn || yn {
+		switch {
+		case !yn:
+			return 1
+		case !xn:
+			return -1
+		}
+		if xs, ys := DPDIsSignaling128(x), DPDIsSignaling128(y); xs != ys {
+			if xs {
+				return -1
+			}
+			return 1
+		}
+		x, y = dpdPayloadValue128(x), dpdPayloadValue128(y)
+		switch {
+		case dpdLess128(x, y):
+			return -1
+		case dpdEqual128(x, y):
+			return 0
+		}
+		return 1
 	}
 	switch {
 	case dpdLess128(x, y):
