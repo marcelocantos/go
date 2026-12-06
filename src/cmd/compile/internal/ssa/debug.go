@@ -1060,13 +1060,33 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 		state.Logf("Add entry for %v: \tb%vv%v-b%vv%v = \t%v\n", state.Vars[varID], pending.startBlock, pending.startValue, endBlock, endValue, strings.Join(partStrs, " "))
 	}
 
+	// A value in a pair register (ppc64's Pn = F2n:F2n+1) has no single
+	// DWARF register. Until its two-piece location is written, such a
+	// piece is described as absent, and an entry with no other location
+	// is not written: the debugger shows the variable as unavailable.
+	inPair := func(loc VarLoc) bool {
+		return !loc.absent() && !loc.onStack() && state.Registers[firstReg(loc.Registers)].Pair
+	}
+	present, paired := false, false
+	for i := range state.VarSlots[varID] {
+		switch loc := pending.pieces[i]; {
+		case inPair(loc):
+			paired = true
+		case !loc.absent():
+			present = true
+		}
+	}
+	if paired && !present {
+		return
+	}
+
 	// Build the DWARF location expression.
 	var expr []byte
 	for i, slotID := range state.VarSlots[varID] {
 		loc := pending.pieces[i]
 		slot := state.Slots[slotID]
 
-		if !loc.absent() {
+		if !loc.absent() && !inPair(loc) {
 			if loc.onStack() {
 				if loc.stackOffsetValue() == 0 {
 					expr = append(expr, dwarf.DW_OP_call_frame_cfa)
@@ -1076,9 +1096,6 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 				}
 			} else {
 				reg := &state.Registers[firstReg(loc.Registers)]
-				if reg.Pair {
-					state.F.Fatalf("DWARF location for pair register %s not implemented", reg)
-				}
 				regnum := state.Ctxt.Arch.DWARFRegisters[reg.ObjNum]
 				if regnum < 32 {
 					expr = append(expr, dwarf.DW_OP_reg0+byte(regnum))

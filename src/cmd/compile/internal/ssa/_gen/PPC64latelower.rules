@@ -55,3 +55,8 @@
 
 // Likewise, trying converting RLDICLCC back to ANDCCconst as it is faster.
 (RLDICLCC [a] x) && convertPPC64RldiclAndccconst(a) != 0 => (ANDCCconst [convertPPC64RldiclAndccconst(a)] x)
+
+// A decimal128 word moving between its pair register and a GPR, once
+// lowering has cancelled the moves through other FPRs.
+(MFVSRD (PairWord [i] x)) => (PairMFVSRD [i] x)
+(PairMake (MTVSRD hi) (MTVSRD lo)) => (PairMTVSRD hi lo)

@@ -186,6 +186,9 @@ func init() {
 		fp = buildReg("F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31")
 		// 64-95: VMX/Altivec registers V0-V31 (= VS32-VS63)
 		vmxReg = buildReg("V0 V1 V2 V3 V4 V5 V6 V7 V8 V9 V10 V11 V12 V13 V14 V15 V16 V17 V18 V19 V20 V21 V22 V23 V24 V25 V26 V27 V28 V29 V30 V31")
+		// P0-P15: the even/odd FPR pairs F2n:F2n+1, the register of a whole
+		// decimal128 (allocator-only; see regNamesPPC64).
+		pairReg = buildReg("P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15")
 		// Full VSX register file: VS0-VS63 (= F0-F31 + V0-V31)
 		vsxReg = buildReg("F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31 V0 V1 V2 V3 V4 V5 V6 V7 V8 V9 V10 V11 V12 V13 V14 V15 V16 V17 V18 V19 V20 V21 V22 V23 V24 V25 V26 V27 V28 V29 V30 V31")
 
@@ -379,16 +382,19 @@ func init() {
 		// There are optimizations that should apply -- (Xi2f64 (MOVWload (not-ADD-ptr+offset) ) ) could use
 		// the word-load instructions.  (Xi2f64 (MOVDload ptr )) can be (FMOVDload ptr)
 
-		{name: "MFVSRD", argLength: 1, reg: fpgp, asm: "MFVSRD", typ: "Int64", earlyOk: true},   // move 64 bits of F register into G register
-		{name: "MTVSRD", argLength: 1, reg: gpfp, asm: "MTVSRD", typ: "Float64", earlyOk: true}, // move 64 bits of G register into F register
-		{name: "XXLXORF", argLength: 2, reg: regInfo{inputs: []regMask{fp.union(vmxReg), fp}, outputs: []regMask{fp}}, asm: "XXLXOR", typ: "Float64"},               // the bits of arg0 ^ arg1, doubleword 0 of their VSRs (the decimals' memory-form mask)
-		// A decimal128 held whole in a vector register (types.Decimal128InVR):
-		// high word in doubleword 0, low word in doubleword 1. The FPRs are
-		// doubleword 0 of VS0-VS31.
-		{name: "XXMRGHD", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{vmxReg}}, asm: "XXPERMDI"}, // decimal128 from its high word (arg0) and low word (arg1)
-		{name: "XXLORVF", argLength: 1, reg: regInfo{inputs: []regMask{vmxReg}, outputs: []regMask{fp}}, asm: "XXLOR", typ: "Float64"},   // high word of the decimal128 arg0
-		{name: "XXSWAPDVF", argLength: 1, reg: regInfo{inputs: []regMask{vmxReg}, outputs: []regMask{fp}}, asm: "XXPERMDI", typ: "Float64"}, // low word of the decimal128 arg0
-		{name: "XXLXORV", argLength: 0, reg: regInfo{outputs: []regMask{vmxReg}}, asm: "XXLXOR", rematerializeable: true},                // decimal128 +0 encoded as all zero bits
+		{name: "MFVSRD", argLength: 1, reg: fpgp, asm: "MFVSRD", typ: "Int64", earlyOk: true},                                           // move 64 bits of F register into G register
+		{name: "MTVSRD", argLength: 1, reg: gpfp, asm: "MTVSRD", typ: "Float64", earlyOk: true},                                         // move 64 bits of G register into F register
+		{name: "XXLXORF", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{fp}}, asm: "XXLXOR", typ: "Float64"}, // the bits of arg0 ^ arg1, doubleword 0 of their VSRs (the decimals' memory-form mask)
+		// A decimal128 held whole in a pair register Pn = F2n:F2n+1
+		// (types.Decimal128Whole): the high word in F2n, the low word in
+		// F2n+1. Code generation names the halves (Value.PairRegs).
+		{name: "PairMake", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{pairReg}}},                                 // decimal128 from its high word (arg0) and low word (arg1): two FMR
+		{name: "PairWord", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{fp}}, typ: "Float64"},        // word of the decimal128 arg0: auxint 0 high (F2n), 1 low (F2n+1); FMR
+		{name: "PairMFVSRD", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{gp}}, typ: "Int64"},        // word of arg0 (auxint as PairWord) into a GPR: MFVSRD
+		{name: "PairMTVSRD", argLength: 2, reg: regInfo{inputs: []regMask{gp, gp}, outputs: []regMask{pairReg}}},                               // decimal128 from GPR words, high (arg0) and low (arg1): two MTVSRD
+		{name: "PairZero", argLength: 0, reg: regInfo{outputs: []regMask{pairReg}}, rematerializeable: true},                                   // decimal128 with all zero bits: two XXLXOR
+		{name: "PairXORWord", argLength: 2, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{fp}}, typ: "Float64"}, // word of arg0 (auxint as PairWord) XORed with arg1: XXLXOR
+		{name: "PairXORHi", argLength: 2, reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{pairReg}}},                           // arg0 with its high word XORed with arg1 (the memory-form mask): XXLXOR, and FMR of the low word into another pair
 
 		{name: "AND", argLength: 2, reg: gp21, asm: "AND", commutative: true, earlyOk: true},               // arg0&arg1
 		{name: "ANDN", argLength: 2, reg: gp21, asm: "ANDN", earlyOk: true},                                // arg0&^arg1

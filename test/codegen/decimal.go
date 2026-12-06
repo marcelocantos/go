@@ -466,13 +466,14 @@ func ToFloat128(x decimal128) float64 {
 	return float64(x)
 }
 
-// On linux/ppc64le a decimal128 is one value in a vector register
-// (V0-V31): a loop's running sum stays there, its words moving to and
-// from the FPRs around DADDQ, never through the GPRs.
+// On linux/ppc64le a decimal128 is one value in an FPR pair register
+// (F2n:F2n+1): a loop's running sum stays in one, starting from two
+// XXLXOR, its words moving to and from the FPRs around DADDQ, never
+// through the GPRs.
 func Sum128(a []decimal128) decimal128 {
 	var s decimal128
-	for i := range a {
-		// ppc64le:"DADDQ" "XXPERMDI" -"MTVSRD" -"MFVSRD" -"CALL [^r]"
+	for i := range a { // ppc64le:"XXLXOR VS([0-9]*[02468]), VS[0-9]+, VS[0-9]+" "XXLXOR VS([0-9]*[13579]), VS[0-9]+, VS[0-9]+"
+		// ppc64le:"DADDQ" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
 		s += a[i]
 	}
 	return s
@@ -481,14 +482,25 @@ func Sum128(a []decimal128) decimal128 {
 //go:noinline
 func nop128() {}
 
-// A decimal128 live across a call spills whole, with the POWER8
-// X-form vector store and load.
+// A decimal128 live across a call spills as its two words, the low word
+// from the odd FPR at the slot's offset 0 and the high word from the
+// even FPR at 8: the slot has the memory layout.
 func Spill128(a []decimal128) decimal128 {
 	var s decimal128
-	for _, v := range a { // ppc64le:"STXVD2X"
+	for _, v := range a { // ppc64le:"FMOVD F[0-9]*[13579], command-line-arguments..autotmp_[0-9]+-([0-9]+)\\(R1\\)" -"STXVD2X"
 		nop128()
-		// ppc64le:"LXVD2X" "DADDQ"
+		// ppc64le:"DADDQ" -"LXVD2X"
 		s += v
 	}
 	return s
+}
+
+// A word of a decimal128 in a pair moves to a GPR straight from its FPR.
+func Bits128(a []decimal128) (uint64, uint64) {
+	var s decimal128
+	for i := range a {
+		s += a[i]
+	}
+	// ppc64le:"MFVSRD F[0-9]*[02468], R[0-9]+" "MFVSRD F[0-9]*[13579], R[0-9]+" -"FMOVD F[0-9]+, F[0-9]+"
+	return decimal.DPD128bits(s)
 }

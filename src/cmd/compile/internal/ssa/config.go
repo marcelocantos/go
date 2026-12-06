@@ -41,7 +41,7 @@ type Config struct {
 	SimdRegMask    ssaop.RegMask      // simd register mask; may be same as fpRegMask
 	SimdMaskReg    ssaop.RegMask      // simd mask (predicate) register mask; empty if the arch has none
 	// Decimal128RegMask is the set of registers that hold a whole decimal128
-	// where types.Decimal128InVR; empty elsewhere.
+	// where types.Decimal128Whole; empty elsewhere.
 	Decimal128RegMask ssaop.RegMask
 	// RegPairs lists the allocator-only pair registers (ppc64's P0-P15);
 	// nil on targets without them.

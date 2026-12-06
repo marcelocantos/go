@@ -103,7 +103,7 @@ func decomposeBuiltin(f *ssa.Func) {
 				f.NamedValues[*dataName] = append(f.NamedValues[*dataName], v.Args[1])
 				toDelete = append(toDelete, namedVal{i, j})
 			}
-		case t.IsDecimal() && t.Size() > f.Config.RegSize && !types.Decimal128InVR():
+		case t.IsDecimal() && t.Size() > f.Config.RegSize && !types.Decimal128Whole():
 			loName, hiName := f.SplitDecimal128(f.LocalSlotAddr(name))
 			newNames = maybeAppend2(f, newNames, loName, hiName)
 			for j, v := range f.NamedValues[name] {
@@ -149,7 +149,7 @@ func decomposeBuiltinPhi(v *ssa.Value) {
 		decomposeSlicePhi(v)
 	case v.Type.IsInterface():
 		decomposeInterfacePhi(v)
-	case v.Type.IsDecimal() && v.Type.Size() > v.Block.Func.Config.RegSize && !types.Decimal128InVR():
+	case v.Type.IsDecimal() && v.Type.Size() > v.Block.Func.Config.RegSize && !types.Decimal128Whole():
 		decomposeDecimal128Phi(v)
 	case v.Type.IsFloat():
 		// floats are never decomposed, even ones bigger than RegSize
