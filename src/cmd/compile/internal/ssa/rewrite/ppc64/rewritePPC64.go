@@ -204,11 +204,15 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpCvtBoolToUint8:
 		v.Op = ssaop.OpCopy
 		return true
+	case ssaop.OpDPDAbsWord:
+		return rewriteValue_OpDPDAbsWord(v)
 	case ssaop.OpDPDAdd128:
 		v.Op = ssaop.OpPPC64LoweredDADDQ
 		return true
 	case ssaop.OpDPDAdd64:
 		return rewriteValue_OpDPDAdd64(v)
+	case ssaop.OpDPDCopysignWord:
+		return rewriteValue_OpDPDCopysignWord(v)
 	case ssaop.OpDPDDecodeBCD128:
 		v.Op = ssaop.OpPPC64LoweredDDEDPDQ
 		return true
@@ -256,6 +260,8 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpDPDNarrow:
 		v.Op = ssaop.OpPPC64LoweredDRDPQ
 		return true
+	case ssaop.OpDPDNegWord:
+		return rewriteValue_OpDPDNegWord(v)
 	case ssaop.OpDPDQuantize128:
 		v.Op = ssaop.OpPPC64LoweredDQUAQ
 		return true
@@ -1911,6 +1917,23 @@ func rewriteValue_OpCvt64to64F(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDPDAbsWord(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDAbsWord x)
+	// result: (MFVSRD (FABS <typ.Float64> (MTVSRD x)))
+	for {
+		x := v_0
+		v.Reset(ssaop.OpPPC64MFVSRD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64FABS, typ.Float64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v1.AddArg(x)
+		v0.AddArg(v1)
+		v.AddArg(v0)
+		return true
+	}
+}
 func rewriteValue_OpDPDAdd64(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
@@ -1927,6 +1950,27 @@ func rewriteValue_OpDPDAdd64(v *ssa.Value) bool {
 		v1.AddArg(x)
 		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
 		v2.AddArg(y)
+		v0.AddArg2(v1, v2)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDCopysignWord(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDCopysignWord x y)
+	// result: (MFVSRD (FCPSGN <typ.Float64> (MTVSRD y) (MTVSRD x)))
+	for {
+		x := v_0
+		y := v_1
+		v.Reset(ssaop.OpPPC64MFVSRD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64FCPSGN, typ.Float64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v1.AddArg(y)
+		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v2.AddArg(x)
 		v0.AddArg2(v1, v2)
 		v.AddArg(v0)
 		return true
@@ -2130,6 +2174,23 @@ func rewriteValue_OpDPDMul64(v *ssa.Value) bool {
 		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
 		v2.AddArg(y)
 		v0.AddArg2(v1, v2)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDNegWord(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDNegWord x)
+	// result: (MFVSRD (FNEG <typ.Float64> (MTVSRD x)))
+	for {
+		x := v_0
+		v.Reset(ssaop.OpPPC64MFVSRD)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64FNEG, typ.Float64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v1.AddArg(x)
+		v0.AddArg(v1)
 		v.AddArg(v0)
 		return true
 	}

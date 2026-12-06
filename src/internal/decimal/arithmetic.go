@@ -90,6 +90,9 @@ func is64[D Decimal](x D) bool { return unsafe.Sizeof(x) == 8 }
 // Copysign) work on that word where it lies, in the generic function
 // itself, which calls nothing and so inlines into its caller whole: they
 // are an instruction or two there, where a concrete function was a call.
+// On a DPD target Abs and Copysign set the bit with the Floating-Point
+// Move instructions (internal/bid's DPDAbsWord and DPDCopysignWord), and
+// the predicates of a decimal128 are DFP tests.
 
 // signWord returns the word of x that holds its sign and class, as stored:
 // the last eight bytes of the value, which are the value itself for a
@@ -292,6 +295,11 @@ func signMask[D Decimal](x D) uint64 {
 //	Abs(±Inf) = +Inf
 //	Abs(NaN) = NaN
 func Abs[D Decimal](x D) D {
+	if bid.NativeDPD {
+		p := signWord(&x)
+		*p = bid.DPDAbsWord(*p) // Floating Absolute Value
+		return x
+	}
 	*signWord(&x) &^= signMask(x)
 	return x
 }
@@ -299,6 +307,11 @@ func Abs[D Decimal](x D) D {
 // Copysign returns a value with the magnitude and quantum of f and the sign
 // of sign.
 func Copysign[D Decimal](f, sign D) D {
+	if bid.NativeDPD {
+		p := signWord(&f)
+		*p = bid.DPDCopysignWord(*p, *signWord(&sign)) // Floating Copy Sign
+		return f
+	}
 	p, m := signWord(&f), signMask(f)
 	*p = *p&^m | *signWord(&sign)&m
 	return f

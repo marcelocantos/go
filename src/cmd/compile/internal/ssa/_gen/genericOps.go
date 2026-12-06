@@ -623,6 +623,13 @@ var genericOps = []opData{
 	// (arg0, arg1) in unsigned BCD, (hi, lo), as DFP Decode DPD To BCD
 	// gives them.
 	{name: "DPDDecodeBCD128", argLength: 2, typ: "(UInt64,UInt64)"},
+	// The word arg0 of a DPD decimal that holds its sign (a decimal64, or
+	// a decimal128's high word), DPD or its memory form, with the sign
+	// cleared, inverted, or arg1's: the Floating-Point Move instructions,
+	// which change bit 0 alone.
+	{name: "DPDAbsWord", argLength: 1, typ: "UInt64"},
+	{name: "DPDNegWord", argLength: 1, typ: "UInt64"},
+	{name: "DPDCopysignWord", argLength: 2, typ: "UInt64"},
 
 	// Strings
 	{name: "StringMake", argLength: 2},                // arg0=ptr, arg1=len

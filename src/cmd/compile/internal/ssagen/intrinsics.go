@@ -253,6 +253,12 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		hi, lo := s.dpdWordsOf(args[0])
 		return s.dpdUint128(n.Type(), s.newValue3(ssaop.OpDPDInsertBiasedExp128, s.dpdTupleType(), args[1], hi, lo))
 	}, sys.ArchPPC64LE)
+	add("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.newValue1(ssaop.OpDPDAbsWord, n.Type(), args[0])
+	}, sys.ArchPPC64LE)
+	add("internal/bid", "DPDCopysignWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.newValue2(ssaop.OpDPDCopysignWord, n.Type(), args[0], args[1])
+	}, sys.ArchPPC64LE)
 	add("internal/bid", "dpdBCD128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		hi, lo := s.dpdWordsOf(args[0])
 		return s.newValue2(ssaop.OpDPDDecodeBCD128, s.dpdTupleType(), hi, lo)

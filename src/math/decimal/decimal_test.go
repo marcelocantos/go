@@ -961,3 +961,54 @@ func TestNoFusion(t *testing.T) {
 		t.Errorf("decimal128: FMA(x, x, -z) = %v, want 1E-66", f)
 	}
 }
+
+// TestSignOperationsBits checks that Abs, Copysign and unary minus change
+// the sign of their operand and nothing else, NaNs of both kinds with their
+// payloads included: on every pair of a set of values, through the DPD
+// encoding, whose sign is its top bit at both widths.
+func TestSignOperationsBits(t *testing.T) {
+	const sign = 1 << 63
+	var d128 []decimal128
+	for _, hl := range [][2]uint64{
+		{0x2208000000000000, 0}, {0x2208000000000000, 0x15}, {0x7800000000000000, 0},
+		{0x7c00000000000000, 0}, {0x7c00000000000000, 0x2a5}, {0x7e00000000000000, 0x3ff},
+		{0x77ffff3fcff3fcff, 0x3fcff3fcff3fcff3}, {0x0000000000000000, 1}, {0x2208000000004000, 0x123},
+	} {
+		x := decimal.DPD128frombits(hl[0], hl[1])
+		d128 = append(d128, x, decimal.DPD128frombits(hl[0]|sign, hl[1]))
+	}
+	for _, x := range d128 {
+		xh, xl := decimal.DPD128bits(x)
+		check := func(op string, got decimal128, wantHi uint64) {
+			t.Helper()
+			if h, l := decimal.DPD128bits(got); h != wantHi || l != xl {
+				t.Errorf("%s(%#016x%016x) = %#016x%016x, want %#016x%016x", op, xh, xl, h, l, wantHi, xl)
+			}
+		}
+		check("Abs", decimal.Abs(x), xh&^sign)
+		check("-", -x, xh^sign)
+		for _, y := range d128 {
+			yh, _ := decimal.DPD128bits(y)
+			check("Copysign", decimal.Copysign(x, y), xh&^sign|yh&sign)
+		}
+	}
+	var d64 []decimal64
+	for _, b := range []uint64{0x2238000000000000, 0x2238000000000015, 0x7800000000000000,
+		0x7c00000000000000, 0x7c000000000002a5, 0x7e000000000003ff, 0x77fcff3fcff3fcff, 1} {
+		d64 = append(d64, decimal.DPD64frombits(b), decimal.DPD64frombits(b|sign))
+	}
+	for _, x := range d64 {
+		xb := decimal.DPD64bits(x)
+		check := func(op string, got decimal64, want uint64) {
+			t.Helper()
+			if b := decimal.DPD64bits(got); b != want {
+				t.Errorf("%s(%#016x) = %#016x, want %#016x", op, xb, b, want)
+			}
+		}
+		check("Abs", decimal.Abs(x), xb&^sign)
+		check("-", -x, xb^sign)
+		for _, y := range d64 {
+			check("Copysign", decimal.Copysign(x, y), xb&^sign|decimal.DPD64bits(y)&sign)
+		}
+	}
+}

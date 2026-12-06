@@ -362,6 +362,9 @@
 (DPDInsertBiasedExp128 ...) => (LoweredDIEXQ ...)
 (DPDLogb128 ...) => (LoweredDLOGBQ ...)
 (DPDDecodeBCD128 ...) => (LoweredDDEDPDQ ...)
+(DPDAbsWord x) => (MFVSRD (FABS <typ.Float64> (MTVSRD x)))
+(DPDNegWord x) => (MFVSRD (FNEG <typ.Float64> (MTVSRD x)))
+(DPDCopysignWord x y) => (MFVSRD (FCPSGN <typ.Float64> (MTVSRD y) (MTVSRD x)))
 
 (Leq(8|16)U x y)  => (LessEqual (CMPWU (ZeroExt(8|16)to32 x) (ZeroExt(8|16)to32 y)))
 (Leq(32|64)U x y) => (LessEqual (CMP(WU|U) x y))

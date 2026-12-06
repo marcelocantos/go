@@ -235,8 +235,13 @@ func Min64(x, y decimal64) decimal64 {
 }
 
 func Neg64(x decimal64) decimal64 {
-	// ppc64le:"XOR" -"CALL" -"DADD"
+	// ppc64le:"FNEG" -"CALL" -"DADD"
 	return -x
+}
+
+func Abs64(x decimal64) decimal64 {
+	// ppc64le:"FABS" -"CALL"
+	return decimal.Abs(x)
 }
 
 func ToFloat(x decimal64) float64 {
@@ -345,4 +350,21 @@ func Quantize05Up128(x decimal128) decimal128 {
 func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal128 {
 	// ppc64le:"MTFSF F0, [$]0, [$]1, [$]1" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
 	return decimal.Quantize(x, 0.01, d)
+}
+
+// On linux/ppc64le the sign operations on a decimal128 are the
+// Floating-Point Move instructions on its high word.
+func Abs128(x decimal128) decimal128 {
+	// ppc64le:"FABS" -"CALL"
+	return decimal.Abs(x)
+}
+
+func Neg128(x decimal128) decimal128 {
+	// ppc64le:"FNEG" -"CALL"
+	return -x
+}
+
+func Copysign128(x, y decimal128) decimal128 {
+	// ppc64le:"FCPSGN" -"CALL"
+	return decimal.Copysign(x, y)
 }

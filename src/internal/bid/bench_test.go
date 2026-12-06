@@ -679,6 +679,12 @@ func benchRowList() benchRows {
 	rs.add("DPDQuantum", "128", "mixed", "DPDQuantum128", func(b *testing.B) { loop1(b, dpd128, bid.DPDQuantum128) })
 	rs.add("DPDIsNonzeroFinite", "128", "mixed", "DPDIsNonzeroFinite128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsNonzeroFinite128) })
 	rs.add("DPDLogb", "128", "mixed", "DPDLogb128", func(b *testing.B) { loop1(b, dpdNonzero128, bid.DPDLogb128) })
+	rs.add("DPDAbsWord", "128", "mixed", "DPDAbsWord", func(b *testing.B) {
+		loop1(b, dpd128, func(x bid.Uint128) uint64 { return bid.DPDAbsWord(x.Hi) })
+	})
+	rs.add("DPDCopysignWord", "128", "mixed", "DPDCopysignWord", func(b *testing.B) {
+		loop2(b, dpd128, dpd128, func(x, y bid.Uint128) uint64 { return bid.DPDCopysignWord(x.Hi, y.Hi) })
+	})
 	rs.add("DPDReduce", "128", "mixed", "DPDReduce128", func(b *testing.B) {
 		loop1(b, dpd128, func(x bid.Uint128) bid.Uint128 { r, _ := bid.DPDReduce128(x); return r })
 	})

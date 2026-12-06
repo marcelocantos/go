@@ -7269,6 +7269,9 @@ const (
 	OpDPDInsertBiasedExp128
 	OpDPDLogb128
 	OpDPDDecodeBCD128
+	OpDPDAbsWord
+	OpDPDNegWord
+	OpDPDCopysignWord
 	OpStringMake
 	OpStringPtr
 	OpStringLen
@@ -115786,6 +115789,21 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "DPDDecodeBCD128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDAbsWord",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDNegWord",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDCopysignWord",
 		ArgLen:  2,
 		Generic: true,
 	},

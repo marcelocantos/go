@@ -23,8 +23,9 @@ import "math/bits"
 // Biased Exponent, Reround and Extract Biased Exponent,
 // DPDIsNonzeroFinite128 with DFP Test Data Class, dpdBCD128 with DFP
 // Decode DPD To BCD, and dpdQuantizeExact128 with DFP Insert Biased
-// Exponent and Quantize (cmd/compile/internal/ssagen's dpd.go); their
-// bodies here define them.
+// Exponent and Quantize, and DPDAbsWord and DPDCopysignWord with the
+// Floating-Point Move instructions (cmd/compile/internal/ssagen's dpd.go);
+// their bodies here define them.
 //
 // A DPD high word holds the sign in bit 63, the 5-bit combination field in
 // bits 62 to 58 (11110 an infinity, 11111 a NaN, with bit 57 the signaling
@@ -427,3 +428,12 @@ func DPDReduce128(x Uint128) (Uint128, bool) {
 	}
 	return x, true
 }
+
+// DPDAbsWord returns the word w of a DPD decimal that holds its sign (a
+// decimal64, or a decimal128's high word), in DPD or in the memory form,
+// which share the sign bit, with the sign cleared (abs).
+func DPDAbsWord(w uint64) uint64 { return w &^ SignMask64 }
+
+// DPDCopysignWord returns the sign word w of a DPD decimal with the sign
+// of the sign word sign (copySign).
+func DPDCopysignWord(w, sign uint64) uint64 { return w&^SignMask64 | sign&SignMask64 }
