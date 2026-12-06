@@ -29,6 +29,11 @@ import (
 // memory state of its own to thread the call through. It takes the memory
 // at the point where the op's block is split, and repairMemory then
 // rebuilds the memory flow between blocks for the calls.
+//
+// The pass runs after generic CSE and its deadcode, so that equal
+// decimal128 operations have been merged and dead ones removed before
+// they grow into fast paths and calls, and before middle opt, which
+// simplifies what the expansions build.
 func decimalExpand(f *ssa.Func) {
 	var work []*ssa.Value
 	for _, b := range f.Blocks {
@@ -54,8 +59,16 @@ func decimalExpand(f *ssa.Func) {
 	}
 	if d.calls {
 		repairMemory(f)
-		// The repair leaves a trivial memory phi as an unused copy, which
-		// would keep short circuit from merging its block.
+	}
+	if d.branched {
+		// The expansions build their boolean results and fast paths as
+		// diamonds with phis, for short circuit to thread a result that
+		// controls a branch into the branch and phiopt to make the rest
+		// branch-free. Both ran before the pass, and run again here.
+		// deadcode removes what they leave, and the unused copy the
+		// memory repair makes of a trivial phi.
+		shortcircuit(f)
+		phiopt(f)
 		deadcode(f)
 	}
 }
@@ -88,14 +101,15 @@ func ubdKernelDirect(f *ssa.Func) bool {
 // the block's successors and control. When the expansion is done, its last
 // block jumps to tail, and v becomes a copy of the result.
 type dexp struct {
-	f     *ssa.Func
-	v     *ssa.Value // the op being expanded
-	pos   src.XPos   // the position of the values built: v's, not a statement
-	head  *ssa.Block // v's block when the expansion started
-	tail  *ssa.Block // the rest of head, once split; nil before
-	cur   *ssa.Block // the block being built; nil between blocks
-	mem   *ssa.Value // the memory in cur
-	calls bool       // some expansion inserted a call
+	f        *ssa.Func
+	v        *ssa.Value // the op being expanded
+	pos      src.XPos   // the position of the values built: v's, not a statement
+	head     *ssa.Block // v's block when the expansion started
+	tail     *ssa.Block // the rest of head, once split; nil before
+	cur      *ssa.Block // the block being built; nil between blocks
+	mem      *ssa.Value // the memory in cur
+	calls    bool       // some expansion inserted a call
+	branched bool       // some expansion split a block
 
 	// The values of the dvars in cur, and at the end of each block the
 	// expansion has ended.
@@ -166,6 +180,7 @@ func (d *dexp) expand(v *ssa.Value) {
 // memory chain, and headMem is its last memory.
 func (d *dexp) split() {
 	b, f := d.head, d.f
+	d.branched = true
 	tail := f.NewBlock(b.Kind)
 	tail.Pos = b.Pos
 	tail.CopyControls(b)
