@@ -292,3 +292,46 @@ func TruncThroughDispatch128(x decimal128) decimal128 {
 	// amd64:"CALL internal/bid.ubdRoundToIntegralRnd128" -"DIVQ" -"CALL .*integralDispatch128"
 	return integralDispatch128(x, decimal.RoundTowardZero)
 }
+
+// On linux/ppc64le, decimal128 integral rounding is one DRINTNQ, and
+// Quantize in a direction DQUAQ encodes is one DQUAQ (with a constant y,
+// no NaN test); in any other direction it is a call.
+func Trunc128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]0, F0, [$]1, F0" -"CALL"
+	return decimal.Trunc(x)
+}
+
+func Floor128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]1, F0, [$]1, F0" -"CALL"
+	return decimal.Floor(x)
+}
+
+func Ceil128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]1, F0, [$]0, F0" -"CALL"
+	return decimal.Ceil(x)
+}
+
+func Round128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]0, F0, [$]2, F0" -"CALL"
+	return decimal.Round(x)
+}
+
+func RoundToEven128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]0, F0, [$]0, F0" -"CALL"
+	return decimal.RoundToEven(x)
+}
+
+func QuantizeCents128(x decimal128) decimal128 {
+	// ppc64le:"DQUAQ F0, F2, [$]2, F0" -"CALL" -"BNE"
+	return decimal.Quantize(x, 0.01, decimal.RoundTiesToAway)
+}
+
+func QuantizeTowardZero128(x, y decimal128) decimal128 {
+	// ppc64le:"DQUAQ F0, F2, [$]1, F0" "CALL internal/decimal.quantize128"
+	return decimal.Quantize(x, y, decimal.RoundTowardZero)
+}
+
+func QuantizeCeiling128(x decimal128) decimal128 {
+	// ppc64le:"CALL internal/decimal.quantize128" -"DQUAQ"
+	return decimal.Quantize(x, 0.01, decimal.RoundTowardPositive)
+}

@@ -349,6 +349,8 @@
 (DPDFromInt64To128 ...) => (LoweredDCFFIXQ ...)
 (DPDToInt64 x) => (MFVSRD (DCTFIX (DTRUNC (MTVSRD x))))
 (DPDToInt64From128 ...) => (LoweredDCTFIXQ ...)
+(DPDRoundToIntegral128 ...) => (LoweredDRINTNQ ...)
+(DPDQuantize128 ...) => (LoweredDQUAQ ...)
 
 (Leq(8|16)U x y)  => (LessEqual (CMPWU (ZeroExt(8|16)to32 x) (ZeroExt(8|16)to32 y)))
 (Leq(32|64)U x y) => (LessEqual (CMP(WU|U) x y))

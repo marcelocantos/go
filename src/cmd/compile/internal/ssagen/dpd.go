@@ -13,6 +13,7 @@ import (
 	"cmd/compile/internal/ssa/block"
 	"cmd/compile/internal/ssa/ssaop"
 	"cmd/compile/internal/types"
+	"cmd/internal/obj"
 	"cmd/internal/sys"
 )
 
@@ -446,4 +447,63 @@ func DecimalConvCalls(from, to *types.Type) bool {
 		return true
 	}
 	return from.IsFloat() || to.IsFloat() || to.IsInteger() && !to.IsSigned()
+}
+
+// dpdIntegralRMC and dpdQuantizeRMC give, for each rounding direction the
+// instruction can take as an immediate, the R<<2 | RMC of Round To FP
+// Integer Without Inexact (DRINTN) and the RMC of Quantize (DQUA) (Power
+// ISA v3.1C, Book I, section 5.5.2, Figures 5.15 and 5.16). Quantize takes
+// only the primary encoding; Round05Up is "round to prepare for shorter
+// precision", which only FPSCR[DRN] selects. A direction missing here is
+// left to the portable function.
+var (
+	dpdIntegralRMC = map[bid.RoundingDirection]int8{
+		bid.RoundTiesToEven:     0<<2 | 0b00,
+		bid.RoundTowardZero:     0<<2 | 0b01,
+		bid.RoundTiesToAway:     0<<2 | 0b10,
+		bid.RoundTowardPositive: 1<<2 | 0b00,
+		bid.RoundTowardNegative: 1<<2 | 0b01,
+		bid.RoundAwayFromZero:   1<<2 | 0b10,
+	}
+	dpdQuantizeRMC = map[bid.RoundingDirection]int8{
+		bid.RoundTiesToEven: 0b00,
+		bid.RoundTowardZero: 0b01,
+		bid.RoundTiesToAway: 0b10,
+	}
+)
+
+// dpdRounding is the decimal128 integral rounding (integral) or quantize
+// of args, x then, for quantize, y, and the rounding direction last, on a
+// DPD target: one DRINTNQ or DQUAQ when the direction is a constant the
+// instruction encodes, and otherwise a call of fallback, the portable
+// function, with args. The instructions give the kernel's results: the
+// value, the exponent (max(0, Q(x)) for DRINTN, Q(y) for DQUA), and the
+// NaN that propagates, made quiet (sections 5.5.1 and 5.6.4), except
+// DQUA's between two NaNs, below.
+func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fallback *obj.LSym) *ssa.Value {
+	x, mode := args[0], args[len(args)-1]
+	if x.Type.Kind() == types.TDECIMAL128 && mode.Op == ssaop.OpConst8 {
+		d := bid.RoundingDirection(mode.AuxInt)
+		xh, xl := s.dpdIn128(x)
+		if rmc, ok := dpdIntegralRMC[d]; ok && integral {
+			hi, lo := s.dpdTuple(s.newValue2I(ssaop.OpDPDRoundToIntegral128, s.dpdTupleType(), int64(rmc), xh, xl))
+			return s.dpdOut128(n.Type(), hi, lo)
+		}
+		if rmc, ok := dpdQuantizeRMC[d]; ok && !integral {
+			// DQUA's FRA is y, and between two NaNs it propagates
+			// FRA's unless only FRB's is signaling, where the kernel
+			// propagates x's unless only y's is (ubdNaN2). With y not
+			// a NaN the two agree; a NaN y, rare and usually ruled
+			// out by a constant y, takes the portable function.
+			yh, yl := s.dpdIn128(args[1])
+			hi, lo := s.dpdTuple(s.newValue4I(ssaop.OpDPDQuantize128, s.dpdTupleType(), int64(rmc), xh, xl, yh, yl))
+			u64 := types.Types[types.TUINT64]
+			nanBits := s.constInt64(u64, int64(bid.NaN128Hi)) // combination 11111, in DPD as in BID
+			yNotNaN := s.newValue2(ssaop.OpNeq64, types.Types[types.TBOOL], s.newValue2(ssaop.OpAnd64, u64, yh, nanBits), nanBits)
+			return s.ubdEarlyExit(n.Type(), yNotNaN, s.dpdOut128(n.Type(), hi, lo), func() *ssa.Value {
+				return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
+			})
+		}
+	}
+	return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 }

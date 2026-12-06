@@ -125,6 +125,12 @@ type dwidth struct {
 	krti     func(x bid.Uint128, m bid.RoundingDirection) bid.Uint128
 	pack     func(v dval) (bid.Uint128, bool)
 	unpack   func(x bid.Uint128) dval
+
+	// quants is Quantize in each rounding direction, each a call with the
+	// direction a constant ("var" one with it a variable), for decimal128,
+	// where ppc64le lowers some to DQUAQ; kquantMode is the kernel's.
+	quants     map[string]func(x, y bid.Uint128) bid.Uint128
+	kquantMode func(x, y bid.Uint128, m bid.RoundingDirection) bid.Uint128
 }
 
 func u64(x uint64) bid.Uint128 { return bid.Uint128{Lo: x} }
@@ -244,6 +250,21 @@ func widthTable() []*dwidth {
 		kquant: func(x, y bid.Uint128) bid.Uint128 { return bid.Quantize128(x, y, bid.RoundTiesToEven) },
 		ksame:  bid.SameQuantum128,
 		krti:   bid.RoundToIntegral128,
+		quants: map[string]func(x, y bid.Uint128) bid.Uint128{
+			"TiesToEven":   func(x, y bid.Uint128) bid.Uint128 { return b(decimal.Quantize(d(x), d(y), decimal.RoundTiesToEven)) },
+			"TiesToAway":   func(x, y bid.Uint128) bid.Uint128 { return b(decimal.Quantize(d(x), d(y), decimal.RoundTiesToAway)) },
+			"TowardZero":   func(x, y bid.Uint128) bid.Uint128 { return b(decimal.Quantize(d(x), d(y), decimal.RoundTowardZero)) },
+			"AwayFromZero": func(x, y bid.Uint128) bid.Uint128 { return b(decimal.Quantize(d(x), d(y), decimal.RoundAwayFromZero)) },
+			"TowardNegative": func(x, y bid.Uint128) bid.Uint128 {
+				return b(decimal.Quantize(d(x), d(y), decimal.RoundTowardNegative))
+			},
+			"TowardPositive": func(x, y bid.Uint128) bid.Uint128 {
+				return b(decimal.Quantize(d(x), d(y), decimal.RoundTowardPositive))
+			},
+			"05Up":           func(x, y bid.Uint128) bid.Uint128 { return b(decimal.Quantize(d(x), d(y), decimal.Round05Up)) },
+			"var TiesToAway": func(x, y bid.Uint128) bid.Uint128 { return b(quantizeVar(d(x), d(y), decimal.RoundTiesToAway)) },
+		},
+		kquantMode: bid.Quantize128,
 		unaries: map[string]func(bid.Uint128) bid.Uint128{
 			"Quantum":                 func(x bid.Uint128) bid.Uint128 { return b(decimal.Quantum[decimal128](d(x))) },
 			"Payload":                 func(x bid.Uint128) bid.Uint128 { return b(decimal.Payload[decimal128](d(x))) },
@@ -284,6 +305,24 @@ func widthTable() []*dwidth {
 		},
 	}
 	return []*dwidth{w64, w128}
+}
+
+var quantModeOf = map[string]bid.RoundingDirection{
+	"TiesToEven":     bid.RoundTiesToEven,
+	"TiesToAway":     bid.RoundTiesToAway,
+	"TowardZero":     bid.RoundTowardZero,
+	"AwayFromZero":   bid.RoundAwayFromZero,
+	"TowardNegative": bid.RoundTowardNegative,
+	"TowardPositive": bid.RoundTowardPositive,
+	"05Up":           bid.Round05Up,
+	"var TiesToAway": bid.RoundTiesToAway,
+}
+
+// quantizeVar is Quantize with the direction a variable, not a constant.
+//
+//go:noinline
+func quantizeVar(x, y decimal128, rd decimal.RoundingDirection) decimal128 {
+	return decimal.Quantize(x, y, rd)
 }
 
 var rtiModeOf = map[string]bid.RoundingDirection{
@@ -356,6 +395,12 @@ func TestDecimalHelpersAreKernelCalls(t *testing.T) {
 				}
 				if got, want := w.quant(x, y), w.kquant(x, y); got != want {
 					t.Errorf("decimal%s Quantize(%v, %v) = %v, kernel gives %v", w.name, w.unpack(x), w.unpack(y), w.unpack(got), w.unpack(want))
+				}
+				for name, f := range w.quants {
+					if got, want := f(x, y), w.kquantMode(x, y, quantModeOf[name]); got != want {
+						t.Errorf("decimal%s Quantize(%v, %v, %s) = %v, kernel gives %v", w.name, w.unpack(x), w.unpack(y), name, w.unpack(got), w.unpack(want))
+					}
+					n++
 				}
 				if got, want := w.same(x, y), w.ksame(x, y); got != want {
 					t.Errorf("decimal%s SameQuantum(%v, %v) = %v, kernel gives %v", w.name, w.unpack(x), w.unpack(y), got, want)

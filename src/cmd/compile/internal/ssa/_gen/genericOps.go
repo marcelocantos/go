@@ -579,6 +579,13 @@ var genericOps = []opData{
 	{name: "DPDFromInt64To128", argLength: 1, typ: "(UInt64,UInt64)"}, // int64 arg0 to decimal128 (hi, lo), exactly
 	{name: "DPDToInt64", argLength: 1, typ: "Int64"},             // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64
 	{name: "DPDToInt64From128", argLength: 2, typ: "Int64"},      // decimal128 (arg0, arg1) to int64, as DPDToInt64
+	// decimal128 (arg0, arg1) rounded to an integral value, with no inexact,
+	// in the direction auxint encodes as R<<2 | RMC of the Round To FP
+	// Integer instructions (Power ISA v3.1C, Book I, section 5.5.2).
+	{name: "DPDRoundToIntegral128", argLength: 2, aux: "Int8", typ: "(UInt64,UInt64)"},
+	// decimal128 (arg0, arg1) quantized to the exponent of (arg2, arg3), in
+	// the direction auxint encodes as the primary RMC of DFP Quantize.
+	{name: "DPDQuantize128", argLength: 4, aux: "Int8", typ: "(UInt64,UInt64)"},
 
 	// Strings
 	{name: "StringMake", argLength: 2},                // arg0=ptr, arg1=len

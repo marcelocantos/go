@@ -867,7 +867,8 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 
 	case ssaop.OpPPC64LoweredDADDQ, ssaop.OpPPC64LoweredDSUBQ, ssaop.OpPPC64LoweredDMULQ, ssaop.OpPPC64LoweredDDIVQ,
 		ssaop.OpPPC64LoweredDCMPUQ, ssaop.OpPPC64LoweredDCTQPQ, ssaop.OpPPC64LoweredDCFFIXQ,
-		ssaop.OpPPC64LoweredDRDPQ, ssaop.OpPPC64LoweredDCTFIXQ:
+		ssaop.OpPPC64LoweredDRDPQ, ssaop.OpPPC64LoweredDCTFIXQ,
+		ssaop.OpPPC64LoweredDRINTNQ, ssaop.OpPPC64LoweredDQUAQ:
 		dfp128(s, v)
 
 	case ssaop.OpPPC64FCMPU, ssaop.OpPPC64DCMPU, ssaop.OpPPC64CMP, ssaop.OpPPC64CMPW, ssaop.OpPPC64CMPU, ssaop.OpPPC64CMPWU:
@@ -2270,6 +2271,31 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		op(ppc64.ADCTFIXQ, f0, 0, f2)
 		mfvsrd(f2, v.Reg())
+	case ssaop.OpPPC64LoweredDRINTNQ:
+		// F0:F1 = DRINTNQ R, F0:F1, RMC.
+		mtvsrd(v.Args[0].Reg(), f0)
+		mtvsrd(v.Args[1].Reg(), f1)
+		p := s.Prog(ppc64.ADRINTNQ)
+		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: v.AuxInt >> 2 & 1}
+		p.Reg = f0
+		p.AddRestSourceConst(v.AuxInt & 3)
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
+		mfvsrd(f0, v.Reg0())
+		mfvsrd(f1, v.Reg1())
+	case ssaop.OpPPC64LoweredDQUAQ:
+		// F0:F1 = DQUAQ F0:F1 (the exponent's source, FRA), F2:F3 (the
+		// value, FRB), RMC.
+		mtvsrd(v.Args[0].Reg(), f2)
+		mtvsrd(v.Args[1].Reg(), f3)
+		mtvsrd(v.Args[2].Reg(), f0)
+		mtvsrd(v.Args[3].Reg(), f1)
+		p := s.Prog(ppc64.ADQUAQ)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
+		p.Reg = f2
+		p.AddRestSourceConst(v.AuxInt & 3)
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
+		mfvsrd(f0, v.Reg0())
+		mfvsrd(f1, v.Reg1())
 	default:
 		v.Fatalf("dfp128: unexpected op %v", v.Op)
 	}

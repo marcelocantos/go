@@ -187,6 +187,36 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 			}, sys.ARM64, sys.AMD64)
 	}
 
+	// On the DPD target (ir.DecimalDPD, linux/ppc64le), decimal128 integral rounding and quantize are one
+	// DRINTNQ or DQUAQ when the direction is a constant the instruction
+	// encodes (see dpdRounding), and the portable function otherwise.
+	add("internal/decimal", "integral128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.dpdRounding(n, args, true, callTargetLSym(n.Fun.(*ir.Name)))
+	}, sys.ArchPPC64LE)
+	add("internal/decimal", "quantize128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.dpdRounding(n, args, false, callTargetLSym(n.Fun.(*ir.Name)))
+	}, sys.ArchPPC64LE)
+	for _, op := range []struct {
+		name string
+		mode bid.RoundingDirection
+	}{
+		{"Trunc", bid.RoundTowardZero}, {"Floor", bid.RoundTowardNegative},
+		{"Ceil", bid.RoundTowardPositive}, {"Round", bid.RoundTiesToAway},
+		{"RoundToEven", bid.RoundTiesToEven},
+	} {
+		add("math/decimal", op.name+"[go.shape.decimal128]",
+			func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+				mode := s.constInt8(types.Types[types.TUINT8], int8(op.mode))
+				fallback := base.PkgLinksym("internal/decimal", "integral128", s.f.ABIDefault.Which())
+				return s.dpdRounding(n, []*ssa.Value{args[1], mode}, true, fallback)
+			}, sys.ArchPPC64LE)
+	}
+	add("math/decimal", "Quantize[go.shape.decimal128]",
+		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+			fallback := base.PkgLinksym("internal/decimal", "quantize128", s.f.ABIDefault.Which())
+			return s.dpdRounding(n, []*ssa.Value{args[1], args[2], args[3]}, false, fallback)
+		}, sys.ArchPPC64LE)
+
 	/******** runtime ********/
 	if !cfg.instrumenting {
 		add("runtime", "slicebytetostringtmp",

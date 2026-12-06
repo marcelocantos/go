@@ -239,6 +239,12 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpDPDNarrow:
 		v.Op = ssaop.OpPPC64LoweredDRDPQ
 		return true
+	case ssaop.OpDPDQuantize128:
+		v.Op = ssaop.OpPPC64LoweredDQUAQ
+		return true
+	case ssaop.OpDPDRoundToIntegral128:
+		v.Op = ssaop.OpPPC64LoweredDRINTNQ
+		return true
 	case ssaop.OpDPDSub128:
 		v.Op = ssaop.OpPPC64LoweredDSUBQ
 		return true
