@@ -350,10 +350,7 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 // zero-extended, and so a non-negative int64. tt is the result type, or the
 // 64-bit integer type for an integer result. dpdConv returns nil for the
 // conversions that stay runtime calls on a DPD target: those between decimal
-// and binary floating point, which the hardware lacks, and those from a
-// decimal to an unsigned integer, for which POWER has no instruction before
-// ISA 3.1 (DCTFIXQQ converts to a signed 128-bit integer) and which would
-// need a decimal128 subtraction and a compare to synthesize.
+// and binary floating point, which the hardware lacks.
 func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
 	i64 := types.Types[types.TINT64]
 	switch {
@@ -372,6 +369,14 @@ func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt 
 		return s.dpdOut128(tt, hi, lo)
 	case fk == types.TUINT64:
 		return s.dpdFromUint64(v, tk, tt)
+	case tk == types.TUINT64 && (fk == types.TDECIMAL64 || fk == types.TDECIMAL128):
+		var hi, lo *ssa.Value
+		if fk == types.TDECIMAL64 {
+			hi, lo = s.dpdTuple(s.newValue1(ssaop.OpDPDWiden, s.dpdTupleType(), s.dpdIn64(v)))
+		} else {
+			hi, lo = s.dpdIn128(v)
+		}
+		return s.dpdToUint64(hi, lo)
 	case tk == types.TINT64 && (fk == types.TDECIMAL64 || fk == types.TDECIMAL128):
 		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.
 		var r, hi *ssa.Value
@@ -386,6 +391,33 @@ func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt 
 		return s.newValue3(ssaop.OpCondSelect, i64, s.constInt64(i64, 0), r, s.dpdIsNaN(hi))
 	}
 	return nil
+}
+
+// dpdToUint64 converts the decimal128 with native halves hi and lo to
+// uint64, toward zero, as internal/bid's Uint64From128 does: 0 for a NaN,
+// -Inf and a value below 0 once truncated, math.MaxUint64 for +Inf and a
+// value of 2^64 or more. POWER has no unsigned DFP Convert To Fixed before
+// ISA 3.1, so the value t truncated toward zero (DRINTNQ) and t - 2^63
+// (DSUBQ) are each converted to int64 with DCTFIXQ, which saturates and
+// gives math.MinInt64 for a NaN: a non-negative second is t at or above
+// 2^63, offset (and saturated at math.MaxUint64 with it), and otherwise a
+// non-negative first is t below 2^63. The subtraction is exact for every
+// t below 2^64, an integer of at most 20 digits; a decimal64 is widened
+// to decimal128 first, where its subtraction would round.
+func (s *state) dpdToUint64(hi, lo *ssa.Value) *ssa.Value {
+	u64, i64 := types.Types[types.TUINT64], types.Types[types.TINT64]
+	boolT := types.Types[types.TBOOL]
+	th, tl := s.dpdTuple(s.newValue2I(ssaop.OpDPDRoundToIntegral128, s.dpdTupleType(), int64(dpdIntegralRMC[bid.RoundTowardZero]), hi, lo))
+	two63, _ := bid.Pack128(false, bid.Uint128{Lo: 1 << 63}, 0)
+	two63 = bid.DPDFromBID128(two63)
+	sh, sl := s.dpdTuple(s.newValue4(ssaop.OpDPDSub128, s.dpdTupleType(), th, tl,
+		s.constInt64(u64, int64(two63.Hi)), s.constInt64(u64, int64(two63.Lo))))
+	a := s.newValue2(ssaop.OpDPDToInt64From128, i64, th, tl)
+	b := s.newValue2(ssaop.OpDPDToInt64From128, i64, sh, sl)
+	zero := s.constInt64(i64, 0)
+	low := s.newValue3(ssaop.OpCondSelect, i64, a, zero, s.newValue2(ssaop.OpLeq64, boolT, zero, a))
+	high := s.newValue2(ssaop.OpOr64, u64, s.newValue1(ssaop.OpCopy, u64, b), s.constInt64(u64, -1<<63))
+	return s.newValue3(ssaop.OpCondSelect, u64, high, s.newValue1(ssaop.OpCopy, u64, low), s.newValue2(ssaop.OpLeq64, boolT, zero, b))
 }
 
 // dpdFromUint64 converts the uint64 x to the decimal kind tk. It converts x
@@ -446,7 +478,7 @@ func DecimalConvCalls(from, to *types.Type) bool {
 	if !ir.DecimalDPD() {
 		return true
 	}
-	return from.IsFloat() || to.IsFloat() || to.IsInteger() && !to.IsSigned()
+	return from.IsFloat() || to.IsFloat()
 }
 
 // dpdIntegralRMC and dpdQuantizeRMC give, for each rounding direction the

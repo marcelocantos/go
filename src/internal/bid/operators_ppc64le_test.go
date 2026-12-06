@@ -72,6 +72,8 @@ func TestOperatorsUseHardware(t *testing.T) {
 		{opFromUint64To128, []dfpInsn{iDCFFIXQ, iDADDQ}},
 		{opToInt64, []dfpInsn{iDRINTN, iDCTFIX}},
 		{opToInt64From128, []dfpInsn{iDRINTNQ, iDCTFIXQ}},
+		{opToUint64, []dfpInsn{iDCTQPQ, iDRINTNQ, iDSUBQ, iDCTFIXQ}},
+		{opToUint64From128, []dfpInsn{iDRINTNQ, iDSUBQ, iDCTFIXQ}},
 	} {
 		name, code := machineCode(t, c.fn)
 		found := map[dfpInsn]bool{}

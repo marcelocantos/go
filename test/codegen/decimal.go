@@ -368,3 +368,15 @@ func Copysign128(x, y decimal128) decimal128 {
 	// ppc64le:"FCPSGN" -"CALL"
 	return decimal.Copysign(x, y)
 }
+
+// POWER has no unsigned Convert To Fixed before ISA 3.1: the conversion to
+// uint64 is two signed ones, of the value truncated and of it less 2^63.
+func ToUint64From128(x decimal128) uint64 {
+	// ppc64le:"DRINTNQ" "DSUBQ" "DCTFIXQ" -"CALL"
+	return uint64(x)
+}
+
+func ToUint64(x decimal64) uint64 {
+	// ppc64le:"DCTQPQ" "DSUBQ" "DCTFIXQ" -"CALL"
+	return uint64(x)
+}
