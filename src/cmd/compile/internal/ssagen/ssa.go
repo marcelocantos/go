@@ -3020,15 +3020,23 @@ func (s *state) conv(n ir.Node, v *ssa.Value, ft, tt *types.Type) *ssa.Value {
 			}
 			rt = types.Types[tk]
 		}
+		// decimal64 and decimal128 are converted independently: a
+		// conversion that involves decimal128, including the one between
+		// the two decimal types, is decimal128's.
+		wide := ft.Kind() == types.TDECIMAL128 || tt.Kind() == types.TDECIMAL128
 		if ir.DecimalDPD() {
-			if r := s.dpdConv(v, fk, tk, ft.IsInteger() && !ft.IsSigned() && ft.Size() < 8, rt); r != nil {
+			dpdConv := s.dpdConv64
+			if wide {
+				dpdConv = s.dpdConv128
+			}
+			if r := dpdConv(v, fk, tk, ft.IsInteger() && !ft.IsSigned() && ft.Size() < 8, rt); r != nil {
 				if tt.IsInteger() && tt.Size() < 8 {
 					r = s.newValue1(decTrunc[tt.Size()], tt, r)
 				}
 				return r
 			}
 		}
-		if bidKernelDirect() {
+		if wide && bidKernelDirect() {
 			if r := s.ubdWidthConv(v, fk, tk, rt); r != nil {
 				return r
 			}
@@ -3043,7 +3051,11 @@ func (s *state) conv(n ir.Node, v *ssa.Value, ft, tt *types.Type) *ssa.Value {
 		if !ok {
 			s.Fatalf("unhandled decimal conversion %v -> %v", ft, tt)
 		}
-		v = s.softDecimalCall(fn, rt, v)
+		if wide {
+			v = s.softDecimalCall128(fn, rt, v)
+		} else {
+			v = s.softDecimalCall64(fn, rt, v)
+		}
 		if tt.IsInteger() && tt.Size() < 8 {
 			v = s.newValue1(decTrunc[tt.Size()], tt, v)
 		}
@@ -3398,21 +3410,30 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 		}
 
 		// On a UBD target, the comparisons with zero are inline from
-		// ubdLevel 2, with no call (bidIsZero, ubdCompareZeroOrdered).
-		if n.X.Type().IsDecimal() && !ir.DecimalDPD() && (!ubdLowered(a) || ubdLevel() >= 2) {
-			// Inspect already evaluated SSA values, before OGT/OGE are
-			// reversed. This also recognizes simple locals initialized to
-			// zero, at any quantum, without assuming anything about loads.
-			if bidConstZero(a) {
-				return s.bidCompareZero(n.Op(), b, true)
+		// ubdLevel 2, with no call (ubdIsZero128, ubdCompareZeroOrdered).
+		// They inspect already evaluated SSA values, before OGT/OGE are
+		// reversed. This also recognizes simple locals initialized to
+		// zero, at any quantum, without assuming anything about loads.
+		if n.X.Type().Kind() == types.TDECIMAL128 {
+			if !ir.DecimalDPD() && (!ubdLowered(a) || ubdLevel() >= 2) {
+				if ubdConstZero128(a) {
+					return s.ubdCompareZero128(n.Op(), b, true)
+				}
+				if ubdConstZero128(b) {
+					return s.ubdCompareZero128(n.Op(), a, false)
+				}
 			}
-			if bidConstZero(b) {
-				return s.bidCompareZero(n.Op(), a, false)
+			if ubdLowered(a) {
+				return s.ubdComparePred(n.Op(), a, b)
 			}
 		}
-
-		if n.X.Type().IsDecimal() && ubdLowered(a) {
-			return s.ubdComparePred(n.Op(), a, b)
+		if n.X.Type().Kind() == types.TDECIMAL64 && !ir.DecimalDPD() {
+			if bidConstZero64(a) {
+				return s.bidCompareZero64(n.Op(), b, true)
+			}
+			if bidConstZero64(b) {
+				return s.bidCompareZero64(n.Op(), a, false)
+			}
 		}
 
 		// Convert OGE and OGT into OLE and OLT.
@@ -4965,7 +4986,7 @@ func (s *state) sfcall(op ssaop.Op, args ...*ssa.Value) (*ssa.Value, bool) {
 // have them, so unlike softFloatOps they apply everywhere and no generic SSA op
 // stands for them. As for soft float, the functions
 // take and return bit patterns: a decimal64 is a uint64 and a decimal128 is
-// two uint64 halves, high first. See softDecimalCall.
+// two uint64 halves, high first. See softDecimalCall128.
 var (
 	softDecimalOps   map[opAndType]*obj.LSym
 	softDecimalConvs map[twoTypes]*obj.LSym
@@ -5020,37 +5041,53 @@ func softdecimalInit() {
 	}
 }
 
-// softDecimalOp calls the runtime function for the operator op on decimal
-// operands, which have a common type. Its result has type rt.
-func (s *state) softDecimalOp(op ir.Op, rt *types.Type, args ...*ssa.Value) *ssa.Value {
-	if bidKernelDirect() && args[0].Type.Kind() == types.TDECIMAL128 {
-		if res := s.ubdKernelOp(op, rt, args[0], args[1]); res != nil {
+// softDecimalOp128 calls the kernel or runtime function for the operator op
+// on decimal128 operands. Its result has type rt.
+func (s *state) softDecimalOp128(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
+	if bidKernelDirect() {
+		if res := s.ubdKernelOp(op, rt, x, y); res != nil {
 			return res
 		}
 	}
-	if bidKernelDirect() && args[0].Type.Kind() == types.TDECIMAL64 && !rt.IsBoolean() {
-		if res := s.bidKernelOp64(op, rt, args[0], args[1]); res != nil {
-			return res
-		}
-	}
-	fn, ok := softDecimalOps[opAndType{op, args[0].Type.Kind()}]
+	fn, ok := softDecimalOps[opAndType{op, types.TDECIMAL128}]
 	if !ok {
-		s.Fatalf("unhandled decimal operator %v on %v", op, args[0].Type)
+		s.Fatalf("unhandled decimal operator %v on %v", op, x.Type)
 	}
-	res := s.softDecimalCall(fn, rt, args...)
+	res := s.softDecimalCall128(fn, rt, x, y)
 	if op == ir.ONE {
 		res = s.newValue1(ssaop.OpNot, res.Type, res)
 	}
 	return res
 }
 
-// softDecimalCall calls the runtime function fn, passing decimal arguments
-// and returning a decimal result as BID bit patterns. A decimal value in SSA
-// and in memory is its native encoding XORed with the native encoding of
-// 0E+0, so that all bits clear is the zero value (ir.DecimalDPD says which
-// encoding is native). XORing again here converts between the two, and the
-// runtime converts a native DPD encoding to BID for the kernel. The mask leaves the sign bit alone, so negation needs no conversion.
-func (s *state) softDecimalCall(fn *obj.LSym, rt *types.Type, args ...*ssa.Value) *ssa.Value {
+// softDecimalOp64 is softDecimalOp128 on decimal64 operands.
+func (s *state) softDecimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
+	if bidKernelDirect() && !rt.IsBoolean() {
+		if res := s.bidKernelOp64(op, rt, x, y); res != nil {
+			return res
+		}
+	}
+	fn, ok := softDecimalOps[opAndType{op, types.TDECIMAL64}]
+	if !ok {
+		s.Fatalf("unhandled decimal operator %v on %v", op, x.Type)
+	}
+	res := s.softDecimalCall64(fn, rt, x, y)
+	if op == ir.ONE {
+		res = s.newValue1(ssaop.OpNot, res.Type, res)
+	}
+	return res
+}
+
+// softDecimalCall128 calls the runtime function fn of a decimal128
+// operation, passing decimal arguments and returning a decimal result as
+// BID bit patterns. A decimal value in SSA and in memory is its native
+// encoding XORed with the native encoding of 0E+0, so that all bits clear is
+// the zero value (ir.DecimalDPD says which encoding is native). XORing again
+// here converts between the two, and the runtime converts a native DPD
+// encoding to BID for the kernel. The mask leaves the sign bit alone, so
+// negation needs no conversion. A decimal64 argument or result is that of a
+// conversion between the two decimal types.
+func (s *state) softDecimalCall128(fn *obj.LSym, rt *types.Type, args ...*ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
 	zero64 := s.constInt64(u64, int64(ir.DecimalZero64()))
 	zero128Hi := s.constInt64(u64, int64(ir.DecimalZero128Hi()))
@@ -5073,6 +5110,25 @@ func (s *state) softDecimalCall(fn *obj.LSym, rt *types.Type, args ...*ssa.Value
 	case types.TDECIMAL128:
 		res := s.rtcall(fn, true, []*types.Type{u64, u64}, callArgs...)
 		return s.newValue2(ssaop.OpDecimal128Make, rt, res[1], s.newValue2(ssaop.OpXor64, u64, res[0], zero128Hi))
+	}
+	return s.rtcall(fn, true, []*types.Type{rt}, callArgs...)[0]
+}
+
+// softDecimalCall64 is softDecimalCall128 for a decimal64 operation.
+func (s *state) softDecimalCall64(fn *obj.LSym, rt *types.Type, args ...*ssa.Value) *ssa.Value {
+	u64 := types.Types[types.TUINT64]
+	zero64 := s.constInt64(u64, int64(ir.DecimalZero64()))
+	callArgs := make([]*ssa.Value, 0, len(args))
+	for _, a := range args {
+		if a.Type.Kind() == types.TDECIMAL64 {
+			callArgs = append(callArgs, s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpCopy, u64, a), zero64))
+		} else {
+			callArgs = append(callArgs, a)
+		}
+	}
+	if rt.Kind() == types.TDECIMAL64 {
+		res := s.rtcall(fn, true, []*types.Type{u64}, callArgs...)
+		return s.newValue1(ssaop.OpCopy, rt, s.newValue2(ssaop.OpXor64, u64, res[0], zero64))
 	}
 	return s.rtcall(fn, true, []*types.Type{rt}, callArgs...)[0]
 }

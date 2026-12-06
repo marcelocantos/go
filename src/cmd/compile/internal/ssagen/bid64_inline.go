@@ -31,7 +31,7 @@ import (
 // too slow for the size it saved (bidRounding). At the none setting every
 // operation is a kernel call, the rounding ones included. A comparison with
 // a constant zero needs neither call nor decoding, and is written in place at
-// every setting (bidCompareZero).
+// every setting (bidCompareZero64).
 //
 // The tests work on the stored form. Bit 62 and the sign are outside the
 // storage XOR, and bit 62 clear proves a finite value in the first form
@@ -52,7 +52,7 @@ func (s *state) bid64BelowFull(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.V
 		return s.bidCompareCall64(op, x, y)
 	case ir.OADD, ir.OSUB, ir.OMUL:
 		if !compact {
-			return s.softDecimalOp(op, rt, x, y)
+			return s.softDecimalOp64(op, rt, x, y)
 		}
 	}
 	return nil

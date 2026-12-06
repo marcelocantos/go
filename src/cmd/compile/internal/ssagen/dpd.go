@@ -20,10 +20,11 @@ import (
 // Decimal operators on targets whose native decimal encoding is DPD
 // (ir.DecimalDPD, linux/ppc64le). There the operators and most conversions
 // become the generic DPD ops, which the back end lowers to the decimal
-// floating-point instructions; the rest stay runtime calls (softDecimalOp,
-// softDecimalCall). A DPD op takes and returns native encodings, so the only
-// work around it is the XOR with the zero mask between the memory form and
-// the native encoding, the same XOR the runtime calls have on BID targets;
+// floating-point instructions; the rest stay runtime calls (softDecimalOp64,
+// softDecimalOp128, softDecimalCall64, softDecimalCall128). A DPD op takes
+// and returns native encodings, so the only work around it is the XOR with
+// the zero mask between the memory form and the native encoding, the same
+// XOR the runtime calls have on BID targets;
 // the optimizer cancels the pair of XORs between two operations. Every
 // lowering below gives the result internal/bid's contract fixes, bit for bit
 // once converted to BID; internal/bid's TestHardware checks that on the
@@ -138,64 +139,86 @@ var dpdArith = map[opAndType]ssaop.Op{
 
 // decimalOp is the operator op on decimal operands of a common type, with
 // result type rt: on a DPD target the hardware's instructions, elsewhere
-// integer fast paths with runtime calls for the general case.
+// integer fast paths with runtime calls for the general case. decimal64 and
+// decimal128 are lowered independently (decimalOp64, decimalOp128).
 func (s *state) decimalOp(op ir.Op, rt *types.Type, args ...*ssa.Value) *ssa.Value {
-	if ubdLowered(args[0]) {
+	if args[0].Type.Kind() == types.TDECIMAL128 {
+		return s.decimalOp128(op, rt, args[0], args[1])
+	}
+	return s.decimalOp64(op, rt, args[0], args[1])
+}
+
+// decimalOp128 is decimalOp on decimal128 operands.
+func (s *state) decimalOp128(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
+	if ubdLowered(x) {
 		if ubdLevel() >= 2 && (op == ir.OADD || op == ir.OSUB) {
-			return s.ubdAddNarrow(op, rt, args[0], args[1])
+			return s.ubdAddNarrow(op, rt, x, y)
 		}
 		if ubdLevel() >= 2 && op == ir.OMUL {
-			return s.ubdMulFast(rt, args[0], args[1])
+			return s.ubdMulFast(rt, x, y)
 		}
 		if ubdLevel3() && (op == ir.OMIN || op == ir.OMAX) {
-			return s.ubdMinMax3(op, rt, args[0], args[1])
+			return s.ubdMinMax3(op, rt, x, y)
 		}
-		return s.softDecimalOp(op, rt, args...)
+		return s.softDecimalOp128(op, rt, x, y)
 	}
 	if !ir.DecimalDPD() {
-		if args[0].Type.Kind() == types.TDECIMAL64 && bidKernelDirect() &&
+		return s.softDecimalOp128(op, rt, x, y)
+	}
+	if op == ir.OMIN || op == ir.OMAX {
+		return s.dpdMinMax128(op == ir.OMAX, rt, x, y)
+	}
+	dop, ok := dpdArith[opAndType{op, types.TDECIMAL128}]
+	if !ok {
+		s.Fatalf("unhandled decimal operator %v on %v", op, x.Type)
+	}
+	xn, yn := s.dpdIn128(x), s.dpdIn128(y)
+	if !rt.IsBoolean() {
+		return s.dpdOut128(rt, s.newValue2(dop, types.Types[types.TDECIMAL128], xn, yn))
+	}
+	r := s.newValue2(dop, rt, xn, yn)
+	if op == ir.ONE {
+		return s.newValue1(ssaop.OpNot, rt, r)
+	}
+	return r
+}
+
+// decimalOp64 is decimalOp on decimal64 operands.
+func (s *state) decimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
+	if !ir.DecimalDPD() {
+		if bidKernelDirect() &&
 			base.Debug.DecimalInline != base.DecimalInlineFull && op != ir.OMIN && op != ir.OMAX {
-			if r := s.bid64BelowFull(op, rt, args[0], args[1]); r != nil {
+			if r := s.bid64BelowFull(op, rt, x, y); r != nil {
 				return r
 			}
 		}
 		if rt.IsBoolean() && (Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64) {
-			return s.bidCompare(op, args[0], args[1])
+			return s.bidCompare(op, x, y)
 		}
 		if rt.Kind() == types.TDECIMAL64 && bidKernelDirect() {
 			switch op {
 			case ir.OADD, ir.OSUB:
-				return s.bidAddSub64(op, rt, args[0], args[1])
+				return s.bidAddSub64(op, rt, x, y)
 			case ir.OMUL:
-				return s.bidMul64(rt, args[0], args[1])
+				return s.bidMul64(rt, x, y)
 			case ir.ODIV:
-				return s.bidKernelOp64(op, rt, args[0], args[1])
+				return s.bidKernelOp64(op, rt, x, y)
 			}
 		}
-		return s.softDecimalOp(op, rt, args...)
+		return s.softDecimalOp64(op, rt, x, y)
 	}
-	x, y := args[0], args[1]
 	if op == ir.OMIN || op == ir.OMAX {
-		return s.dpdMinMax(op == ir.OMAX, rt, x, y)
+		return s.dpdMinMax64(op == ir.OMAX, rt, x, y)
 	}
-	dop, ok := dpdArith[opAndType{op, x.Type.Kind()}]
+	dop, ok := dpdArith[opAndType{op, types.TDECIMAL64}]
 	if !ok {
 		s.Fatalf("unhandled decimal operator %v on %v", op, x.Type)
 	}
-	var r *ssa.Value
-	if x.Type.Kind() == types.TDECIMAL64 {
-		t := types.Types[types.TUINT64]
-		if rt.IsBoolean() {
-			t = rt
-		}
-		r = s.newValue2(dop, t, s.dpdIn64(x), s.dpdIn64(y))
-	} else {
-		xn, yn := s.dpdIn128(x), s.dpdIn128(y)
-		if !rt.IsBoolean() {
-			return s.dpdOut128(rt, s.newValue2(dop, types.Types[types.TDECIMAL128], xn, yn))
-		}
-		r = s.newValue2(dop, rt, xn, yn)
+	t := types.Types[types.TUINT64]
+	if rt.IsBoolean() {
+		t = rt
 	}
+	r := s.newValue2(dop, t, s.dpdIn64(x), s.dpdIn64(y))
 	switch {
 	case op == ir.ONE:
 		return s.newValue1(ssaop.OpNot, rt, r)
@@ -217,12 +240,32 @@ func (s *state) dpdSignbit(w *ssa.Value) *ssa.Value {
 	return s.newValue2(ssaop.OpLess64, types.Types[types.TBOOL], s.newValue1(ssaop.OpCopy, types.Types[types.TINT64], w), s.constInt64(types.Types[types.TINT64], 0))
 }
 
-// dpdExponent returns the biased exponent of the finite DPD value whose
-// (high) word is w: the two leading bits from the combination field (bits
+// dpdExponent128 and dpdExponent64 return the biased exponent of the
+// finite DPD decimal128 (decimal64) whose high (only) word is w: the two leading bits from the combination field (bits
 // 62 to 58), from its first two bits unless those are 11 and then from its
 // next two, and the exponent continuation below it, 8 bits for decimal64
 // and 12 for decimal128 (IEEE 754-2019 clause 3.5.2).
-func (s *state) dpdExponent(w *ssa.Value, wide bool) *ssa.Value {
+func (s *state) dpdExponent128(w *ssa.Value) *ssa.Value {
+	u64, i64 := types.Types[types.TUINT64], types.Types[types.TINT64]
+	boolT := types.Types[types.TBOOL]
+	shr := func(v *ssa.Value, n int64) *ssa.Value {
+		return s.newValue2(ssaop.OpRsh64Ux64, u64, v, s.constInt64(u64, n))
+	}
+	and := func(v *ssa.Value, m int64) *ssa.Value {
+		return s.newValue2(ssaop.OpAnd64, u64, v, s.constInt64(u64, m))
+	}
+	const combShift = 58
+	g := and(shr(w, combShift), 31)
+	first, second := shr(g, 3), and(shr(g, 1), 3)
+	lead := s.newValue3(ssaop.OpCondSelect, u64, second, first,
+		s.newValue2(ssaop.OpEq64, boolT, first, s.constInt64(u64, 3)))
+	contBits := int64(12)
+	cont := and(shr(w, combShift-contBits), 1<<contBits-1)
+	e := s.newValue2(ssaop.OpOr64, u64, s.newValue2(ssaop.OpLsh64x64, u64, lead, s.constInt64(u64, contBits)), cont)
+	return s.newValue1(ssaop.OpCopy, i64, e)
+}
+
+func (s *state) dpdExponent64(w *ssa.Value) *ssa.Value {
 	u64, i64 := types.Types[types.TUINT64], types.Types[types.TINT64]
 	boolT := types.Types[types.TBOOL]
 	shr := func(v *ssa.Value, n int64) *ssa.Value {
@@ -237,15 +280,13 @@ func (s *state) dpdExponent(w *ssa.Value, wide bool) *ssa.Value {
 	lead := s.newValue3(ssaop.OpCondSelect, u64, second, first,
 		s.newValue2(ssaop.OpEq64, boolT, first, s.constInt64(u64, 3)))
 	contBits := int64(8)
-	if wide {
-		contBits = 12
-	}
 	cont := and(shr(w, combShift-contBits), 1<<contBits-1)
 	e := s.newValue2(ssaop.OpOr64, u64, s.newValue2(ssaop.OpLsh64x64, u64, lead, s.constInt64(u64, contBits)), cont)
 	return s.newValue1(ssaop.OpCopy, i64, e)
 }
 
-// dpdMinMax is the built-in min (or max, if isMax) of the decimals x and y,
+// dpdMinMax128 and dpdMinMax64 are the built-in min (or max, if isMax) of
+// the decimal128s, or decimal64s, x and y,
 // as internal/bid's Min64 and Max64 define it. If either is a NaN the result
 // is the NaN that "NaN results" chooses, made quiet, which is what DADD of
 // the two operands gives; that path is a branch, since NaNs are rare.
@@ -256,18 +297,12 @@ func (s *state) dpdExponent(w *ssa.Value, wide bool) *ssa.Value {
 // canonicalizes x, but every DPD encoding is canonical in value, and a
 // redundant declet survives only from unsafe memory, so the result is the
 // operand's encoding as it is.
-func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Value {
+func (s *state) dpdMinMax128(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Value {
 	result := ssaMarker("dpdminmax") // one per lowering; see ubdAddNarrow
 	boolT := types.Types[types.TBOOL]
-	wide := rt.Kind() == types.TDECIMAL128
-	var xh, xl, yh, yl, xn, yn *ssa.Value
-	if wide {
-		xn, yn = s.dpdIn128(x), s.dpdIn128(y)
-		xh, xl = s.dpdWords(xn)
-		yh, yl = s.dpdWords(yn)
-	} else {
-		xh, yh = s.dpdIn64(x), s.dpdIn64(y)
-	}
+	xn, yn := s.dpdIn128(x), s.dpdIn128(y)
+	xh, xl := s.dpdWords(xn)
+	yh, yl := s.dpdWords(yn)
 	nan := s.newValue2(ssaop.OpOrB, boolT, s.dpdIsNaN(xh), s.dpdIsNaN(yh))
 
 	b := s.endBlock()
@@ -280,11 +315,7 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 
 	b.AddEdgeTo(bNaN)
 	s.startBlock(bNaN)
-	if wide {
-		s.vars[result] = s.dpdOut128(rt, s.newValue2(ssaop.OpDPDAdd128, types.Types[types.TDECIMAL128], xn, yn))
-	} else {
-		s.vars[result] = s.dpdOut64(rt, s.newValue2(ssaop.OpDPDAdd64, types.Types[types.TUINT64], xh, yh))
-	}
+	s.vars[result] = s.dpdOut128(rt, s.newValue2(ssaop.OpDPDAdd128, types.Types[types.TDECIMAL128], xn, yn))
 	s.endBlock()
 	bNaN.AddEdgeTo(bAfter)
 
@@ -292,31 +323,20 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	s.startBlock(bNum)
 	// For min, take y when y < x, or when they are equal and y is -0 and
 	// x is +0. For max, swap the roles in both tests.
-	less := func(a, a64, c, c64 *ssa.Value) *ssa.Value { // a < c
-		if wide {
-			return s.newValue2(ssaop.OpDPDLess128, boolT, a, c)
-		}
-		return s.newValue2(ssaop.OpDPDLess64, boolT, a64, c64)
-	}
-	var eq *ssa.Value
-	if wide {
-		eq = s.newValue2(ssaop.OpDPDEq128, boolT, xn, yn)
-	} else {
-		eq = s.newValue2(ssaop.OpDPDEq64, boolT, xh, yh)
-	}
+	eq := s.newValue2(ssaop.OpDPDEq128, boolT, xn, yn)
 	var below, signs *ssa.Value
 	sx, sy := s.dpdSignbit(xh), s.dpdSignbit(yh)
 	if isMax {
-		below = less(xn, xh, yn, yh)
+		below = s.newValue2(ssaop.OpDPDLess128, boolT, xn, yn)
 		signs = s.newValue2(ssaop.OpAndB, boolT, sx, s.newValue1(ssaop.OpNot, boolT, sy))
 	} else {
-		below = less(yn, yh, xn, xh)
+		below = s.newValue2(ssaop.OpDPDLess128, boolT, yn, xn)
 		signs = s.newValue2(ssaop.OpAndB, boolT, sy, s.newValue1(ssaop.OpNot, boolT, sx))
 	}
 	// Members of one cohort: equal, of one sign, with y's exponent the one
 	// totalOrder wants. The exponents are read from the DPD words; two
 	// infinities of one sign, whose words hold no exponent, give either.
-	ex, ey := s.dpdExponent(xh, wide), s.dpdExponent(yh, wide)
+	ex, ey := s.dpdExponent128(xh), s.dpdExponent128(yh)
 	and2 := func(a, b *ssa.Value) *ssa.Value { return s.newValue2(ssaop.OpAndB, boolT, a, b) }
 	or2 := func(a, b *ssa.Value) *ssa.Value { return s.newValue2(ssaop.OpOrB, boolT, a, b) }
 	pos, neg := s.newValue1(ssaop.OpNot, boolT, sx), sx
@@ -333,13 +353,9 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	cohort := and2(eq, and2(sameSign, yWins))
 	pickY := s.newValue2(ssaop.OpOrB, boolT, below, s.newValue2(ssaop.OpOrB, boolT, s.newValue2(ssaop.OpAndB, boolT, eq, signs), cohort))
 	u64 := types.Types[types.TUINT64]
-	if wide {
-		hi := s.newValue3(ssaop.OpCondSelect, u64, yh, xh, pickY)
-		lo := s.newValue3(ssaop.OpCondSelect, u64, yl, xl, pickY)
-		s.vars[result] = s.dpdOut128(rt, s.dpdMake(hi, lo))
-	} else {
-		s.vars[result] = s.dpdOut64(rt, s.newValue3(ssaop.OpCondSelect, u64, yh, xh, pickY))
-	}
+	hi := s.newValue3(ssaop.OpCondSelect, u64, yh, xh, pickY)
+	lo := s.newValue3(ssaop.OpCondSelect, u64, yl, xl, pickY)
+	s.vars[result] = s.dpdOut128(rt, s.dpdMake(hi, lo))
 	s.endBlock()
 	bNum.AddEdgeTo(bAfter)
 
@@ -349,14 +365,79 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	return r
 }
 
-// dpdConv converts v from the kind fk to the kind tk, where one of them is a
-// decimal kind and an integer kind has been widened to TINT64 or TUINT64;
-// smallUnsigned reports that v is an unsigned integer narrower than 64 bits,
-// zero-extended, and so a non-negative int64. tt is the result type, or the
-// 64-bit integer type for an integer result. dpdConv returns nil for the
+func (s *state) dpdMinMax64(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Value {
+	result := ssaMarker("dpdminmax") // one per lowering; see ubdAddNarrow
+	boolT := types.Types[types.TBOOL]
+	xh, yh := s.dpdIn64(x), s.dpdIn64(y)
+	nan := s.newValue2(ssaop.OpOrB, boolT, s.dpdIsNaN(xh), s.dpdIsNaN(yh))
+
+	b := s.endBlock()
+	b.Kind = block.BlockIf
+	b.SetControl(nan)
+	b.Likely = ssa.BranchUnlikely
+	bNaN := s.f.NewBlock(block.BlockPlain)
+	bNum := s.f.NewBlock(block.BlockPlain)
+	bAfter := s.f.NewBlock(block.BlockPlain)
+
+	b.AddEdgeTo(bNaN)
+	s.startBlock(bNaN)
+	s.vars[result] = s.dpdOut64(rt, s.newValue2(ssaop.OpDPDAdd64, types.Types[types.TUINT64], xh, yh))
+	s.endBlock()
+	bNaN.AddEdgeTo(bAfter)
+
+	b.AddEdgeTo(bNum)
+	s.startBlock(bNum)
+	// For min, take y when y < x, or when they are equal and y is -0 and
+	// x is +0. For max, swap the roles in both tests.
+	eq := s.newValue2(ssaop.OpDPDEq64, boolT, xh, yh)
+	var below, signs *ssa.Value
+	sx, sy := s.dpdSignbit(xh), s.dpdSignbit(yh)
+	if isMax {
+		below = s.newValue2(ssaop.OpDPDLess64, boolT, xh, yh)
+		signs = s.newValue2(ssaop.OpAndB, boolT, sx, s.newValue1(ssaop.OpNot, boolT, sy))
+	} else {
+		below = s.newValue2(ssaop.OpDPDLess64, boolT, yh, xh)
+		signs = s.newValue2(ssaop.OpAndB, boolT, sy, s.newValue1(ssaop.OpNot, boolT, sx))
+	}
+	// Members of one cohort: equal, of one sign, with y's exponent the one
+	// totalOrder wants. The exponents are read from the DPD words; two
+	// infinities of one sign, whose words hold no exponent, give either.
+	ex, ey := s.dpdExponent64(xh), s.dpdExponent64(yh)
+	and2 := func(a, b *ssa.Value) *ssa.Value { return s.newValue2(ssaop.OpAndB, boolT, a, b) }
+	or2 := func(a, b *ssa.Value) *ssa.Value { return s.newValue2(ssaop.OpOrB, boolT, a, b) }
+	pos, neg := s.newValue1(ssaop.OpNot, boolT, sx), sx
+	ySmaller := s.newValue2(ssaop.OpLess64, boolT, ey, ex)
+	yLarger := s.newValue2(ssaop.OpLess64, boolT, ex, ey)
+	// For min, y wins if totalOrder puts it first: the smaller exponent of
+	// positive values, the larger of negative ones. For max, if it puts it
+	// last.
+	yWins := or2(and2(pos, ySmaller), and2(neg, yLarger))
+	if isMax {
+		yWins = or2(and2(pos, yLarger), and2(neg, ySmaller))
+	}
+	sameSign := s.newValue2(ssaop.OpEqB, boolT, sx, sy)
+	cohort := and2(eq, and2(sameSign, yWins))
+	pickY := s.newValue2(ssaop.OpOrB, boolT, below, s.newValue2(ssaop.OpOrB, boolT, s.newValue2(ssaop.OpAndB, boolT, eq, signs), cohort))
+	u64 := types.Types[types.TUINT64]
+	s.vars[result] = s.dpdOut64(rt, s.newValue3(ssaop.OpCondSelect, u64, yh, xh, pickY))
+	s.endBlock()
+	bNum.AddEdgeTo(bAfter)
+
+	s.startBlock(bAfter)
+	r := s.variable(result, rt)
+	delete(s.vars, result)
+	return r
+}
+
+// dpdConv128 converts v from the kind fk to the kind tk, where one of them
+// is decimal128 and the other decimal64 or an integer kind, an integer kind
+// having been widened to TINT64 or TUINT64; smallUnsigned reports that v is
+// an unsigned integer narrower than 64 bits, zero-extended, and so a
+// non-negative int64. tt is the result type, or the 64-bit integer type for
+// an integer result. dpdConv128 returns nil for the
 // conversions that stay runtime calls on a DPD target: those between decimal
 // and binary floating point, which the hardware lacks.
-func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
+func (s *state) dpdConv128(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
 	i64 := types.Types[types.TINT64]
 	d128 := types.Types[types.TDECIMAL128]
 	switch {
@@ -366,31 +447,39 @@ func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt 
 		return s.dpdOut64(tt, s.dpdNarrow(s.dpdIn128(v)))
 	case fk == types.TINT64 || fk == types.TUINT64 && smallUnsigned:
 		v = s.newValue1(ssaop.OpCopy, i64, v)
-		if tk == types.TDECIMAL64 {
-			return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDFromInt64, types.Types[types.TUINT64], v))
-		}
 		return s.dpdOut128(tt, s.newValue1(ssaop.OpDPDFromInt64To128, d128, v))
 	case fk == types.TUINT64:
 		return s.dpdFromUint64(v, tk, tt)
-	case tk == types.TUINT64 && (fk == types.TDECIMAL64 || fk == types.TDECIMAL128):
-		var w *ssa.Value
-		if fk == types.TDECIMAL64 {
-			w = s.newValue1(ssaop.OpDPDWiden, d128, s.dpdIn64(v))
-		} else {
-			w = s.dpdIn128(v)
-		}
-		return s.dpdToUint64(w)
-	case tk == types.TINT64 && (fk == types.TDECIMAL64 || fk == types.TDECIMAL128):
+	case tk == types.TUINT64 && fk == types.TDECIMAL128:
+		return s.dpdToUint64(s.dpdIn128(v))
+	case tk == types.TINT64 && fk == types.TDECIMAL128:
 		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.
-		var r, hi *ssa.Value
-		if fk == types.TDECIMAL64 {
-			hi = s.dpdIn64(v)
-			r = s.newValue1(ssaop.OpDPDToInt64, i64, hi)
-		} else {
-			n := s.dpdIn128(v)
-			hi, _ = s.dpdWords(n)
-			r = s.newValue1(ssaop.OpDPDToInt64From128, i64, n)
-		}
+		n := s.dpdIn128(v)
+		hi, _ := s.dpdWords(n)
+		r := s.newValue1(ssaop.OpDPDToInt64From128, i64, n)
+		return s.newValue3(ssaop.OpCondSelect, i64, s.constInt64(i64, 0), r, s.dpdIsNaN(hi))
+	}
+	return nil
+}
+
+// dpdConv64 is dpdConv128 for the conversions between decimal64 and the
+// integers. The conversions to and from uint64 go through decimal128
+// (dpdToUint64, dpdFromUint64).
+func (s *state) dpdConv64(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
+	i64 := types.Types[types.TINT64]
+	d128 := types.Types[types.TDECIMAL128]
+	switch {
+	case fk == types.TINT64 || fk == types.TUINT64 && smallUnsigned:
+		v = s.newValue1(ssaop.OpCopy, i64, v)
+		return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDFromInt64, types.Types[types.TUINT64], v))
+	case fk == types.TUINT64:
+		return s.dpdFromUint64(v, tk, tt)
+	case tk == types.TUINT64 && fk == types.TDECIMAL64:
+		return s.dpdToUint64(s.newValue1(ssaop.OpDPDWiden, d128, s.dpdIn64(v)))
+	case tk == types.TINT64 && fk == types.TDECIMAL64:
+		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.
+		hi := s.dpdIn64(v)
+		r := s.newValue1(ssaop.OpDPDToInt64, i64, hi)
 		return s.newValue3(ssaop.OpCondSelect, i64, s.constInt64(i64, 0), r, s.dpdIsNaN(hi))
 	}
 	return nil
@@ -475,7 +564,7 @@ func (s *state) dpdNarrow(x *ssa.Value) *ssa.Value {
 
 // DecimalConvCalls reports whether the conversion from the type from to the
 // type to calls the runtime: whether it involves a decimal type and is not
-// one that dpdConv lowers on a DPD target.
+// one that dpdConv128 or dpdConv64 lowers on a DPD target.
 func DecimalConvCalls(from, to *types.Type) bool {
 	if !from.IsDecimal() && !to.IsDecimal() {
 		return false

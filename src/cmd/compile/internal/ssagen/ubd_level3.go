@@ -211,7 +211,7 @@ func (s *state) ubdAddWord3(op ir.Op, rt *types.Type, x, y, xh, yh, xl, yl *ssa.
 		s.newValue2(ssaop.OpOr64, u64, s.newValue2(ssaop.OpLsh64x64, u64, Sign, c(bid.UBDSignShift)), Hi))
 	u.done(s.newValue2(ssaop.OpDecimal128Make, rt, Lo, header))
 
-	return u.finish(rt, func() *ssa.Value { return s.softDecimalOp(op, rt, x, y) })
+	return u.finish(rt, func() *ssa.Value { return s.softDecimalOp128(op, rt, x, y) })
 }
 
 // ubdCmpWord3 is the comparison op of x and y at ubdLevel 3 where level
@@ -358,5 +358,5 @@ func (s *state) ubdMinMax3(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value
 	lo := s.newValue3(ssaop.OpCondSelect, u64, xl, yl, pick)
 	hi := s.newValue3(ssaop.OpCondSelect, u64, xh, yh, pick)
 	u.done(s.newValue2(ssaop.OpDecimal128Make, rt, lo, hi))
-	return u.finish(rt, func() *ssa.Value { return s.softDecimalOp(op, rt, x, y) })
+	return u.finish(rt, func() *ssa.Value { return s.softDecimalOp128(op, rt, x, y) })
 }
