@@ -211,8 +211,7 @@ the words now come from, and go back to, one decimal128 value:
 | `Decimal128Make lo hi` | `XXMRGHD (MTVSRD hi) (MTVSRD lo)` | `XXPERMDI VS(hi), VS(lo), $0, Vt` |
 | `Decimal128Hi x` | `MFVSRD (XXLORVF x)` | `XXLOR Vx, Vx, VSf` |
 | `Decimal128Lo x` | `MFVSRD (XXSWAPDVF x)` | `XXPERMDI Vx, Vx, $2, VSf` |
-| `Load <decimal128>` | `XXMRGHD` of two `FMOVDload` | `LFD` ×2 + join |
-| `Store {decimal128}` | two `FMOVDstore` of the split words | split + `STFD` ×2 |
+| `Load`/`Store` of a decimal128 | split into word accesses by `decompose builtin` (dec.rules), as on every target | `LFD`/`STFD` per word + join/split |
 | spill / restore | `OpStoreReg`/`OpLoadReg` | `MOVD $slot, R31` + `STXVD2X`/`LXVD2X` |
 | `Decimal128Make 0 0` | `XXLXORV` (rematerializable) | `XXLXOR Vt, Vt, Vt` |
 
@@ -220,10 +219,20 @@ the words now come from, and go back to, one decimal128 value:
 cancel a join followed by a split, and the existing
 `(MTVSRD (MFVSRD x)) => x` cancels the GPR round trips, so between two
 decimal instructions the words stay in FPRs as before; a vector register
-holds the value only where it is needed whole: phis, spills, loads,
-stores, the ABI boundary. The memory-form XOR reads the high word
+holds the value only where it is needed whole: phis, spills and
+the ABI boundary. The memory-form XOR reads the high word
 directly from the vector register (`XXLXORF` accepts V0–V31 as its first
 operand).
+
+Loads and stores stay word accesses (c12d87ffa5). The first version
+(43dc3970e4) kept them whole until lowering; the POWER box A/B then
+showed Abs +82%, ChainNegAdd +63%, Copysign +38%, IsNaN and Signbit
++20%: internal/decimal reads and writes a decimal's sign word through
+memory (`signWord(&x)`), and a word load no longer forwarded from a
+whole store, so the value went through the stack. The store rule in
+dec.rules now splits any decimal128 (not only a `Decimal128Make`); on
+other targets that changes no code size (amd64: one function's
+instructions reordered).
 
 Why explicit ops: the allocator sees the moves (it can place a split's
 output in the FPR the instruction fixes), CSE shares a split used by two
@@ -256,6 +265,43 @@ memory form, so each iteration XORs the high word twice (phi of
 rewrite of `DPDNative128`/`DPDMemory128` across phis, independent of
 the register representation.
 
-Measurements go against the parent commit, same session, alternated
-(the recorded A/B practice), and every result lists which tests ran on
-which machine.
+### Results (2026-12-06)
+
+POWER box (POWER9 KVM guest, 2 vCPU), `GOPPC64=power8` code (the
+default). Validation of c12d87ffa5: steps 2–4 pass; vectors kernel
+11,019,499 pass / 1 fail (the known wrong Cairo vector
+2010_07_d64_fma_type3.txt:37946) / 280,281 skip, operators on hardware
+2,325,722 / 0, the same counts as a7a20d3502.
+
+hwbench A/B, A = 6e253d4b2e (parent), B = c12d87ffa5, 8 alternated
+rounds, GOMAXPROCS=1, both test binaries linked with
+`-ldflags=-funcalign=64` (an unaligned run moved IsZero and IsSubnormal
+by +13% with identical code; aligned they are ±0%). Medians, ns:
+
+| Row | A | B | Δ |
+|---|---|---|---|
+| MaxLoop (running max, 600 values, increasing) | 4181 | 1739 | −58.4% |
+| SumLoop (sum of 600) | 4524.5 | 4336 | −4.2% |
+| QuantizeCeil / TiesToAway / Var | 6.35 / 6.05 / 7.58 | 6.10 / 5.82 / 7.44 | −3.9 / −3.7 / −1.8% |
+| ChainQuantizeCeil, ChainReduce | 18.27, 36.94 | 17.95, 36.62 | −1.7, −0.9% |
+| SpillLoop, CopyLoop, CallMix | 12.85, 1443.5, 16.28 | 12.86, 1441.5, 16.41 | +0.1, −0.1, +0.8% |
+| Horner | 83.10 | 84.79 | +2.0% |
+| ChainQuantum | 12.69 | 12.96 | +2.1% |
+| CallAdd, CallNeg | 8.66, 4.98 | 9.21, 5.29 | +6.4% |
+| Abs, Neg, Copysign | 3.15, 3.17, 5.66 | 3.45, 3.46, 6.16 | +9.8, +9.1, +9.0% |
+| ChainNegAdd | 8.51 | 9.48 | +11.3% |
+
+All other rows (classification, TotalOrder, Logb/Ilogb/Ldexp, Reduce,
+ToUint64) within ±1%.
+
+Reading: values that live across loop iterations gain (a phi is one
+vector register instead of two GPRs plus four moves per iteration).
+MaxLoop's gain is mostly the branch: its data increase, so the branch
+that replaced the two `ISEL`s is always predicted; on random data it
+would mispredict. The rows that lose are single cheap operations whose
+result is loop-carried or crosses a call: the join (`XXPERMDI`) and split
+(`XXLOR`, `XXPERMDI`) sit on the path where the parent had
+`MTVSRD`/`MFVSRD`, with the same instruction count but apparently more
+latency on POWER9. DFP-heavy code (Horner, the Quantize and Reduce
+chains) moves −4…+2%, so true FPR pairs (option 1) are not justified by
+these numbers.
