@@ -58,10 +58,11 @@ func IsCanonical[D Decimal](x D) bool {
 	if is64(x) {
 		return bid.IsCanonical64(BID64bits(decimal64(x)))
 	}
-	if bid.NativeUBD128 {
-		return bid.UBDIsCanonical128(ubdWords(decimal128(x)))
-	}
-	return bid.IsCanonical128(b128(decimal128(x)))
+	// Every stored decimal128 is canonical: BID128frombits and
+	// DPD128frombits store the canonical encoding of the value a
+	// non-canonical one reads as, and every operation returns a canonical
+	// result.
+	return true
 }
 
 // Class returns the class of x, one of internal/bid's Class constants.

@@ -648,6 +648,15 @@ func benchRowList() benchRows {
 	rs.add("ToNative", "128", "mixed", "ToNative128", func(b *testing.B) { loop1(b, mixed.x128, bid.ToNative128) })
 	rs.add("FromNative", "64", "mixed", "FromNative64", func(b *testing.B) { loop1(b, mixed.x64, bid.FromNative64) })
 	rs.add("FromNative", "128", "mixed", "FromNative128", func(b *testing.B) { loop1(b, mixed.x128, bid.FromNative128) })
+	dpd128 := make([]bid.Uint128, len(mixed.x128))
+	ubd128 := make([]bid.Uint128, len(mixed.x128))
+	for i, x := range mixed.x128 {
+		dpd128[i], ubd128[i] = bid.DPDFromBID128(x), bid.UBDFromBID128(x)
+	}
+	rs.add("UBDFromDPD", "128", "mixed", "UBDFromDPD128", func(b *testing.B) { loop1(b, dpd128, bid.UBDFromDPD128) })
+	rs.add("DPDFromUBD", "128", "mixed", "DPDFromUBD128", func(b *testing.B) { loop1(b, ubd128, bid.DPDFromUBD128) })
+	rs.add("UBDFromNative", "128", "mixed", "UBDFromNative128", func(b *testing.B) { loop1(b, dpd128, bid.UBDFromNative128) })
+	rs.add("NativeFromUBD", "128", "mixed", "NativeFromUBD128", func(b *testing.B) { loop1(b, ubd128, bid.NativeFromUBD128) })
 	rs.add("Widen", "64", "mixed", "Widen", func(b *testing.B) { loop1(b, mixed.x64, bid.Widen) })
 	rs.add("Widen", "float64", "mixed", "", func(b *testing.B) {
 		fs := make([]float32, len(mixed.xf))

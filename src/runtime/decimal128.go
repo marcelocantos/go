@@ -42,11 +42,11 @@ func d128words(p unsafe.Pointer) bid.UBD128 {
 // ubd128 and fromUBD128 convert between the native encoding, as its halves,
 // and UBD, the encoding of the kernel's decimal128 arithmetic. Where
 // decimal128 is stored as UBD (bid.NativeUBD128) they are the halves
-// themselves; on a DPD target they convert through BID. bid.NativeUBD128 is
-// a constant, so each is one of its two branches.
+// themselves; on a DPD target they convert directly between DPD and UBD.
+// bid.NativeUBD128 is a constant, so each is one of its two branches.
 func ubd128(hi, lo uint64) bid.UBD128 {
 	if !bid.NativeUBD128 {
-		u := bid.UBDFromBID128(from128(hi, lo))
+		u := bid.UBDFromNative128(bid.Uint128{Hi: hi, Lo: lo})
 		hi, lo = u.Hi, u.Lo
 	}
 	return bid.UBD128{Lo: lo, Hi: hi}
@@ -54,15 +54,13 @@ func ubd128(hi, lo uint64) bid.UBD128 {
 
 func fromUBD128(x bid.UBD128) (hi, lo uint64) {
 	if !bid.NativeUBD128 {
-		return to128(bid.BIDFromUBD128(bid.Uint128{Hi: x.Hi, Lo: x.Lo}))
+		u := bid.NativeFromUBD128(bid.Uint128{Hi: x.Hi, Lo: x.Lo})
+		return u.Hi, u.Lo
 	}
 	return x.Hi, x.Lo
 }
 
-// from128 and to128 convert between the native encoding, as its halves, and
-// the BID encoding.
-func from128(hi, lo uint64) bid.Uint128 { return bid.FromNative128(bid.Uint128{Hi: hi, Lo: lo}) }
-
+// to128 converts the BID encoding x to the native encoding, as its halves.
 func to128(x bid.Uint128) (hi, lo uint64) {
 	x = bid.ToNative128(x)
 	return x.Hi, x.Lo

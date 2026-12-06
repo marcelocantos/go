@@ -46,7 +46,10 @@ func DPD64frombits(b uint64) decimal64 { return impl.DPD64frombits(b) }
 // independently of the target's byte order.
 func DPD128bits(d decimal128) (hi, lo uint64) { return impl.DPD128bits(d) }
 
-// DPD128frombits is DPD64frombits for decimal128, with the high word first.
+// DPD128frombits is DPD64frombits for decimal128, with the high word first,
+// except that on ppc64le too a non-canonical encoding is read as the value
+// IEEE 754-2019 clause 3.5.2 gives it, so DPD128bits then returns the
+// canonical encoding.
 func DPD128frombits(hi, lo uint64) decimal128 { return impl.DPD128frombits(hi, lo) }
 
 // IsCanonicalBID128 reports whether hi, lo (high word first) is a canonical
@@ -61,9 +64,9 @@ func DPD128frombits(hi, lo uint64) decimal128 { return impl.DPD128frombits(hi, l
 //     significand field, or a payload above 10^33 - 1.
 //
 // [BID128frombits] reads a non-canonical encoding as the value clause
-// 3.5.2 gives it. On every target but ppc64le, IsCanonicalBID128 is the
-// way to tell that an encoding read from outside the program was not
-// canonical, as [IsCanonical] is then true for every decimal128.
+// 3.5.2 gives it. IsCanonicalBID128 is the way to tell that an encoding
+// read from outside the program was not canonical, as [IsCanonical] is
+// true for every decimal128.
 func IsCanonicalBID128(hi, lo uint64) bool { return impl.IsCanonicalBID128(hi, lo) }
 
 // IsCanonicalDPD128 is IsCanonicalBID128 for the DPD encoding, which is not
@@ -74,6 +77,6 @@ func IsCanonicalBID128(hi, lo uint64) bool { return impl.IsCanonicalBID128(hi, l
 //   - a NaN with any bit set between the signaling bit and the trailing
 //     significand field, or a non-canonical declet in its payload.
 //
-// [DPD128frombits] reads a non-canonical declet as the value Table 3.3 of
-// IEEE 754-2019 gives it.
+// [DPD128frombits] reads a non-canonical encoding as the value clause 3.5.2
+// gives it, a non-canonical declet as the value of Table 3.3.
 func IsCanonicalDPD128(hi, lo uint64) bool { return impl.IsCanonicalDPD128(hi, lo) }

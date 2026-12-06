@@ -107,6 +107,49 @@ func TestDPDRoundTrip(t *testing.T) {
 	}
 }
 
+// TestUBDFromDPD128 checks the direct conversions between DPD and UBD
+// against the route through BID they replace, bit for bit: on DPD
+// encodings of canonical BID operands of every kind, on random DPD bit
+// patterns, canonical or not, and back from every UBD result, which must be
+// well-formed.
+func TestUBDFromDPD128(t *testing.T) {
+	n := numCases()
+	g := newGen(dec128, "ubddpd")
+	check := func(d bid.Uint128) {
+		u := bid.UBDFromDPD128(d)
+		if want := bid.UBDFromBID128(bid.BIDFromDPD128(d)); u != want {
+			t.Fatalf("UBDFromDPD128(%#016x%016x) = %#016x%016x, want %#016x%016x", d.Hi, d.Lo, u.Hi, u.Lo, want.Hi, want.Lo)
+		}
+		if !bid.UBDWellFormed128(u) {
+			t.Fatalf("UBDFromDPD128(%#016x%016x) = %#016x%016x is malformed", d.Hi, d.Lo, u.Hi, u.Lo)
+		}
+		back := bid.DPDFromUBD128(u)
+		if want := bid.DPDFromBID128(bid.BIDFromUBD128(u)); back != want {
+			t.Fatalf("DPDFromUBD128(%#016x%016x) = %#016x%016x, want %#016x%016x", u.Hi, u.Lo, back.Hi, back.Lo, want.Hi, want.Lo)
+		}
+		if bid.UBDFromDPD128(back) != u {
+			t.Fatalf("UBD %#016x%016x does not round-trip through DPD", u.Hi, u.Lo)
+		}
+	}
+	for i := range n {
+		x := g.next(i)
+		check(bid.DPDFromBID128(bid.Uint128{Hi: x.Hi, Lo: x.Lo}))
+		check(bid.Uint128{Hi: g.r.Uint64(), Lo: g.r.Uint64()})
+	}
+	// The extremes of every kind.
+	for _, d := range []bid.Uint128{
+		{Hi: bid.DPDZero128Hi},
+		{Hi: bid.DPDZero128Hi | bid.SignMask128Hi},
+		{Hi: 0x77FFFFFFFFFFFFFF, Lo: 0xFFFFFFFFFFFFFFFF},                      // largest exponent, redundant declets
+		{Hi: 0x2608000000000000 | 0x0000FF3FCFF3FCFF, Lo: 0x3FCFF3FCFF3FCFF3}, // nines
+		{Hi: 0x0000000000000000, Lo: 1},                                       // smallest subnormal
+		{Hi: 0x7800000000000000}, {Hi: 0xF800000000000000 | 0x3FFFF, Lo: 7},   // infinities
+		{Hi: 0x7C00000000000000}, {Hi: 0xFE003FFFFFFFFFFF, Lo: 0xFFFFFFFFFFFFFFFF}, // NaNs
+	} {
+		check(d)
+	}
+}
+
 // canonical64 returns the canonical BID encoding of the value x reads as
 // (clause 3.5.2): what the DPD round trip must give.
 func canonical64(x uint64) uint64 {

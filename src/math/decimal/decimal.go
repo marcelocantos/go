@@ -162,8 +162,8 @@ func Signbit[D Decimal](x D) bool { return impl.Signbit[D](x) }
 //     negative sign; NaNs of one sign and kind are ordered by payload,
 //     ascending for a positive sign and descending for a negative one.
 //
-// For decimal128 on every target but ppc64le, TotalOrder of two
-// different values is never true both ways: it is
+// For decimal128, TotalOrder of two different values is never true both
+// ways: it is
 // antisymmetric across finite cohorts, zeros, infinities, and NaN kinds and
 // canonical payloads on every target.
 func TotalOrder[D Decimal](x, y D) bool { return impl.TotalOrder[D](x, y) }
@@ -204,13 +204,11 @@ func IsNormal[D Decimal](x D) bool { return impl.IsNormal[D](x) }
 func IsSubnormal[D Decimal](x D) bool { return impl.IsSubnormal[D](x) }
 
 // IsCanonical reports whether x is stored in its canonical encoding
-// (isCanonical). On every target but ppc64le a decimal128 is always
-// canonical: a non-canonical BID or DPD
-// encoding is stored as the value IEEE 754-2019 clause 3.5.2 gives it. A
-// decimal64, or a decimal128 on ppc64le, is not canonical when it was made
-// from a non-canonical encoding by [BID64frombits], [BID128frombits],
-// [DPD64frombits] or [DPD128frombits], or copies one through a sign
-// operation. [IsCanonicalBID128] and [IsCanonicalDPD128] tell whether a
+// (isCanonical). A decimal128 is always canonical: a non-canonical BID or
+// DPD encoding is stored as the value IEEE 754-2019 clause 3.5.2 gives it.
+// A decimal64 is not canonical when it was made from a non-canonical
+// encoding by [BID64frombits] or [DPD64frombits], or copies one through a
+// sign operation. [IsCanonicalBID128] and [IsCanonicalDPD128] tell whether a
 // decimal128 encoding is canonical before it is converted.
 func IsCanonical[D Decimal](x D) bool { return impl.IsCanonical[D](x) }
 

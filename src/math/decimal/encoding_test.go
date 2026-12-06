@@ -78,8 +78,15 @@ func TestNativeEncodingPreservesEveryBit(t *testing.T) {
 			if b := decimal.DPD64bits(decimal.DPD64frombits(lo)); b != lo {
 				t.Fatal("native DPD64 encoding changed")
 			}
-			if h, l := decimal.DPD128bits(decimal.DPD128frombits(hi, lo)); h != hi || l != lo {
-				t.Fatal("native DPD128 encoding changed")
+			// decimal128 is never stored non-canonical: a canonical
+			// encoding is kept bit for bit, any other is stored as the
+			// canonical encoding of its value.
+			h, l := decimal.DPD128bits(decimal.DPD128frombits(hi, lo))
+			if decimal.IsCanonicalDPD128(hi, lo) && (h != hi || l != lo) {
+				t.Fatal("canonical native DPD128 encoding changed")
+			}
+			if !decimal.IsCanonicalDPD128(h, l) {
+				t.Fatalf("DPD128frombits(%#x, %#x) stored non-canonical %#x, %#x", hi, lo, h, l)
 			}
 		}
 	}

@@ -82,13 +82,6 @@ func is64[D Decimal](x D) bool { return unsafe.Sizeof(x) == 8 }
 // generic function here inlines into its caller, and what is left there is
 // the concrete function's body, if that inlines too, or one call to it.
 
-func b128(x decimal128) bid.Uint128 {
-	hi, lo := BID128bits(x)
-	return bid.Uint128{Hi: hi, Lo: lo}
-}
-
-func d128(b bid.Uint128) decimal128 { return BID128frombits(b.Hi, b.Lo) }
-
 // The sign and the class of a value are in the same bits of one word of
 // its encoding, whichever of the two IEEE encodings the target stores and
 // whichever the width: the sign in the top bit, and four bits below it all

@@ -492,6 +492,11 @@ func allocCases() map[string]func() {
 		"FromNative64":      each(all64, func(x uint64) { asU64 = bid.FromNative64(x) }),
 		"ToNative128":       each(all128, func(x bid.Uint128) { asU128 = bid.ToNative128(x) }),
 		"FromNative128":     each(all128, func(x bid.Uint128) { asU128 = bid.FromNative128(x) }),
+		"UBDFromDPD128":     each(all128, func(x bid.Uint128) { asU128 = bid.UBDFromDPD128(x) }),
+		"UBDFromNative128":  each(all128, func(x bid.Uint128) { asU128 = bid.UBDFromNative128(x) }),
+		// The conversions from UBD take a well-formed UBD (UBDWellFormed128).
+		"DPDFromUBD128":    each(all128, func(x bid.Uint128) { asU128 = bid.DPDFromUBD128(bid.UBDFromBID128(x)) }),
+		"NativeFromUBD128": each(all128, func(x bid.Uint128) { asU128 = bid.NativeFromUBD128(bid.UBDFromBID128(x)) }),
 
 		// encoding.go.
 		"Unpack64": each(all64, func(x uint64) {

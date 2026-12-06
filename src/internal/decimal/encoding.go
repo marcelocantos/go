@@ -59,12 +59,13 @@ func BID128frombits(hi, lo uint64) decimal128 {
 
 // UBD128bits returns the UBD encoding of d, the encoding of the kernel's
 // decimal128 arithmetic: its stored words where decimal128 is stored as UBD
-// (bid.NativeUBD128), and on a DPD target its encoding converted through
-// BID. bid.NativeUBD128 is a constant, so this is one of its two branches.
+// (bid.NativeUBD128), and on a DPD target its encoding converted directly
+// from DPD. bid.NativeUBD128 is a constant, so this is one of its two
+// branches.
 func UBD128bits(d decimal128) (hi, lo uint64) {
 	if !bid.NativeUBD128 {
-		hi, lo = BID128bits(d)
-		u := bid.UBDFromBID128(bid.Uint128{Hi: hi, Lo: lo})
+		hi, lo = Bits128(d)
+		u := bid.UBDFromNative128(bid.Uint128{Hi: hi ^ bid.NativeZero128Hi, Lo: lo})
 		return u.Hi, u.Lo
 	}
 	return Bits128(d)
@@ -74,8 +75,8 @@ func UBD128bits(d decimal128) (hi, lo uint64) {
 // well-formed UBD encoding.
 func UBD128frombits(hi, lo uint64) decimal128 {
 	if !bid.NativeUBD128 {
-		b := bid.BIDFromUBD128(bid.Uint128{Hi: hi, Lo: lo})
-		return BID128frombits(b.Hi, b.Lo)
+		x := bid.NativeFromUBD128(bid.Uint128{Hi: hi, Lo: lo})
+		return FromBits128(x.Hi^bid.NativeZero128Hi, x.Lo)
 	}
 	return FromBits128(hi, lo)
 }
@@ -114,9 +115,16 @@ func DPD128bits(d decimal128) (hi, lo uint64) {
 	return x.Hi, x.Lo
 }
 
-// DPD128frombits is DPD64frombits for decimal128, with the high word first.
+// DPD128frombits is DPD64frombits for decimal128, with the high word first,
+// except that a decimal128 is never stored non-canonical: on a DPD target a
+// non-canonical encoding is stored as the canonical encoding of the value
+// it reads as, so every stored decimal128 is canonical on every target.
 func DPD128frombits(hi, lo uint64) decimal128 {
 	if bid.NativeDPD {
+		if x := (bid.Uint128{Hi: hi, Lo: lo}); !bid.IsCanonicalDPD128(x) {
+			x = bid.DPDFromUBD128(bid.UBDFromDPD128(x))
+			hi, lo = x.Hi, x.Lo
+		}
 		return FromBits128(hi^bid.NativeZero128Hi, lo)
 	}
 	x := bid.BIDFromDPD128(bid.Uint128{Hi: hi, Lo: lo})

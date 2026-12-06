@@ -2118,3 +2118,42 @@ BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	42479124	         2.799 ns/
 BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	45855484	         2.762 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	45810985	         2.811 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	45573225	         2.814 ns/op	       0 B/op	       0 allocs/op
+
+# The UBDFromDPD, DPDFromUBD, UBDFromNative and NativeFromUBD rows were added
+# later, with the same command restricted to them (-test.bench
+# 'BenchmarkKernel/(UBDFromDPD|DPDFromUBD|UBDFromNative|NativeFromUBD)/128/mixed$'),
+# on 2026-12-05 on the same machine at load 1.42 1.94 1.79 at the start and
+# 1.39 1.93 1.78 at the end, on the tree of the commit that adds them; the
+# lines below are that output unedited.
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	32626426	         3.885 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34381490	         3.704 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34863451	         3.691 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	32579922	         3.695 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	33538288	         3.709 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	32830982	         3.688 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34496388	         3.701 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34329450	         3.701 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14616988	         8.192 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14875879	         8.166 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14846814	         8.194 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	15534985	         8.211 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14612244	         8.205 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14640990	         8.237 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14508814	         8.178 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	15089594	         8.221 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	358352028	         0.3341 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	373625664	         0.3407 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	354044524	         0.3408 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	358420262	         0.3358 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	366905154	         0.3374 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	362600293	         0.3458 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	351191241	         0.3335 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	359467089	         0.3472 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	350974254	         0.3383 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	355686848	         0.3438 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	357174301	         0.3440 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	355728148	         0.3423 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	358809644	         0.3345 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	360952017	         0.3455 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	366605780	         0.3436 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	371372824	         0.3370 ns/op	       0 B/op	       0 allocs/op
