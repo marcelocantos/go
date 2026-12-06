@@ -871,7 +871,7 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ssaop.OpPPC64LoweredDRINTNQ, ssaop.OpPPC64LoweredDQUAQ,
 		ssaop.OpPPC64LoweredDTSTDCQ, ssaop.OpPPC64LoweredDTSTEXQ, ssaop.OpPPC64LoweredDXIEXQ,
 		ssaop.OpPPC64LoweredDXEXQ, ssaop.OpPPC64LoweredDIEXQ, ssaop.OpPPC64LoweredDLOGBQ,
-		ssaop.OpPPC64LoweredDQUAQDRN, ssaop.OpPPC64LoweredDQUAQVarDRN:
+		ssaop.OpPPC64LoweredDQUAQDRN, ssaop.OpPPC64LoweredDQUAQVarDRN, ssaop.OpPPC64LoweredDDEDPDQ:
 		dfp128(s, v)
 
 	case ssaop.OpPPC64FCMPU, ssaop.OpPPC64DCMPU, ssaop.OpPPC64CMP, ssaop.OpPPC64CMPW, ssaop.OpPPC64CMPU, ssaop.OpPPC64CMPWU:
@@ -2323,6 +2323,16 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		mtvsrd(v.Args[1].Reg(), f2)
 		mtvsrd(v.Args[2].Reg(), f3)
 		op(ppc64.ADIEXQ, f2, f0, f0)
+		mfvsrd(f0, v.Reg0())
+		mfvsrd(f1, v.Reg1())
+	case ssaop.OpPPC64LoweredDDEDPDQ:
+		// F0:F1 = DDEDPDQ $0, F2:F3 (unsigned, the rightmost 32 digits).
+		mtvsrd(v.Args[0].Reg(), f2)
+		mtvsrd(v.Args[1].Reg(), f3)
+		p := s.Prog(ppc64.ADDEDPDQ)
+		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
+		p.Reg = f2
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		mfvsrd(f0, v.Reg0())
 		mfvsrd(f1, v.Reg1())
 	case ssaop.OpPPC64LoweredDLOGBQ:

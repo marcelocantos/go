@@ -2333,3 +2333,11 @@ BenchmarkKernel/DPDScaleB/128/mixed-12                  	36858806	         3.399
 BenchmarkKernel/DPDScaleB/128/mixed-12                  	36862587	         3.420 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDScaleB/128/mixed-12                  	36431708	         3.478 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDScaleB/128/mixed-12                  	36074851	         3.417 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2736996	        44.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2750274	        44.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2775841	        43.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2765040	        44.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2724403	        43.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2748730	        43.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2702415	        43.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2708097	        44.69 ns/op	       0 B/op	       0 allocs/op

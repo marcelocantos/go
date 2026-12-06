@@ -20,9 +20,11 @@ import "math/bits"
 // and dpdEqual128 with DFP Compare Unordered, dpdQuantumFinite128 with
 // DFP Extract and Insert Biased Exponent, dpdBiasedExp128 and
 // dpdWithBiasedExp128 with each of those, DPDLogb128 with DFP Insert
-// Biased Exponent, Reround and Extract Biased Exponent, and
-// DPDIsNonzeroFinite128 with DFP Test Data Class (cmd/compile/internal/
-// ssagen's dpd.go); their bodies here define them.
+// Biased Exponent, Reround and Extract Biased Exponent,
+// DPDIsNonzeroFinite128 with DFP Test Data Class, dpdBCD128 with DFP
+// Decode DPD To BCD, and dpdQuantizeExact128 with DFP Insert Biased
+// Exponent and Quantize (cmd/compile/internal/ssagen's dpd.go); their
+// bodies here define them.
 //
 // A DPD high word holds the sign in bit 63, the 5-bit combination field in
 // bits 62 to 58 (11110 an infinity, 11111 a NaN, with bit 57 the signaling
@@ -358,4 +360,70 @@ func DPDScaleB128(x Uint128, n int) (Uint128, bool) {
 		return x, false
 	}
 	return dpdWithBiasedExp128(x, e), true
+}
+
+// dpdBCD128 returns the rightmost 32 digits of the coefficient of the
+// finite x as an unsigned BCD number, sixteen digits to a word, as DFP
+// Decode DPD To BCD Quad with SP 0 gives them (Power ISA v3.1C, Book I,
+// section 5.6.6): all ten low declets and the two low digits of the
+// eleventh. The leading digit and the eleventh declet's high digit are
+// not in it.
+func dpdBCD128(x Uint128) (hi, lo uint64) {
+	t := Uint128{Hi: x.Hi & dpdTrailingMask128Hi, Lo: x.Lo}
+	for k := range 11 {
+		d := uint64(dpd2bin[u128Shr(t, uint(10*k)).Lo&dpdDecletMask])
+		for j := range 3 {
+			n := 3*k + j // the digit's place, 0 for the units
+			v := d % 10
+			d /= 10
+			switch {
+			case n < 16:
+				lo |= v << (4 * n)
+			case n < 32:
+				hi |= v << (4 * (n - 16))
+			}
+		}
+	}
+	return hi, lo
+}
+
+// dpdQuantizeExact128 returns the finite x at the biased exponent e, at
+// least its own, when x's coefficient ends in at least that many zeros: the
+// same value, exactly, as DFP Quantize Quad gives it against 1 at the
+// exponent e.
+func dpdQuantizeExact128(x Uint128, e int) Uint128 {
+	y := dpdUBD(dpdWithBiasedExp128(Uint128{Hi: dpdExpZero128, Lo: 1}, e))
+	r := UBDQuantizeMode128(dpdUBD(x), y, RoundTiesToEven)
+	return DPDFromUBD128(Uint128{Hi: r.Hi, Lo: r.Lo})
+}
+
+// DPDReduce128 returns x with its trailing zeros removed, as
+// UBDReduce128 does, and true, for a finite x: a zero at the exponent 0
+// with its sign, and any other x at the largest exponent, up to
+// MaxExp128, that keeps its value. The trailing zeros are counted in the
+// BCD of the coefficient's rightmost 32 digits; when those are all zero,
+// and for an infinity or a NaN, it returns false, and the result needs
+// UBDReduce128.
+func DPDReduce128(x Uint128) (Uint128, bool) {
+	if !DPDIsNonzeroFinite128(x) {
+		if DPDIsZero128(x) {
+			return dpdWithBiasedExp128(x, Bias128), true
+		}
+		return x, false
+	}
+	hi, lo := dpdBCD128(x)
+	var tz int
+	switch {
+	case lo != 0:
+		tz = bits.TrailingZeros64(lo) / 4
+	case hi != 0:
+		tz = 16 + bits.TrailingZeros64(hi)/4
+	default:
+		return x, false
+	}
+	e := dpdBiasedExp128(x)
+	if t := min(e+tz, maxBiasedExp128); t != e {
+		return dpdQuantizeExact128(x, t), true
+	}
+	return x, true
 }

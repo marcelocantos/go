@@ -6080,6 +6080,7 @@ const (
 	OpPPC64LoweredDXIEXQ
 	OpPPC64LoweredDXEXQ
 	OpPPC64LoweredDIEXQ
+	OpPPC64LoweredDDEDPDQ
 	OpPPC64LoweredDLOGBQ
 	OpPPC64CMP
 	OpPPC64CMPU
@@ -7267,6 +7268,7 @@ const (
 	OpDPDExtractExp128
 	OpDPDInsertBiasedExp128
 	OpDPDLogb128
+	OpDPDDecodeBCD128
 	OpStringMake
 	OpStringPtr
 	OpStringLen
@@ -101689,6 +101691,21 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:   "LoweredDDEDPDQ",
+		ArgLen: 2,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
 		Name:   "LoweredDLOGBQ",
 		ArgLen: 2,
 		Reg: RegInfo{
@@ -115764,6 +115781,11 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "DPDLogb128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDDecodeBCD128",
 		ArgLen:  2,
 		Generic: true,
 	},

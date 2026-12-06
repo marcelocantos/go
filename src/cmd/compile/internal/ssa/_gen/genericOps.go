@@ -619,6 +619,10 @@ var genericOps = []opData{
 	// The exponent of the most significant digit of the finite non-zero
 	// decimal128 (arg0, arg1).
 	{name: "DPDLogb128", argLength: 2, typ: "Int64"},
+	// The rightmost 32 digits of the coefficient of the finite decimal128
+	// (arg0, arg1) in unsigned BCD, (hi, lo), as DFP Decode DPD To BCD
+	// gives them.
+	{name: "DPDDecodeBCD128", argLength: 2, typ: "(UInt64,UInt64)"},
 
 	// Strings
 	{name: "StringMake", argLength: 2},                // arg0=ptr, arg1=len

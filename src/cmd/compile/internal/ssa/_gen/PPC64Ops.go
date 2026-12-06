@@ -504,6 +504,7 @@ func init() {
 		{name: "LoweredDXIEXQ", argLength: 4, reg: dfp128op, typ: "(UInt64,UInt64)"},               // (arg2, arg3) with the exponent of (arg0, arg1): DXEXQ, then DIEXQ
 		{name: "LoweredDXEXQ", argLength: 2, reg: dfp128to, typ: "Int64"},                          // the biased exponent of (arg0, arg1), or a negative code for an infinity or a NaN
 		{name: "LoweredDIEXQ", argLength: 3, reg: dfp128ins, typ: "(UInt64,UInt64)"},               // (arg1, arg2) with the biased exponent arg0
+		{name: "LoweredDDEDPDQ", argLength: 2, reg: dfp128un, typ: "(UInt64,UInt64)"},             // the rightmost 32 digits of (arg0, arg1) in unsigned BCD
 		{name: "LoweredDLOGBQ", argLength: 2, reg: dfp128to, typ: "Int64"},                         // the exponent of the most significant digit of (arg0, arg1): DIEXQ, DRRNDQ, DXEXQ
 
 		{name: "CMP", argLength: 2, reg: gp2cr, asm: "CMP", typ: "Flags"},     // arg0 compare to arg1

@@ -253,6 +253,18 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		hi, lo := s.dpdWordsOf(args[0])
 		return s.dpdUint128(n.Type(), s.newValue3(ssaop.OpDPDInsertBiasedExp128, s.dpdTupleType(), args[1], hi, lo))
 	}, sys.ArchPPC64LE)
+	add("internal/bid", "dpdBCD128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		hi, lo := s.dpdWordsOf(args[0])
+		return s.newValue2(ssaop.OpDPDDecodeBCD128, s.dpdTupleType(), hi, lo)
+	}, sys.ArchPPC64LE)
+	add("internal/bid", "dpdQuantizeExact128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		// DQUAQ against 1 at the exponent, which DIEXQ builds.
+		u64 := types.Types[types.TUINT64]
+		xh, xl := s.dpdWordsOf(args[0])
+		oneHi, oneLo := s.constInt64(u64, int64(bid.DPDZero128Hi)), s.constInt64(u64, 1)
+		yh, yl := s.dpdTuple(s.newValue3(ssaop.OpDPDInsertBiasedExp128, s.dpdTupleType(), args[1], oneHi, oneLo))
+		return s.dpdUint128(n.Type(), s.newValue4I(ssaop.OpDPDQuantize128, s.dpdTupleType(), 0, xh, xl, yh, yl))
+	}, sys.ArchPPC64LE)
 	add("internal/bid", "DPDLogb128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		hi, lo := s.dpdWordsOf(args[0])
 		return s.newValue2(ssaop.OpDPDLogb128, n.Type(), hi, lo)

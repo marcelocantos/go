@@ -523,6 +523,7 @@ func allocCases() map[string]func() {
 			}
 		}),
 		"DPDScaleB128": each(all128, func(x bid.Uint128) { asU128, asBool = bid.DPDScaleB128(bid.DPDFromBID128(x), int(x.Lo%64)-32) }),
+		"DPDReduce128": each(all128, func(x bid.Uint128) { asU128, asBool = bid.DPDReduce128(bid.DPDFromBID128(x)) }),
 
 		// encoding.go.
 		"Unpack64": each(all64, func(x uint64) {

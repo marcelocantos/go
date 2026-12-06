@@ -361,6 +361,7 @@
 (DPDExtractExp128 ...) => (LoweredDXEXQ ...)
 (DPDInsertBiasedExp128 ...) => (LoweredDIEXQ ...)
 (DPDLogb128 ...) => (LoweredDLOGBQ ...)
+(DPDDecodeBCD128 ...) => (LoweredDDEDPDQ ...)
 
 (Leq(8|16)U x y)  => (LessEqual (CMPWU (ZeroExt(8|16)to32 x) (ZeroExt(8|16)to32 y)))
 (Leq(32|64)U x y) => (LessEqual (CMP(WU|U) x y))

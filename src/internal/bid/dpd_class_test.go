@@ -36,6 +36,23 @@ func TestDPDClass128(t *testing.T) {
 			}
 		}
 	}
+	// Coefficients ending in k zeros, for Reduce, k up to 33, at exponents
+	// that let Reduce remove them all, some and none.
+	for k := 0; k < bid.Precision128; k++ {
+		for _, e := range []int{0, -k, bid.MaxExp128 - k/2, bid.MaxExp128, bid.MinExp128} {
+			for _, d := range []uint64{1, 7, 12345} {
+				c := bid.Uint128{Lo: d}
+				for range k {
+					c = mul10u128(c)
+				}
+				if !less128(c, pow10u128(bid.Precision128)) {
+					continue
+				}
+				b, _ := bid.Pack128(k%2 == 1, c, e)
+				xs = append(xs, bid.DPDFromBID128(b))
+			}
+		}
+	}
 	// Payload candidates: integers below and at 10^33 at exponents -2 to 2.
 	for _, c := range []bid.Uint128{{}, {Lo: 1}, {Lo: 42}, {Lo: 4200}, sub1(pow10u128(33)), pow10u128(33), sub1(pow10u128(32))} {
 		for e := -2; e <= 2; e++ {
@@ -71,6 +88,7 @@ func TestDPDClass128(t *testing.T) {
 			}
 		}
 		checkScale128(t, x, u, i)
+		checkReduce128(t, x, u)
 		if got, want := bid.DPDClass128(x), bid.UBDClass128(u); got != want {
 			t.Fatalf("DPDClass128(%#016x%016x) = %d, want %d", x.Hi, x.Lo, got, want)
 		}
@@ -160,6 +178,44 @@ func checkScale128(t *testing.T, x bid.Uint128, u bid.UBD128, i int) {
 			t.Fatalf("DPDScaleB128(%#016x%016x, %d) = %#016x%016x, want %#016x%016x", x.Hi, x.Lo, n, got.Hi, got.Lo, want.Hi, want.Lo)
 		}
 	}
+}
+
+// checkReduce128 checks DPDReduce128 on x, whose UBD encoding is u,
+// against UBDReduce128: the same result for every finite x but those whose
+// coefficient's rightmost 32 digits are all zero, for which, and for an
+// infinity or a NaN, it must decline.
+func checkReduce128(t *testing.T, x bid.Uint128, u bid.UBD128) {
+	t.Helper()
+	kind, _, c, _ := bid.UBDUnpack128(u)
+	p32 := pow10u128(32)
+	wantOK := kind == bid.KindFinite && (c == bid.Uint128{} || !isMultiple128(c, p32))
+	got, ok := bid.DPDReduce128(x)
+	if ok != wantOK {
+		t.Fatalf("DPDReduce128(%#016x%016x) ok = %v, want %v", x.Hi, x.Lo, ok, wantOK)
+	}
+	r := bid.UBDReduce128(u)
+	if want := bid.DPDFromUBD128(bid.Uint128{Hi: r.Hi, Lo: r.Lo}); ok && got != want {
+		t.Fatalf("DPDReduce128(%#016x%016x) = %#016x%016x, want %#016x%016x", x.Hi, x.Lo, got.Hi, got.Lo, want.Hi, want.Lo)
+	}
+}
+
+// isMultiple128 reports whether c is a multiple of p, c below 10^34.
+func isMultiple128(c, p bid.Uint128) bool {
+	for m := p; !less128(c, m); m = add128(m, p) {
+		if m == c {
+			return true
+		}
+	}
+	return false
+}
+
+func add128(x, y bid.Uint128) bid.Uint128 {
+	lo := x.Lo + y.Lo
+	var carry uint64
+	if lo < x.Lo {
+		carry = 1
+	}
+	return bid.Uint128{Hi: x.Hi + y.Hi + carry, Lo: lo}
 }
 
 func less128(x, y bid.Uint128) bool { return x.Hi < y.Hi || x.Hi == y.Hi && x.Lo < y.Lo }

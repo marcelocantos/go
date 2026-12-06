@@ -209,6 +209,9 @@ func RewriteValue(v *ssa.Value) bool {
 		return true
 	case ssaop.OpDPDAdd64:
 		return rewriteValue_OpDPDAdd64(v)
+	case ssaop.OpDPDDecodeBCD128:
+		v.Op = ssaop.OpPPC64LoweredDDEDPDQ
+		return true
 	case ssaop.OpDPDDiv128:
 		v.Op = ssaop.OpPPC64LoweredDDIVQ
 		return true

@@ -119,7 +119,7 @@ type dwidth struct {
 	kfma     func(x, y, z bid.Uint128) bid.Uint128
 	kquant   func(x, y bid.Uint128) bid.Uint128
 	ksame    func(x, y bid.Uint128) bool
-	unaries  map[string]func(x bid.Uint128) bid.Uint128 // Quantum, Payload, NaNWithPayload, SignalingNaNWithPayload
+	unaries  map[string]func(x bid.Uint128) bid.Uint128 // Quantum, Payload, NaNWithPayload, SignalingNaNWithPayload, Reduce
 	kunaries map[string]func(x bid.Uint128) bid.Uint128 // the kernel functions they call, by helper name
 	rti      map[string]func(x bid.Uint128) bid.Uint128 // by helper name
 	krti     func(x bid.Uint128, m bid.RoundingDirection) bid.Uint128
@@ -190,12 +190,16 @@ func widthTable() []*dwidth {
 			"SignalingNaNWithPayload": func(x bid.Uint128) bid.Uint128 {
 				return u64(decimal.BID64bits(decimal.SignalingNaNWithPayload[decimal64](decimal.BID64frombits(x.Lo))))
 			},
+			"Reduce": func(x bid.Uint128) bid.Uint128 {
+				return u64(decimal.BID64bits(decimal.Reduce[decimal64](decimal.BID64frombits(x.Lo))))
+			},
 		},
 		kunaries: map[string]func(bid.Uint128) bid.Uint128{
 			"Quantum":                 func(x bid.Uint128) bid.Uint128 { return u64(bid.Quantum64(x.Lo)) },
 			"Payload":                 func(x bid.Uint128) bid.Uint128 { return u64(bid.Payload64(x.Lo)) },
 			"NaNWithPayload":          func(x bid.Uint128) bid.Uint128 { return u64(bid.NaNWithPayload64(x.Lo)) },
 			"SignalingNaNWithPayload": func(x bid.Uint128) bid.Uint128 { return u64(bid.SignalingNaNWithPayload64(x.Lo)) },
+			"Reduce":                  func(x bid.Uint128) bid.Uint128 { return u64(bid.Reduce64(x.Lo)) },
 		},
 		rti: map[string]func(bid.Uint128) bid.Uint128{
 			"Trunc": func(x bid.Uint128) bid.Uint128 {
@@ -270,12 +274,14 @@ func widthTable() []*dwidth {
 			"Payload":                 func(x bid.Uint128) bid.Uint128 { return b(decimal.Payload[decimal128](d(x))) },
 			"NaNWithPayload":          func(x bid.Uint128) bid.Uint128 { return b(decimal.NaNWithPayload[decimal128](d(x))) },
 			"SignalingNaNWithPayload": func(x bid.Uint128) bid.Uint128 { return b(decimal.SignalingNaNWithPayload[decimal128](d(x))) },
+			"Reduce":                  func(x bid.Uint128) bid.Uint128 { return b(decimal.Reduce[decimal128](d(x))) },
 		},
 		kunaries: map[string]func(bid.Uint128) bid.Uint128{
 			"Quantum":                 bid.Quantum128,
 			"Payload":                 bid.Payload128,
 			"NaNWithPayload":          bid.NaNWithPayload128,
 			"SignalingNaNWithPayload": bid.SignalingNaNWithPayload128,
+			"Reduce":                  bid.Reduce128,
 		},
 		rti: map[string]func(bid.Uint128) bid.Uint128{
 			"Trunc":       func(x bid.Uint128) bid.Uint128 { return b(decimal.Trunc[decimal128](d(x))) },
@@ -377,6 +383,11 @@ var operands = []string{
 	"99999999999999999999999999999999", "9999999999999999999999999999999999",
 	"1234567890123456789012345678901234", "1234567890123456789012345678901234E-20",
 	"1E-6176", "1E+6111", "3E+6000", "1E+1000", "1E-1000",
+	// Trailing zeros for Reduce, in all 34 digits and near the largest
+	// exponent.
+	"1200", "-4.500", "7.0000E+12", "1000000000000000000000000000000000",
+	"-5000000000000000000000000000000000E-10", "1200000000000000000000000000000000E+6100",
+	"120E+6109", "3400000000000000000000000000000000E-6176",
 	"Inf", "-Inf", "NaN",
 }
 

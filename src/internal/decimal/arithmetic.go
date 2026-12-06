@@ -487,6 +487,12 @@ func Reduce[D Decimal](x D) D {
 
 func reduce64(x decimal64) decimal64 { return BID64frombits(bid.Reduce64(BID64bits(x))) }
 func reduce128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		// DFP instructions; see bid.DPDReduce128.
+		if r, ok := bid.DPDReduce128(dpdWords(x)); ok {
+			return fromDPD(r)
+		}
+	}
 	return fromUBD(bid.UBDReduce128(ubdWords(x)))
 }
 
