@@ -348,7 +348,7 @@ func Quantize05Up128(x decimal128) decimal128 {
 }
 
 func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal128 {
-	// ppc64le:"MTFSF F0, [$]0, [$]1, [$]1" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	// ppc64le:"MTFSF F[0-9]+, [$]0, [$]1, [$]1" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
 	return decimal.Quantize(x, 0.01, d)
 }
 

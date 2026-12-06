@@ -19,6 +19,7 @@ import (
 	"internal/abi"
 	"internal/buildcfg"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -2205,11 +2206,12 @@ func spillArgReg(pp *objw.Progs, p *obj.Prog, f *ssa.Func, t *types.Type, reg in
 }
 
 // dfp128 generates a decimal128 operation on POWER's decimal floating-point
-// unit. Its operands arrive in FPRs outside F0-F3, high word first, because
-// the register allocator cannot allocate FPR pairs; they move into the fixed
-// pairs F0:F1 and F2:F3, which the op clobbers, and the result moves back,
-// to FPRs or, for an integer, a GPR. A pair holds the high word in the even
-// register.
+// unit. The register allocator cannot allocate FPR pairs, so the op moves
+// its operands, which are in FPRs, into the fixed pairs F0:F1 and F2:F3,
+// which it clobbers, and moves its result out of F0:F1, to FPRs or, for an
+// integer, a GPR. Each set of moves is a parallel move (dfpMoves), so an
+// operand or a result may be in F0-F3 itself. A pair holds the high word in
+// the even register.
 func dfp128(s *ssagen.State, v *ssa.Value) {
 	isFPR := func(r int16) bool { return ppc64.REG_F0 <= r && r <= ppc64.REG_F31 }
 	move := func(from, to int16) {
@@ -2231,12 +2233,23 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		p.Reg = reg
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: to}
 	}
+	// in moves the operands args to the registers to, in parallel; out
+	// moves the registers from to the op's results, in parallel.
+	in := func(args []*ssa.Value, to ...int16) {
+		var m [][2]int16
+		for i, a := range args {
+			m = append(m, [2]int16{a.Reg(), to[i]})
+		}
+		dfpMoves(s, m)
+	}
+	out := func(from ...int16) {
+		m := [][2]int16{{from[0], v.Reg0()}, {from[1], v.Reg1()}}
+		dfpMoves(s, m)
+	}
 	const f0, f1, f2, f3 = ppc64.REG_F0, ppc64.REG_F1, ppc64.REG_F2, ppc64.REG_F3
 	switch v.Op {
 	case ssaop.OpPPC64LoweredDADDQ, ssaop.OpPPC64LoweredDSUBQ, ssaop.OpPPC64LoweredDMULQ, ssaop.OpPPC64LoweredDDIVQ:
-		for i, f := range []int16{f0, f1, f2, f3} {
-			mtvsrd(v.Args[i].Reg(), f)
-		}
+		in(v.Args, f0, f1, f2, f3)
 		as := map[ssaop.Op]obj.As{
 			ssaop.OpPPC64LoweredDADDQ: ppc64.ADADDQ,
 			ssaop.OpPPC64LoweredDSUBQ: ppc64.ADSUBQ,
@@ -2244,24 +2257,20 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 			ssaop.OpPPC64LoweredDDIVQ: ppc64.ADDIVQ,
 		}[v.Op]
 		op(as, f2, f0, f0) // F0:F1 = F0:F1 op F2:F3
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	case ssaop.OpPPC64LoweredDCMPUQ:
-		for i, f := range []int16{f0, f1, f2, f3} {
-			mtvsrd(v.Args[i].Reg(), f)
-		}
+		in(v.Args, f0, f1, f2, f3)
 		p := s.Prog(ppc64.ADCMPUQ) // CR0 = compare F0:F1, F2:F3
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f2}
 	case ssaop.OpPPC64LoweredDCTQPQ, ssaop.OpPPC64LoweredDCFFIXQ:
-		mtvsrd(v.Args[0].Reg(), f2)
+		in(v.Args, f2)
 		as := ppc64.ADCTQPQ
 		if v.Op == ssaop.OpPPC64LoweredDCFFIXQ {
 			as = ppc64.ADCFFIXQ
 		}
 		op(as, f2, 0, f0)
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	case ssaop.OpPPC64LoweredDRDPQ:
 		// DRDPQ rounds to decimal64 but leaves the result in a pair. The
 		// ISA's own emulation history disagrees on which half holds it:
@@ -2269,15 +2278,13 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		// put it in the even register and zero the odd one, and QEMU
 		// since then does the reverse. The other half is zero either way,
 		// so the OR of the two halves is the result under both.
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f1)
+		in(v.Args, f0, f1)
 		op(ppc64.ADRDPQ, f0, 0, f2)
 		mfvsrd(f2, v.Reg())
 		mfvsrd(f3, ppc64.REGTMP)
 		op(ppc64.AOR, ppc64.REGTMP, v.Reg(), v.Reg())
 	case ssaop.OpPPC64LoweredDCTFIXQ:
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f1)
+		in(v.Args, f0, f1)
 		p := s.Prog(ppc64.ADRINTNQ) // toward zero, as DTRUNC
 		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
 		p.Reg = f0
@@ -2287,27 +2294,22 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		mfvsrd(f2, v.Reg())
 	case ssaop.OpPPC64LoweredDRINTNQ:
 		// F0:F1 = DRINTNQ R, F0:F1, RMC.
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f1)
+		in(v.Args, f0, f1)
 		p := s.Prog(ppc64.ADRINTNQ)
 		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: v.AuxInt >> 2 & 1}
 		p.Reg = f0
 		p.AddRestSourceConst(v.AuxInt & 3)
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	case ssaop.OpPPC64LoweredDTSTDCQ:
 		// CR0 = DTSTDCQ F0:F1, DCM.
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f1)
+		in(v.Args, f0, f1)
 		p := s.Prog(ppc64.ADTSTDCQ)
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: v.AuxInt & 63}
 	case ssaop.OpPPC64LoweredDTSTEXQ:
 		// CR0 = DTSTEXQ F0:F1, F2:F3.
-		for i, f := range []int16{f0, f1, f2, f3} {
-			mtvsrd(v.Args[i].Reg(), f)
-		}
+		in(v.Args, f0, f1, f2, f3)
 		p := s.Prog(ppc64.ADTSTEXQ)
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f2}
@@ -2320,32 +2322,25 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		mtvsrd(v.Args[2].Reg(), f2)
 		mtvsrd(v.Args[3].Reg(), f3)
 		op(ppc64.ADIEXQ, f2, f0, f0)
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	case ssaop.OpPPC64LoweredDXEXQ:
 		// F0 = DXEXQ F2:F3.
-		mtvsrd(v.Args[0].Reg(), f2)
-		mtvsrd(v.Args[1].Reg(), f3)
+		in(v.Args, f2, f3)
 		op(ppc64.ADXEXQ, f2, 0, f0)
 		mfvsrd(f0, v.Reg())
 	case ssaop.OpPPC64LoweredDIEXQ:
 		// F0:F1 = DIEXQ F0 (the biased exponent), F2:F3.
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f2)
-		mtvsrd(v.Args[2].Reg(), f3)
+		in(v.Args, f0, f2, f3)
 		op(ppc64.ADIEXQ, f2, f0, f0)
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	case ssaop.OpPPC64LoweredDDEDPDQ:
 		// F0:F1 = DDEDPDQ $0, F2:F3 (unsigned, the rightmost 32 digits).
-		mtvsrd(v.Args[0].Reg(), f2)
-		mtvsrd(v.Args[1].Reg(), f3)
+		in(v.Args, f2, f3)
 		p := s.Prog(ppc64.ADDEDPDQ)
 		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
 		p.Reg = f2
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	case ssaop.OpPPC64LoweredDLOGBQ:
 		// The programming note on DFP Reround (Power ISA v3.1C, Book I,
 		// section 5.6.4): rerounded to one digit toward zero, a value's
@@ -2360,8 +2355,7 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		//	F1 = 1; F2:F3 = DRRNDQ F1, F2:F3, toward zero
 		//	F1 = DXEXQ F2:F3
 		const bias = 6176 // bid.Bias128
-		mtvsrd(v.Args[0].Reg(), f2)
-		mtvsrd(v.Args[1].Reg(), f3)
+		in(v.Args, f2, f3)
 		op(ppc64.ADXEXQ, f2, 0, f0)
 		movdconst := func(c int64, r int16) {
 			p := s.Prog(ppc64.AMOVD)
@@ -2403,17 +2397,14 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 			mtfsfi(v.AuxInt & 7)
 			rmc = 3
 		case ssaop.OpPPC64LoweredDQUAQVarDRN:
-			mtvsrd(args[0].Reg(), f0)
+			// MTFSF reads the DRN from its own register, before the moves.
 			p := s.Prog(ppc64.AMTFSF)
-			p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
+			p.From = obj.Addr{Type: obj.TYPE_REG, Reg: args[0].Reg()}
 			p.AddRestSourceArgs([]obj.Addr{{Type: obj.TYPE_CONST, Offset: 0}, {Type: obj.TYPE_CONST, Offset: 1}}) // L, W
 			p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: 1}                                                      // FLM: field 7
 			args, rmc = args[1:], 3
 		}
-		mtvsrd(args[0].Reg(), f2)
-		mtvsrd(args[1].Reg(), f3)
-		mtvsrd(args[2].Reg(), f0)
-		mtvsrd(args[3].Reg(), f1)
+		in(args, f2, f3, f0, f1)
 		p := s.Prog(ppc64.ADQUAQ)
 		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
 		p.Reg = f2
@@ -2422,9 +2413,95 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		if v.Op != ssaop.OpPPC64LoweredDQUAQ {
 			mtfsfi(0)
 		}
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
+		out(f0, f1)
 	default:
 		v.Fatalf("dfp128: unexpected op %v", v.Op)
 	}
+}
+
+// dfpMoves emits the parallel move m, each element a {from, to} pair of
+// registers, the destinations distinct (see dfpMoveSteps). A move between
+// an FPR and a GPR uses MTVSRD or MFVSRD; a swap is three XXLXORs.
+func dfpMoves(s *ssagen.State, m [][2]int16) {
+	isFPR := func(r int16) bool { return ppc64.REG_F0 <= r && r <= ppc64.REG_F31 }
+	xor := func(a, b, t int16) {
+		p := s.Prog(ppc64.AXXLXOR)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(a)}
+		p.Reg = simdReg(b)
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(t)}
+	}
+	for _, st := range dfpMoveSteps(m, isFPR) {
+		if st.swap {
+			xor(st.from, st.to, st.from)
+			xor(st.from, st.to, st.to)
+			xor(st.from, st.to, st.from)
+			continue
+		}
+		as := obj.As(ppc64.AFMOVD) // FMR
+		switch {
+		case !isFPR(st.from):
+			as = ppc64.AMTVSRD
+		case !isFPR(st.to):
+			as = ppc64.AMFVSRD
+		}
+		p := s.Prog(as)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: st.from}
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: st.to}
+	}
+}
+
+// A dfpStep is a move of from to to, or, with swap, an exchange of the
+// two registers.
+type dfpStep struct {
+	from, to int16
+	swap     bool
+}
+
+// dfpMoveSteps orders the parallel move m, each element a {from, to} pair
+// of registers, the destinations distinct, so that every destination
+// receives the value its source held before any of the moves. A move whose
+// destination no pending move still reads goes first. When none is left,
+// the pending moves form cycles; one, which must be between registers for
+// which swappable is true, is replaced by a swap of its source and
+// destination, after which the moves that read the destination read the
+// source, so no scratch register is needed.
+func dfpMoveSteps(m [][2]int16, swappable func(int16) bool) []dfpStep {
+	var steps []dfpStep
+	pending := slices.Clone(m)
+	for len(pending) > 0 {
+		progress := false
+		for i := 0; i < len(pending); i++ {
+			from, to := pending[i][0], pending[i][1]
+			read := false
+			for j, o := range pending {
+				if j != i && o[0] == to {
+					read = true
+					break
+				}
+			}
+			if from == to || !read {
+				if from != to {
+					steps = append(steps, dfpStep{from: from, to: to})
+				}
+				pending = slices.Delete(pending, i, i+1)
+				i--
+				progress = true
+			}
+		}
+		if progress || len(pending) == 0 {
+			continue
+		}
+		from, to := pending[0][0], pending[0][1]
+		if !swappable(from) || !swappable(to) {
+			panic("dfpMoveSteps: a cycle through a register that cannot be swapped")
+		}
+		steps = append(steps, dfpStep{from: from, to: to, swap: true})
+		pending = pending[1:]
+		for j := range pending {
+			if pending[j][0] == to {
+				pending[j][0] = from
+			}
+		}
+	}
+	return steps
 }

@@ -213,16 +213,20 @@ func init() {
 		fpstoreidx  = regInfo{inputs: []regMask{gp.union(sp).union(sb), gp.union(sp).union(sb), fp}}
 		callerSave  = regMask(gp.union(fp).union(vmxReg).union(gr).union(xer))
 		dfpPairs    = buildReg("F0 F1 F2 F3")
-		fpd         = buildReg("F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31") // an operand or result of a decimal128 op, which uses F0-F3 itself
-		dfp128op    = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd}, outputs: []regMask{fpd, fpd}, clobbers: dfpPairs}
-		dfp128cmp   = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd}, clobbers: dfpPairs}
-		dfp128from  = regInfo{inputs: []regMask{fpd}, outputs: []regMask{fpd, fpd}, clobbers: dfpPairs}
-		dfp128to    = regInfo{inputs: []regMask{fpd, fpd}, outputs: []regMask{gp}, clobbers: dfpPairs}
-		dfp128un    = regInfo{inputs: []regMask{fpd, fpd}, outputs: []regMask{fpd, fpd}, clobbers: dfpPairs}
-		dfp128test  = regInfo{inputs: []regMask{fpd, fpd}, clobbers: dfpPairs}
-		dfp128ins   = regInfo{inputs: []regMask{fpd, fpd, fpd}, outputs: []regMask{fpd, fpd}, clobbers: dfpPairs}
-		dfp128op5   = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd, fpd}, outputs: []regMask{fpd, fpd}, clobbers: dfpPairs}
-		first7      = buildReg("R3 R4 R5 R6 R7 R8 R9")
+		fpd         = buildReg("F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31") // operands of an op that loads its pairs in two steps
+		// A decimal128 op moves its operands into the pairs F0:F1 and
+		// F2:F3 as one parallel move, and its results out of F0:F1 as
+		// another, so either may be in any FPR, F0-F3 included.
+		dfp128op   = regInfo{inputs: []regMask{fp, fp, fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		dfp128opR  = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		dfp128cmp  = regInfo{inputs: []regMask{fp, fp, fp, fp}, clobbers: dfpPairs}
+		dfp128from = regInfo{inputs: []regMask{fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		dfp128to   = regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{gp}, clobbers: dfpPairs}
+		dfp128un   = regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		dfp128test = regInfo{inputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		dfp128ins  = regInfo{inputs: []regMask{fp, fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		dfp128op5  = regInfo{inputs: []regMask{fp, fp, fp, fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
+		first7     = buildReg("R3 R4 R5 R6 R7 R8 R9")
 	)
 	ops := []opData{
 		{name: "ADD", argLength: 2, reg: gp21, asm: "ADD", commutative: true, earlyOk: true},               // arg0 + arg1
@@ -503,7 +507,7 @@ func init() {
 		{name: "LoweredDQUAQVarDRN", argLength: 5, reg: dfp128op5, typ: "(Float64,Float64)", unsafePoint: true},
 		{name: "LoweredDTSTDCQ", argLength: 2, reg: dfp128test, aux: "Int8", typ: "Flags"}, // test decimal128 (arg0, arg1) for the data classes in auxint (DCM); EQ on a match, LT if negative
 		{name: "LoweredDTSTEXQ", argLength: 4, reg: dfp128cmp, typ: "Flags"},               // compare the exponents of decimal128 (arg0, arg1) and (arg2, arg3); EQ if the same quantum
-		{name: "LoweredDXIEXQ", argLength: 4, reg: dfp128op, typ: "(Float64,Float64)"},     // (arg2, arg3) with the exponent of (arg0, arg1): DXEXQ, then DIEXQ
+		{name: "LoweredDXIEXQ", argLength: 4, reg: dfp128opR, typ: "(Float64,Float64)"},    // (arg2, arg3) with the exponent of (arg0, arg1): DXEXQ, then DIEXQ
 		{name: "LoweredDXEXQ", argLength: 2, reg: dfp128to, typ: "Int64"},                  // the biased exponent of (arg0, arg1), or a negative code for an infinity or a NaN
 		{name: "LoweredDIEXQ", argLength: 3, reg: dfp128ins, typ: "(Float64,Float64)"},     // (arg1, arg2) with the biased exponent arg0
 		{name: "LoweredDDEDPDQ", argLength: 2, reg: dfp128un, typ: "(Float64,Float64)"},    // the rightmost 32 digits of (arg0, arg1) in unsigned BCD
