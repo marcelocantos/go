@@ -214,19 +214,24 @@ func init() {
 		callerSave  = regMask(gp.union(fp).union(vmxReg).union(gr).union(xer))
 		dfpPairs    = buildReg("F0 F1 F2 F3")
 		fpd         = buildReg("F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31") // operands of an op that loads its pairs in two steps
-		// A decimal128 op moves its operands into the pairs F0:F1 and
-		// F2:F3 as one parallel move, and its results out of F0:F1 as
-		// another, so either may be in any FPR, F0-F3 included.
-		dfp128op   = regInfo{inputs: []regMask{fp, fp, fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		dfp128opR  = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		dfp128cmp  = regInfo{inputs: []regMask{fp, fp, fp, fp}, clobbers: dfpPairs}
-		dfp128from = regInfo{inputs: []regMask{fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		dfp128to   = regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{gp}, clobbers: dfpPairs}
-		dfp128un   = regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		dfp128test = regInfo{inputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		dfp128ins  = regInfo{inputs: []regMask{fp, fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		dfp128op5  = regInfo{inputs: []regMask{fp, fp, fp, fp, fp}, outputs: []regMask{fp, fp}, clobbers: dfpPairs}
-		first7     = buildReg("R3 R4 R5 R6 R7 R8 R9")
+		// A decimal128 op takes its operands in the fixed registers of the
+		// pairs F0:F1 and F2:F3 its instruction uses, and gives its result
+		// in F0:F1; the clobbers are the registers it writes besides its
+		// results.
+		rF0, rF1, rF2, rF3 = buildReg("F0"), buildReg("F1"), buildReg("F2"), buildReg("F3")
+		dfp128op           = regInfo{inputs: []regMask{rF0, rF1, rF2, rF3}, outputs: []regMask{rF0, rF1}}                   // F0:F1 = F0:F1 op F2:F3
+		dfp128opR          = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd}, outputs: []regMask{fp, fp}, clobbers: dfpPairs} // DXIEXQ: two loads of F2:F3
+		dfp128cmp          = regInfo{inputs: []regMask{rF0, rF1, rF2, rF3}}
+		dfp128from         = regInfo{inputs: []regMask{rF2}, outputs: []regMask{rF0, rF1}}
+		dfp128to           = regInfo{inputs: []regMask{rF0, rF1}, outputs: []regMask{gp}, clobbers: dfpPairs} // DRDPQ, DCTFIXQ
+		dfp128toB          = regInfo{inputs: []regMask{rF2, rF3}, outputs: []regMask{gp}, clobbers: dfpPairs} // DXEXQ, DLOGBQ
+		dfp128un           = regInfo{inputs: []regMask{rF0, rF1}, outputs: []regMask{rF0, rF1}}               // DRINTNQ
+		dfp128unB          = regInfo{inputs: []regMask{rF2, rF3}, outputs: []regMask{rF0, rF1}}               // DDEDPDQ
+		dfp128test         = regInfo{inputs: []regMask{rF0, rF1}}
+		dfp128ins          = regInfo{inputs: []regMask{rF0, rF2, rF3}, outputs: []regMask{rF0, rF1}}
+		dfp128qua          = regInfo{inputs: []regMask{rF2, rF3, rF0, rF1}, outputs: []regMask{rF0, rF1}}
+		dfp128op5          = regInfo{inputs: []regMask{fpd, rF2, rF3, rF0, rF1}, outputs: []regMask{rF0, rF1}}
+		first7             = buildReg("R3 R4 R5 R6 R7 R8 R9")
 	)
 	ops := []opData{
 		{name: "ADD", argLength: 2, reg: gp21, asm: "ADD", commutative: true, earlyOk: true},               // arg0 + arg1
@@ -496,22 +501,22 @@ func init() {
 		{name: "LoweredDRDPQ", argLength: 2, reg: dfp128to, typ: "UInt64"},                           // decimal128 (arg0, arg1) to decimal64, rounding by FPSCR[DRN]
 		{name: "LoweredDCTFIXQ", argLength: 2, reg: dfp128to, typ: "Int64"},                          // decimal128 (arg0, arg1) to int64, toward zero
 		{name: "LoweredDRINTNQ", argLength: 2, reg: dfp128un, aux: "Int8", typ: "(Float64,Float64)"}, // decimal128 (arg0, arg1) to an integral value; auxint R<<2 | RMC
-		{name: "LoweredDQUAQ", argLength: 4, reg: dfp128op, aux: "Int8", typ: "(Float64,Float64)"},   // decimal128 (arg0, arg1) to the exponent of (arg2, arg3); auxint RMC
+		{name: "LoweredDQUAQ", argLength: 4, reg: dfp128qua, aux: "Int8", typ: "(Float64,Float64)"},  // decimal128 (arg0, arg1) to the exponent of (arg2, arg3); auxint RMC
 		// LoweredDQUAQ with RMC 0b11, in the direction FPSCR[DRN] holds
 		// for that one instruction: auxint, or arg0's bits 34:32. DRN is
 		// set and then cleared, Go's DRN being 0 (see ssagen's dpd.go); an
 		// asynchronous preemption between would run other code with the
 		// direction, and the runtime restores only FPSCR's low word, so
 		// the ops are unsafe points.
-		{name: "LoweredDQUAQDRN", argLength: 4, reg: dfp128op, aux: "Int8", typ: "(Float64,Float64)", unsafePoint: true},
+		{name: "LoweredDQUAQDRN", argLength: 4, reg: dfp128qua, aux: "Int8", typ: "(Float64,Float64)", unsafePoint: true},
 		{name: "LoweredDQUAQVarDRN", argLength: 5, reg: dfp128op5, typ: "(Float64,Float64)", unsafePoint: true},
 		{name: "LoweredDTSTDCQ", argLength: 2, reg: dfp128test, aux: "Int8", typ: "Flags"}, // test decimal128 (arg0, arg1) for the data classes in auxint (DCM); EQ on a match, LT if negative
 		{name: "LoweredDTSTEXQ", argLength: 4, reg: dfp128cmp, typ: "Flags"},               // compare the exponents of decimal128 (arg0, arg1) and (arg2, arg3); EQ if the same quantum
 		{name: "LoweredDXIEXQ", argLength: 4, reg: dfp128opR, typ: "(Float64,Float64)"},    // (arg2, arg3) with the exponent of (arg0, arg1): DXEXQ, then DIEXQ
-		{name: "LoweredDXEXQ", argLength: 2, reg: dfp128to, typ: "Int64"},                  // the biased exponent of (arg0, arg1), or a negative code for an infinity or a NaN
+		{name: "LoweredDXEXQ", argLength: 2, reg: dfp128toB, typ: "Int64"},                 // the biased exponent of (arg0, arg1), or a negative code for an infinity or a NaN
 		{name: "LoweredDIEXQ", argLength: 3, reg: dfp128ins, typ: "(Float64,Float64)"},     // (arg1, arg2) with the biased exponent arg0
-		{name: "LoweredDDEDPDQ", argLength: 2, reg: dfp128un, typ: "(Float64,Float64)"},    // the rightmost 32 digits of (arg0, arg1) in unsigned BCD
-		{name: "LoweredDLOGBQ", argLength: 2, reg: dfp128to, typ: "Int64"},                 // the exponent of the most significant digit of (arg0, arg1): DIEXQ, DRRNDQ, DXEXQ
+		{name: "LoweredDDEDPDQ", argLength: 2, reg: dfp128unB, typ: "(Float64,Float64)"},   // the rightmost 32 digits of (arg0, arg1) in unsigned BCD
+		{name: "LoweredDLOGBQ", argLength: 2, reg: dfp128toB, typ: "Int64"},                // the exponent of the most significant digit of (arg0, arg1): DIEXQ, DRRNDQ, DXEXQ
 
 		{name: "CMP", argLength: 2, reg: gp2cr, asm: "CMP", typ: "Flags"},     // arg0 compare to arg1
 		{name: "CMPU", argLength: 2, reg: gp2cr, asm: "CMPU", typ: "Flags"},   // arg0 compare to arg1
