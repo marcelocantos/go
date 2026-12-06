@@ -49,16 +49,19 @@ the end, as a `Vec128` is today:
   fix, nor with float64 values. The allocator's one-value-one-register
   model holds: no pairs, no aliasing (the reason option 1 is weeks of
   regalloc work).
-- **Lane order.** The register holds the 16 bytes as memory holds them, so
-  loads and stores are one instruction each and need no permute. Which
-  doubleword is the high word then follows from the load instruction and the
-  endianness (§4, to be verified), and the split below is written for it.
+- **Lane order.** The register holds the high word in doubleword 0 and
+  the low word in doubleword 1, [hi | lo]. That is the order `LXV` gives on
+  ppc64le, the order `MTVSRDD hi, lo` builds, and the order DFP Extended
+  wants (the even FPR is doubleword 0 of its VSR), so the high word never
+  needs a permute (§4).
 - **DFP instructions.** Each lowered DFP op takes and returns whole
   decimal128 values in V registers. Its code generation splits each
   operand into the fixed even/odd FPR pair (high word in the even FPR, as
   DFP Extended requires), issues the instruction, and joins F0:F1 back into
-  the result's V register. That is two VSX register moves per operand and
-  one per result (an `XXPERMDI` or `XXLOR` each, §4).
+  the result's V register: per operand one `XXLOR` (the high word is already
+  in doubleword 0; a DFP instruction ignores doubleword 1 of its source
+  VSRs) and one `XXSWAPD` for the low word, per result one `XXMRGHD`
+  (both `XXPERMDI` forms, §4).
 - **XPD↔DPD.** One `XXLXOR` of the whole register with a 128-bit mask that
   has `DPDZero128Hi` in the high word's lane and 0 in the other, from
   rodata as today; `DPDNative128`/`DPDMemory128` lower to it directly and
@@ -102,24 +105,71 @@ upstream of the back end needs to know which register shape ppc64le uses.
    only reason to allow F registers would be register pressure, which
    32 V registers make unlikely.
 
-## 4. To verify before building (Power ISA v3.1C, Book I and the Go assembler)
+## 4. Verified facts (Power ISA v3.1C, Book I; Go assembler)
 
-Facts this design depends on that I have not checked in the ISA text:
+Checked 2026-12-06 in the Power ISA v3.1C text (openpowerfoundation.org,
+"Version 3.1C") and in `cmd/internal/obj/ppc64/asm9.go`. ISA levels are from
+the ISA's instruction index (version column); POWER8 is v2.07, POWER9 v3.0.
 
-- The ISA level of each instruction used, against Go's ppc64le baseline
-  (`GOPPC64=power8` default): `MTVSRDD` and `MFVSRLD` and `LXV`/`STXV` are,
-  I believe, ISA 3.0 (POWER9), and `LXVD2X`/`STXVD2X`, `XXPERMDI`,
-  `XXLOR`, `XXLXOR`, `MTVSRD`/`MFVSRD` are in POWER8. If so, POWER8 needs
-  `LXVD2X`/`STXVD2X` and two moves plus an `XXPERMDI` to build a register
-  from two GPRs. Note that `loadByType` uses `LXV` for every SIMD spill,
-  which is POWER9: harmless today because `Vec128` appears only as the
-  rematerializable `Zero128`, but not for decimal128 on POWER8.
-- The doubleword order of `LXVD2X` and of `LXV` in little-endian mode, so
-  that the high word's lane is known for the split and the mask.
-- That FPR n is doubleword 0 of VSR n (memory records this for item 9),
-  so a split is one `XXPERMDI` into VS2n and one into VS2n+1, and a join
-  one `XXPERMDI` of VS0 and VS1.
-- Assembler support for each instruction with V-register operands.
+| Instruction | Level | Use here | Go asm |
+|---|---|---|---|
+| `XXLOR`, `XXLXOR` | v2.06 | copy, mask XOR | yes |
+| `XXPERMDI` (`XXSWAPD`, `XXMRGHD` are its extended mnemonics) | v2.06 | split, join | `XXPERMDI` only |
+| `LXVD2X`, `STXVD2X` | v2.06 | load/store, POWER8 | X-form (indexed) only |
+| `MTVSRD`, `MFVSRD` | v2.07 | word in/out, doubleword 0 | yes |
+| `LXV`, `STXV` | v3.0 | load/store, POWER9 | DQ-form only |
+| `MTVSRDD`, `MFVSRLD` | v3.0 | build from two GPRs; low word out | yes |
+
+- **FPR ↔ VSR.** Book I §7.1.1.1: "The FPRs are mapped to doubleword
+  element 0 of VSRs 0-31. The contents of doubleword 1 of the VSR
+  corresponding to a source FPR specified by an instruction are ignored.
+  The contents of doubleword 1 of a VSR corresponding to the target FPR
+  specified by an instruction are set to 0."
+- **`LXV` on little-endian** places the byte at EA into byte element 15 and
+  the byte at EA+15 into byte element 0, a full 16-byte reversal. Go stores
+  a decimal128 low word first, so doubleword 0 receives the high word:
+  [hi | lo]. `STXV` is the inverse.
+- **`LXVD2X` on little-endian** loads the doubleword at EA into doubleword 0
+  and the one at EA+8 into doubleword 1, each byte-reversed: [lo | hi].
+  POWER8 therefore needs `LXVD2X` + `XXSWAPD` per load and `XXSWAPD` +
+  `STXVD2X` per store to keep [hi | lo] in registers.
+- **`XXPERMDI XT,XA,XB,DM`**: dword 0 ← XA.dword[DM bit 0], dword 1 ←
+  XB.dword[DM bit 1]. Split: `XXLOR VS2n,Vx,Vx` (high word) and
+  `XXPERMDI VS2n+1,Vx,Vx,2` (low word). Join: `XXPERMDI Vt,VS0,VS1,0`.
+- **`MTVSRDD XT,RA,RB`**: dword 0 ← RA, dword 1 ← RB, so
+  `MTVSRDD Vt,hi,lo` builds [hi | lo] in one instruction on POWER9;
+  POWER8 needs `MTVSRD` ×2 + `XXPERMDI`. High word out: `MFVSRD` (POWER8);
+  low word out: `MFVSRLD` (POWER9) or `XXSWAPD` + `MFVSRD` (POWER8).
+- **DQ offsets.** asm9.go case 96/97 rejects an `LXV`/`STXV` displacement
+  that is not a multiple of 16 ("invalid offset for DQ form load/store").
+  A decimal128 is 8-aligned (`types/size.go`), so its spill slot may not be.
+  `Vec128` is also 8-aligned (`types/type.go:1636`) and `loadByType` picks
+  `LXV` for it: a latent bug today, hidden because `Vec128` appears only as
+  the rematerializable `Zero128` and is never spilled. `LXV` is also POWER9
+  only, so `loadByType`'s choice is wrong under `GOPPC64=power8` as well.
+- **DFP operands** are 5-bit FPR fields: a DFP instruction cannot name
+  V0–V31, which confirms the split/join.
+
+## 4a. Register allocator audit
+
+Item 11 step 1 ("scope regalloc.go for one-register-per-value
+assumptions"). For this design the allocator's model holds: a decimal128 is
+one value in one register, as a `Vec128` or amd64's `TypeInt128` is. What
+needs changing is type dispatch, not allocation logic:
+
+| Where | Today | Needed |
+|---|---|---|
+| `compatRegs` (`ssacompile/regalloc.go:886`) | not SIMD, not float → `GpRegMask` | a ppc64le decimal128 case returning V0–V31 (precedent: the `TypeInt128` case, `:905`, which sends a non-SIMD 16-byte type to the FP/vector file) |
+| edge shuffles `findRegFor` (`:3177`) | uses `compatRegs` | nothing more |
+| spill slot (`ssa/stackalloc.go`, frame layout `ssagen/pgen.go:250`) | type alignment, 8 | 16-aligned slot for `STXV` (spill-slot alignment only; changing decimal128's alignment would change `unsafe.Alignof` and struct layout), or the X-form `STXVD2X` with the offset in REGTMP (two instructions per spill/restore) |
+| `OpCopy`, `OpLoadReg`, `OpStoreReg` (`ppc64/ssa.go:140–170`, `:500–515`) | `IsSIMD` only | decimal128 case: `XXLOR`; `STXV`/`LXV` (POWER9) or swap + `STXVD2X`/`LXVD2X` (POWER8) |
+| rematerialization | — | optional: decimal128 constants as a rematerializable rodata load |
+| DWARF | V0–V31 have DWARF numbers 77–108 (`obj/ppc64/a.out.go:320`) | nothing |
+| `decompose builtin` (`decompose.go:119`, `:156`) | splits every >8-byte non-SIMD value | skip decimal128 on ppc64le |
+| ABI (`abi/abiutils.go`, `types/size.go:341`) | `floatRegs = 2` | §5.1 |
+
+No change to register choice, eviction, spilling policy or shuffle logic,
+which is where option 1 (true pairs) would have to work.
 
 ## 5. Open choices for the user
 
@@ -130,13 +180,19 @@ Facts this design depends on that I have not checked in the ISA text:
    agree. Options: (a) keep item 10 and pay the moves; (b) one V register
    in ABIInternal, ELFv2 pairs only at cgo boundaries.
 2. **POWER8 or POWER9 baseline** for the instruction choices of §4.
+   POWER9 (`GOPPC64>=9`): one-instruction load, store and build
+   (`LXV`/`STXV`/`MTVSRDD`). POWER8: one extra `XXSWAPD` per load and store,
+   two extra instructions per build, and indexed loads that need the offset
+   in a register. Both can be gated by `buildcfg.GOPPC64` as
+   `PPC64.rules:17` already does for `XSMINJDP`.
 3. **decimal64.** Out of scope here (one FPR already suits it), but the
    word ops in `PPC64Ops.go` are shared; this design keeps them for
    decimal64.
 
 ## 6. Steps, if approved
 
-1. Verify §4 in the ISA and the assembler (half a day).
+1. Verify §4 in the ISA and the assembler, audit the allocator (§4a).
+   Done 2026-12-06.
 2. Type predicate, register class, `decompose builtin` and `softdecimal`
    gating, loads, stores and the mask XOR; no DFP op yet (`Decimal128Hi`
    and `Lo` from the V register for everything). Codegen and validation on
