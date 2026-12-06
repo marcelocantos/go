@@ -1,0 +1,187 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package bid
+
+import "math/bits"
+
+// The non-computational operations of IEEE 754-2019 clauses 5.3.2, 5.5.1,
+// 5.7.2 and 9.7 on the decimal128 DPD encoding, read from its bits as the
+// UBD versions (ubd_class.go, ubd_misc.go) read UBD's. On a DPD target, where
+// decimal128 is stored as DPD (native_ppc64le.go), they spare the conversion
+// to UBD and back. Each takes the canonical encoding that every stored
+// decimal128 is, and returns, bit for bit, what the UBD version gives on
+// UBDFromDPD128(x), converted back with DPDFromUBD128.
+//
+// A DPD high word holds the sign in bit 63, the 5-bit combination field in
+// bits 62 to 58 (11110 an infinity, 11111 a NaN, with bit 57 the signaling
+// bit), the exponent continuation in bits 57 to 46, and the top 46 bits of
+// the trailing significand field, eleven declets, below. The only declet
+// that decodes to 000 is 0x000, so a declet is zero exactly when its bits
+// are, canonical or not.
+
+// dpdIsSpecial128 reports whether the DPD high word hi is an infinity's or
+// a NaN's: combination bits 62 to 59 are 1111.
+func dpdIsSpecial128(hi uint64) bool { return hi>>59&0xF == 0xF }
+
+// DPDIsFinite128 reports whether x is neither an infinity nor a NaN
+// (isFinite).
+func DPDIsFinite128(x Uint128) bool { return !dpdIsSpecial128(x.Hi) }
+
+// DPDIsNaN128 reports whether x is a NaN.
+func DPDIsNaN128(x Uint128) bool { return x.Hi>>58&0x1F == 0x1F }
+
+// DPDIsSignaling128 reports whether x is a signaling NaN (isSignaling).
+func DPDIsSignaling128(x Uint128) bool { return x.Hi>>57&0x3F == 0x3F }
+
+// DPDIsZero128 reports whether x is a zero of either sign (isZero): finite,
+// with a leading digit 0 (the combination field's low three bits, when its
+// top two are not 11) and every declet zero.
+func DPDIsZero128(x Uint128) bool {
+	comb := x.Hi >> dpdCombShift & 0x1F
+	return comb>>3 != 3 && comb&7 == 0 && x.Hi&dpdTrailingMask128Hi|x.Lo == 0
+}
+
+// dpdExp128 returns the unbiased exponent of the finite DPD x.
+func dpdExp128(x Uint128) int {
+	_, top := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
+	return int(top<<12|x.Hi>>dpdExpContShift128&dpdExpContMask128) - Bias128
+}
+
+// dpdDigits128 returns the number of digits of the coefficient of the
+// finite DPD x, 0 for a zero: 34 if the leading digit is not 0, and
+// otherwise three for each declet below the highest non-zero one, plus that
+// declet's own digits.
+func dpdDigits128(x Uint128) int {
+	if lead, _ := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F); lead != 0 {
+		return Precision128
+	}
+	th := x.Hi & dpdTrailingMask128Hi
+	var p int // one past the highest set bit of the trailing field
+	switch {
+	case th != 0:
+		p = 128 - bits.LeadingZeros64(th)
+	case x.Lo != 0:
+		p = 64 - bits.LeadingZeros64(x.Lo)
+	default:
+		return 0
+	}
+	k := (p - 1) / 10 // the highest non-zero declet
+	d := uint64(dpd2bin[u128Shr(Uint128{Hi: th, Lo: x.Lo}, uint(10*k)).Lo&dpdDecletMask])
+	n := 3*k + 1
+	if d >= 10 {
+		n++
+	}
+	if d >= 100 {
+		n++
+	}
+	return n
+}
+
+// DPDIsSubnormal128 reports whether x is finite, non-zero and below the
+// smallest normal magnitude 10^Emin128 (isSubnormal): its most significant
+// digit, at exponent Q(x) + digits - 1, is below Emin128. Only an exponent
+// below Emin128 can give that, so the digits are counted only then.
+func DPDIsSubnormal128(x Uint128) bool {
+	if dpdIsSpecial128(x.Hi) {
+		return false
+	}
+	e := dpdExp128(x)
+	if e >= Emin128 {
+		return false
+	}
+	n := dpdDigits128(x)
+	return n != 0 && e+n-1 < Emin128
+}
+
+// DPDIsNormal128 reports whether x is finite, non-zero and not subnormal
+// (isNormal).
+func DPDIsNormal128(x Uint128) bool {
+	if dpdIsSpecial128(x.Hi) || DPDIsZero128(x) {
+		return false
+	}
+	e := dpdExp128(x)
+	return e >= Emin128 || e+dpdDigits128(x)-1 >= Emin128
+}
+
+// DPDClass128 returns the class of x (class), one of the Class constants.
+func DPDClass128(x Uint128) int {
+	neg := x.Hi&SignMask128Hi != 0
+	switch {
+	case DPDIsSignaling128(x):
+		return ClassSignalingNaN
+	case DPDIsNaN128(x):
+		return ClassQuietNaN
+	case dpdIsSpecial128(x.Hi):
+		return signedClass(neg, ClassPositiveInfinity, ClassNegativeInfinity)
+	}
+	switch {
+	case DPDIsZero128(x):
+		return signedClass(neg, ClassPositiveZero, ClassNegativeZero)
+	case DPDIsSubnormal128(x):
+		return signedClass(neg, ClassPositiveSubnormal, ClassNegativeSubnormal)
+	}
+	return signedClass(neg, ClassPositiveNormal, ClassNegativeNormal)
+}
+
+// DPDSameQuantum128 reports whether x and y have the same quantum
+// (sameQuantum): both finite with one exponent, both infinities, or both
+// NaNs.
+func DPDSameQuantum128(x, y Uint128) bool {
+	if dpdIsSpecial128(x.Hi) || dpdIsSpecial128(y.Hi) {
+		return x.Hi>>58&0x1F == y.Hi>>58&0x1F
+	}
+	return dpdExp128(x) == dpdExp128(y)
+}
+
+// DPDQuantum128 returns the quantum of x (quantum): 1 × 10^Q(x) for a
+// finite x, +∞ for an infinity, and a NaN made quiet.
+func DPDQuantum128(x Uint128) Uint128 {
+	switch {
+	case DPDIsNaN128(x):
+		return Uint128{Hi: x.Hi &^ SignalingBit128Hi, Lo: x.Lo}
+	case dpdIsSpecial128(x.Hi):
+		return Uint128{Hi: Inf128Hi}
+	}
+	// The exponent's two leading bits with a leading digit 0, the
+	// continuation, and the declet 001.
+	_, top := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
+	return Uint128{Hi: dpdComb(0, top)<<dpdCombShift | x.Hi&(dpdExpContMask128<<dpdExpContShift128), Lo: 1}
+}
+
+// dpdExpZero128 is the high word of the DPD +0E+0, and so of every
+// non-negative coefficient below 10^33 at exponent 0.
+const dpdExpZero128 = DPDZero128Hi
+
+// DPDPayload128 returns the payload of the NaN x (getPayload) as a finite
+// value with exponent 0, or -1 if x is not a NaN. A canonical NaN's payload
+// is its trailing significand field, which is the trailing field of the
+// payload at exponent 0, whose leading digit is 0.
+func DPDPayload128(x Uint128) Uint128 {
+	if !DPDIsNaN128(x) {
+		return Uint128{Hi: SignMask128Hi | dpdExpZero128, Lo: 1}
+	}
+	return Uint128{Hi: dpdExpZero128 | x.Hi&dpdTrailingMask128Hi, Lo: x.Lo}
+}
+
+// DPDNaNWithPayload128 returns the positive NaN (signaling if signaling is
+// set) whose payload is the value of p, an integer in [0, 10^33) at any
+// exponent, or +0 for any other p (setPayload, setPayloadSignaling). A zero
+// p of either sign and any exponent and a positive p at exponent 0 with a
+// leading digit 0 are read from the bits; any other p takes the UBD route.
+func DPDNaNWithPayload128(p Uint128, signaling bool) Uint128 {
+	hi := NaN128Hi
+	if signaling {
+		hi = SNaN128Hi
+	}
+	switch {
+	case DPDIsZero128(p):
+		return Uint128{Hi: hi}
+	case p.Hi&^dpdTrailingMask128Hi == dpdExpZero128:
+		return Uint128{Hi: hi | p.Hi&dpdTrailingMask128Hi, Lo: p.Lo}
+	}
+	u := UBDFromDPD128(p)
+	r := UBDNaNWithPayload128(UBD128{Lo: u.Lo, Hi: u.Hi}, signaling)
+	return DPDFromUBD128(Uint128{Hi: r.Hi, Lo: r.Lo})
+}

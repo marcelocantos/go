@@ -234,11 +234,27 @@ func ubdWords(x decimal128) bid.UBD128 {
 
 func fromUBD(r bid.UBD128) decimal128 { return UBD128frombits(r.Hi, r.Lo) }
 
+// dpdWords and fromDPD are the DPD encoding of a decimal128 stored as DPD
+// (bid.NativeDPD), without the zero mask, and the decimal128 of such an
+// encoding, which must be canonical.
+func dpdWords(x decimal128) bid.Uint128 {
+	hi, lo := Bits128(x)
+	return bid.Uint128{Hi: hi ^ bid.NativeZero128Hi, Lo: lo}
+}
+
+func fromDPD(x bid.Uint128) decimal128 { return FromBits128(x.Hi^bid.NativeZero128Hi, x.Lo) }
+
 func isNaN128(x decimal128) bool {
+	if bid.NativeDPD {
+		return bid.DPDIsNaN128(dpdWords(x))
+	}
 	return ubdWords(x).Hi>>59 == bid.UBDNaNTag
 }
 
 func isSignaling128(x decimal128) bool {
+	if bid.NativeDPD {
+		return bid.DPDIsSignaling128(dpdWords(x))
+	}
 	return ubdWords(x).Hi>>58 == bid.UBDSNaNTag
 }
 

@@ -127,6 +127,9 @@ func NaN[D Decimal]() D {
 
 func nan64() decimal64 { return BID64frombits(bid.NaN64) }
 func nan128() decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.Uint128{Hi: bid.NaN128Hi})
+	}
 	return fromUBD(bid.UBD128{Hi: bid.UBDNaNHi}) // the canonical quiet NaN
 }
 
@@ -148,6 +151,13 @@ func inf64(sign int) decimal64 {
 }
 
 func inf128(sign int) decimal128 {
+	if bid.NativeDPD {
+		hi := bid.Inf128Hi
+		if sign < 0 {
+			hi |= bid.SignMask128Hi
+		}
+		return fromDPD(bid.Uint128{Hi: hi})
+	}
 	hi := bid.UBDInfHi
 	if sign < 0 {
 		hi |= bid.UBDSignHi
@@ -192,6 +202,9 @@ func Payload[D Decimal](x D) D {
 
 func payload64(x decimal64) decimal64 { return BID64frombits(bid.Payload64(BID64bits(x))) }
 func payload128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDPayload128(dpdWords(x)))
+	}
 	return fromUBD(bid.UBDPayload128(ubdWords(x)))
 }
 
@@ -214,6 +227,9 @@ func naNWithPayload64(x decimal64) decimal64 {
 	return BID64frombits(bid.NaNWithPayload64(BID64bits(x)))
 }
 func naNWithPayload128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDNaNWithPayload128(dpdWords(x), false))
+	}
 	return fromUBD(bid.UBDNaNWithPayload128(ubdWords(x), false))
 }
 
@@ -231,6 +247,9 @@ func signalingNaNWithPayload64(x decimal64) decimal64 {
 	return BID64frombits(bid.SignalingNaNWithPayload64(BID64bits(x)))
 }
 func signalingNaNWithPayload128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDNaNWithPayload128(dpdWords(x), true))
+	}
 	return fromUBD(bid.UBDNaNWithPayload128(ubdWords(x), true))
 }
 
@@ -404,6 +423,9 @@ func SameQuantum[D Decimal](x, y D) bool {
 
 func sameQuantum64(x, y decimal64) bool { return bid.SameQuantum64(BID64bits(x), BID64bits(y)) }
 func sameQuantum128(x, y decimal128) bool {
+	if bid.NativeDPD {
+		return bid.DPDSameQuantum128(dpdWords(x), dpdWords(y))
+	}
 	return bid.UBDSameQuantum128(ubdWords(x), ubdWords(y))
 }
 
@@ -426,6 +448,9 @@ func Quantum[D Decimal](x D) D {
 
 func quantum64(x decimal64) decimal64 { return BID64frombits(bid.Quantum64(BID64bits(x))) }
 func quantum128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDQuantum128(dpdWords(x)))
+	}
 	return fromUBD(bid.UBDQuantum128(ubdWords(x)))
 }
 

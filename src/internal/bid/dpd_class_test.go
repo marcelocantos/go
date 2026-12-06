@@ -1,0 +1,120 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package bid_test
+
+import (
+	"internal/bid"
+	"testing"
+)
+
+// TestDPDClass128 checks each DPD operation of dpd_class.go against its UBD
+// version on the same value, bit for bit: on canonical DPD encodings of
+// operands of every kind from the oracle's generator, on both sides of the
+// smallest normal magnitude at every exponent where it is in reach, and,
+// for the payload operations, on integers at exponents around 0.
+func TestDPDClass128(t *testing.T) {
+	g := newGen(dec128, "dpdclass")
+	var xs []bid.Uint128
+	for i := range numCases() {
+		x := g.next(i)
+		xs = append(xs, bid.DPDFromBID128(bid.Uint128{Hi: x.Hi, Lo: x.Lo}))
+	}
+	// c × 10^e with c = 10^k - 1 and 10^k, around adjusted exponent Emin.
+	for k := 0; k < bid.Precision128; k++ {
+		for _, d := range []int{-2, -1, 0, 1} {
+			e := bid.Emin128 - k + d
+			if e < bid.MinExp128 {
+				continue
+			}
+			for _, c := range []bid.Uint128{pow10u128(k), sub1(pow10u128(k + 1))} {
+				for _, neg := range []bool{false, true} {
+					b, _ := bid.Pack128(neg, c, e)
+					xs = append(xs, bid.DPDFromBID128(b))
+				}
+			}
+		}
+	}
+	// Payload candidates: integers below and at 10^33 at exponents -2 to 2.
+	for _, c := range []bid.Uint128{{}, {Lo: 1}, {Lo: 42}, {Lo: 4200}, sub1(pow10u128(33)), pow10u128(33), sub1(pow10u128(32))} {
+		for e := -2; e <= 2; e++ {
+			for _, neg := range []bool{false, true} {
+				b, _ := bid.Pack128(neg, c, e)
+				xs = append(xs, bid.DPDFromBID128(b))
+			}
+		}
+	}
+
+	ubd := func(x bid.Uint128) bid.UBD128 { u := bid.UBDFromDPD128(x); return bid.UBD128{Lo: u.Lo, Hi: u.Hi} }
+	dpd := func(u bid.UBD128) bid.Uint128 { return bid.DPDFromUBD128(bid.Uint128{Hi: u.Hi, Lo: u.Lo}) }
+	for i, x := range xs {
+		if !bid.IsCanonicalDPD128(x) {
+			t.Fatalf("operand %#016x%016x is not canonical", x.Hi, x.Lo)
+		}
+		u := ubd(x)
+		for _, c := range []struct {
+			name      string
+			got, want bool
+		}{
+			{"IsFinite", bid.DPDIsFinite128(x), bid.UBDIsFinite128(u)},
+			{"IsNaN", bid.DPDIsNaN128(x), u.Hi>>59 == bid.UBDNaNTag},
+			{"IsSignaling", bid.DPDIsSignaling128(x), u.Hi>>58 == bid.UBDSNaNTag},
+			{"IsZero", bid.DPDIsZero128(x), bid.UBDIsZero128(u)},
+			{"IsSubnormal", bid.DPDIsSubnormal128(x), bid.UBDIsSubnormal128(u)},
+			{"IsNormal", bid.DPDIsNormal128(x), bid.UBDIsNormal128(u)},
+		} {
+			if c.got != c.want {
+				t.Fatalf("DPD%s128(%#016x%016x) = %v, want %v", c.name, x.Hi, x.Lo, c.got, c.want)
+			}
+		}
+		if got, want := bid.DPDClass128(x), bid.UBDClass128(u); got != want {
+			t.Fatalf("DPDClass128(%#016x%016x) = %d, want %d", x.Hi, x.Lo, got, want)
+		}
+		y := xs[(i*7+3)%len(xs)]
+		if got, want := bid.DPDSameQuantum128(x, y), bid.UBDSameQuantum128(u, ubd(y)); got != want {
+			t.Fatalf("DPDSameQuantum128(%#016x%016x, %#016x%016x) = %v, want %v", x.Hi, x.Lo, y.Hi, y.Lo, got, want)
+		}
+		for _, c := range []struct {
+			name      string
+			got, want bid.Uint128
+		}{
+			{"Quantum", bid.DPDQuantum128(x), dpd(bid.UBDQuantum128(u))},
+			{"Payload", bid.DPDPayload128(x), dpd(bid.UBDPayload128(u))},
+			{"NaNWithPayload", bid.DPDNaNWithPayload128(x, false), dpd(bid.UBDNaNWithPayload128(u, false))},
+			{"SignalingNaNWithPayload", bid.DPDNaNWithPayload128(x, true), dpd(bid.UBDNaNWithPayload128(u, true))},
+		} {
+			if c.got != c.want {
+				t.Fatalf("DPD%s128(%#016x%016x) = %#016x%016x, want %#016x%016x", c.name, x.Hi, x.Lo, c.got.Hi, c.got.Lo, c.want.Hi, c.want.Lo)
+			}
+		}
+	}
+	t.Logf("%d operands", len(xs))
+}
+
+func pow10u128(k int) bid.Uint128 {
+	p := bid.Uint128{Lo: 1}
+	for range k {
+		p = mul10u128(p)
+	}
+	return p
+}
+
+func mul10u128(x bid.Uint128) bid.Uint128 {
+	// x × 10 = x × 8 + x × 2, below 2^128 for every x used here.
+	s3 := bid.Uint128{Hi: x.Hi<<3 | x.Lo>>61, Lo: x.Lo << 3}
+	s1 := bid.Uint128{Hi: x.Hi<<1 | x.Lo>>63, Lo: x.Lo << 1}
+	lo := s3.Lo + s1.Lo
+	carry := uint64(0)
+	if lo < s3.Lo {
+		carry = 1
+	}
+	return bid.Uint128{Hi: s3.Hi + s1.Hi + carry, Lo: lo}
+}
+
+func sub1(x bid.Uint128) bid.Uint128 {
+	if x.Lo == 0 {
+		return bid.Uint128{Hi: x.Hi - 1, Lo: ^uint64(0)}
+	}
+	return bid.Uint128{Hi: x.Hi, Lo: x.Lo - 1}
+}
