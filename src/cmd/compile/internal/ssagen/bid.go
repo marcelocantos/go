@@ -135,10 +135,6 @@ var (
 	// rounding direction, and those that round ties to even and take none.
 	ubdKernelQuantize, ubdKernelIntegral       *obj.LSym
 	ubdKernelQuantizeTTE, ubdKernelIntegralTTE *obj.LSym
-	// The conversions to int64 and uint64.
-	ubdKernelToInt64, ubdKernelToUint64 *obj.LSym
-	// The conversions between decimal64 (BID64) and decimal128.
-	ubdKernelWiden, ubdKernelNarrow *obj.LSym
 )
 
 func initBIDKernelSyms() {
@@ -149,17 +145,14 @@ func initBIDKernelSyms() {
 	// The entries decimal expand calls: the comparisons' predicates and
 	// the arithmetic operators', which round ties to even and take no
 	// rounding direction.
-	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128", "ubdMulTTE128", "ubdDivTTE128", "ubdMin128", "ubdMax128"} {
+	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128", "ubdMulTTE128", "ubdDivTTE128", "ubdMin128", "ubdMax128",
+		"ubdInt64From128", "ubdUint64From128", "ubdWiden128", "ubdNarrowTTE128"} {
 		decimalExpandSyms[name] = base.PkgLinksym("internal/bid", name, obj.ABIInternal)
 	}
 	ubdKernelQuantize = base.PkgLinksym("internal/bid", "ubdQuantizeRnd128", obj.ABIInternal)
 	ubdKernelIntegral = base.PkgLinksym("internal/bid", "ubdRoundToIntegralRnd128", obj.ABIInternal)
 	ubdKernelQuantizeTTE = base.PkgLinksym("internal/bid", "ubdQuantizeTTE128", obj.ABIInternal)
 	ubdKernelIntegralTTE = base.PkgLinksym("internal/bid", "ubdRoundToIntegralTTE128", obj.ABIInternal)
-	ubdKernelToInt64 = base.PkgLinksym("internal/bid", "ubdInt64From128", obj.ABIInternal)
-	ubdKernelToUint64 = base.PkgLinksym("internal/bid", "ubdUint64From128", obj.ABIInternal)
-	ubdKernelWiden = base.PkgLinksym("internal/bid", "ubdWiden128", obj.ABIInternal)
-	ubdKernelNarrow = base.PkgLinksym("internal/bid", "ubdNarrowTTE128", obj.ABIInternal)
 }
 
 // ubdLevel is the -d=decimalinline setting (base.DecimalInline*), which
@@ -204,58 +197,6 @@ func bidKernelDirect() bool {
 	return !ir.DecimalDPD() && (Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64)
 }
 
-// ubdIntConv lowers a conversion between decimal128 and int64 or uint64
-// (fk and tk, after the caller has widened a narrower integer), or returns
-// nil for any other. From an integer it is inline: the integer is the
-// coefficient at exponent 0, so the magnitude is the low word and the high
-// word holds only the sign, every integer exact. To an integer it is one
-// call of the kernel's entry, which truncates toward zero.
-func (s *state) ubdIntConv(v *ssa.Value, fk, tk types.Kind, rt *types.Type) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	switch {
-	case tk == types.TDECIMAL128 && fk == types.TUINT64:
-		return s.newValue2(ssaop.OpDecimal128Make, rt, v, s.constInt64(u64, 0))
-	case tk == types.TDECIMAL128 && fk == types.TINT64:
-		// neg is all ones for a negative v: |v| is (v ^ neg) - neg, which
-		// is right for the most negative v too, as a uint64.
-		neg := s.newValue2(ssaop.OpRsh64x64, u64, v, s.constInt64(u64, 63))
-		lo := s.newValue2(ssaop.OpSub64, u64, s.newValue2(ssaop.OpXor64, u64, v, neg), neg)
-		hi := s.newValue2(ssaop.OpAnd64, u64, neg, s.constInt64(u64, bid.UBDSignHi))
-		return s.newValue2(ssaop.OpDecimal128Make, rt, lo, hi)
-	case fk == types.TDECIMAL128 && (tk == types.TINT64 || tk == types.TUINT64):
-		fn := ubdKernelToInt64
-		if tk == types.TUINT64 {
-			fn = ubdKernelToUint64
-		}
-		lo, hi := s.newValue1(ssaop.OpDecimal128Lo, u64, v), s.newValue1(ssaop.OpDecimal128Hi, u64, v)
-		call := func() *ssa.Value { return s.rtcall(fn, true, []*types.Type{rt}, lo, hi)[0] }
-		if ubdLevel() < 2 {
-			return call()
-		}
-		// From ubdLevel 2, the kernel entry's first path inline: an
-		// integer coefficient at exponent 0 that fits the result. For
-		// uint64 the high word is 0 (a positive sign); for int64 it holds
-		// at most the sign, and the low word is below 2^63, so that the
-		// value is the low word with the sign applied: (lo ^ m) - m with m
-		// all ones for a negative sign.
-		boolT := types.Types[types.TBOOL]
-		zero := s.constInt64(u64, 0)
-		var fast, val *ssa.Value
-		if tk == types.TUINT64 {
-			fast = s.newValue2(ssaop.OpEq64, boolT, hi, zero)
-			val = lo
-		} else {
-			g := s.newValue2(ssaop.OpOr64, u64, s.newValue2(ssaop.OpAnd64, u64, hi, s.constInt64(u64, ^int64(bid.UBDSignHi))),
-				s.newValue2(ssaop.OpRsh64Ux64, u64, lo, s.constInt64(u64, 63)))
-			fast = s.newValue2(ssaop.OpEq64, boolT, g, zero)
-			m := s.newValue2(ssaop.OpSub64, u64, zero, s.newValue2(ssaop.OpRsh64Ux64, u64, hi, s.constInt64(u64, bid.UBDSignShift)))
-			val = s.newValue2(ssaop.OpSub64, u64, s.newValue2(ssaop.OpXor64, u64, lo, m), m)
-		}
-		return s.ubdEarlyExit(rt, fast, val, call)
-	}
-	return nil
-}
-
 // ubdEarlyExit is the value val where fast holds, else what slow builds (a
 // kernel call): one of the kernel entry's first paths, at the call site.
 // val is computed before the branch, so it must be cheap and safe for any
@@ -280,24 +221,4 @@ func (s *state) ubdEarlyExit(rt *types.Type, fast, val *ssa.Value, slow func() *
 	r := s.variable(res, rt)
 	delete(s.vars, res)
 	return r
-}
-
-// ubdWidthConv lowers a conversion between decimal64 and decimal128, or
-// returns nil for any other: one call of the kernel's entry, which takes or
-// gives decimal64's BID64 encoding, so the decimal64 side has its storage
-// XOR removed or applied here, and decimal128's UBD words as they are.
-func (s *state) ubdWidthConv(v *ssa.Value, fk, tk types.Kind, rt *types.Type) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	zero64 := s.constInt64(u64, int64(ir.DecimalZero64()))
-	switch {
-	case fk == types.TDECIMAL64 && tk == types.TDECIMAL128:
-		x := s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpCopy, u64, v), zero64)
-		res := s.rtcall(ubdKernelWiden, true, []*types.Type{u64, u64}, x)
-		return s.newValue2(ssaop.OpDecimal128Make, rt, res[0], res[1])
-	case fk == types.TDECIMAL128 && tk == types.TDECIMAL64:
-		lo, hi := s.newValue1(ssaop.OpDecimal128Lo, u64, v), s.newValue1(ssaop.OpDecimal128Hi, u64, v)
-		res := s.rtcall(ubdKernelNarrow, true, []*types.Type{u64}, lo, hi)[0]
-		return s.newValue1(ssaop.OpCopy, rt, s.newValue2(ssaop.OpXor64, u64, res, zero64))
-	}
-	return nil
 }

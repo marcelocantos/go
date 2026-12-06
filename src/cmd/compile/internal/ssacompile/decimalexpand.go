@@ -38,18 +38,25 @@ func decimalExpand(f *ssa.Func) {
 				ssaop.OpAdd128D, ssaop.OpSub128D, ssaop.OpMul128D, ssaop.OpDiv128D,
 				ssaop.OpMin128D, ssaop.OpMax128D:
 				work = append(work, v)
+			default:
+				if _, ok := convRuntime[v.Op]; ok {
+					work = append(work, v)
+				}
 			}
 		}
 	}
 	if len(work) == 0 {
 		return
 	}
-	d := &dexp{f: f}
+	d := &dexp{f: f, integral: map[ssa.ID]bool{}}
 	for _, v := range work {
 		d.expand(v)
 	}
 	if d.calls {
 		repairMemory(f)
+		// The repair leaves a trivial memory phi as an unused copy, which
+		// would keep short circuit from merging its block.
+		deadcode(f)
 	}
 }
 
@@ -83,7 +90,7 @@ func ubdKernelDirect(f *ssa.Func) bool {
 type dexp struct {
 	f     *ssa.Func
 	v     *ssa.Value // the op being expanded
-	pos   src.XPos
+	pos   src.XPos   // the position of the values built: v's, not a statement
 	head  *ssa.Block // v's block when the expansion started
 	tail  *ssa.Block // the rest of head, once split; nil before
 	cur   *ssa.Block // the block being built; nil between blocks
@@ -98,6 +105,10 @@ type dexp struct {
 	headMem    *ssa.Value // the last memory in head after the split
 	foreignMem *ssa.Value // a memory value from outside the block being built
 	sb         *ssa.Value
+
+	// The integer conversions to decimal128 expanded so far, whose
+	// results are never NaNs (isIntegral).
+	integral map[ssa.ID]bool
 }
 
 // A dvar names a value that differs between the paths an expansion joins
@@ -105,7 +116,10 @@ type dexp struct {
 type dvar struct{ name string }
 
 func (d *dexp) expand(v *ssa.Value) {
-	d.v, d.pos, d.head, d.tail = v, v.Pos, v.Block, nil
+	// v, which becomes a copy of the result, keeps its statement mark; the
+	// values that compute the result are not statements ("number lines"
+	// has run).
+	d.v, d.pos, d.head, d.tail = v, v.Pos.WithNotStmt(), v.Block, nil
 	d.vars = map[*dvar]*ssa.Value{}
 	d.defvars = map[*ssa.Block]map[*dvar]*ssa.Value{}
 	d.cur, d.mem = v.Block, nil
@@ -130,7 +144,10 @@ func (d *dexp) expand(v *ssa.Value) {
 	case ssaop.OpMax128D:
 		r = d.minMax128(true, v.Args[0], v.Args[1])
 	default:
-		d.Fatalf("decimalExpand: unexpected %v", v.LongString())
+		if _, ok := convRuntime[v.Op]; !ok {
+			d.Fatalf("decimalExpand: unexpected %v", v.LongString())
+		}
+		r = d.conv128(v.Op, v.Args[0])
 	}
 	if d.tail != nil {
 		d.endBlock().AddEdgeTo(d.tail)

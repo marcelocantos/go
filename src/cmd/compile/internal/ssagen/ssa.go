@@ -3027,25 +3027,21 @@ func (s *state) conv(n ir.Node, v *ssa.Value, ft, tt *types.Type) *ssa.Value {
 		}
 		// decimal64 and decimal128 are converted independently: a
 		// conversion that involves decimal128, including the one between
-		// the two decimal types, is decimal128's.
-		wide := ft.Kind() == types.TDECIMAL128 || tt.Kind() == types.TDECIMAL128
-		if ir.DecimalDPD() {
-			dpdConv := s.dpdConv64
-			if wide {
-				dpdConv = s.dpdConv128
+		// the two decimal types, is decimal128's, one generic op on every
+		// target (decimal expand).
+		if ft.Kind() == types.TDECIMAL128 || tt.Kind() == types.TDECIMAL128 {
+			op, ok := decimal128Convs[twoTypes{fk, tk}]
+			if !ok {
+				s.Fatalf("unhandled decimal conversion %v -> %v", ft, tt)
 			}
-			if r := dpdConv(v, fk, tk, ft.IsInteger() && !ft.IsSigned() && ft.Size() < 8, rt); r != nil {
-				if tt.IsInteger() && tt.Size() < 8 {
-					r = s.newValue1(decTrunc[tt.Size()], tt, r)
-				}
-				return r
+			v = s.newValue1(op, rt, v)
+			if tt.IsInteger() && tt.Size() < 8 {
+				v = s.newValue1(decTrunc[tt.Size()], tt, v)
 			}
+			return v
 		}
-		if wide && bidKernelDirect() {
-			if r := s.ubdWidthConv(v, fk, tk, rt); r != nil {
-				return r
-			}
-			if r := s.ubdIntConv(v, fk, tk, rt); r != nil {
+		if ir.DecimalDPD() {
+			if r := s.dpdConv64(v, fk, tk, ft.IsInteger() && !ft.IsSigned() && ft.Size() < 8, rt); r != nil {
 				if tt.IsInteger() && tt.Size() < 8 {
 					r = s.newValue1(decTrunc[tt.Size()], tt, r)
 				}
@@ -3056,11 +3052,7 @@ func (s *state) conv(n ir.Node, v *ssa.Value, ft, tt *types.Type) *ssa.Value {
 		if !ok {
 			s.Fatalf("unhandled decimal conversion %v -> %v", ft, tt)
 		}
-		if wide {
-			v = s.softDecimalCall128(fn, rt, v)
-		} else {
-			v = s.softDecimalCall64(fn, rt, v)
-		}
+		v = s.softDecimalCall64(fn, rt, v)
 		if tt.IsInteger() && tt.Size() < 8 {
 			v = s.newValue1(decTrunc[tt.Size()], tt, v)
 		}
@@ -5012,16 +5004,30 @@ func (s *state) sfcall(op ssaop.Op, args ...*ssa.Value) (*ssa.Value, bool) {
 }
 
 // softDecimalOps and softDecimalConvs name the runtime functions that
-// implement the decimal operators and conversions. The compiler doesn't use
-// any target's decimal floating-point instructions yet, although POWER and Z
-// have them, so unlike softFloatOps they apply everywhere and no generic SSA op
-// stands for them. As for soft float, the functions
-// take and return bit patterns: a decimal64 is a uint64 and a decimal128 is
-// two uint64 halves, high first. See softDecimalCall128.
+// implement the decimal64 operators and conversions where neither the kernel
+// nor DPD instructions do. As for soft float, the functions take and return
+// bit patterns: a decimal64 is a uint64. See softDecimalCall64. decimal128's
+// operators and conversions are generic ops, which the decimal expand pass
+// lowers.
 var (
 	softDecimalOps   map[opAndType]*obj.LSym
 	softDecimalConvs map[twoTypes]*obj.LSym
 )
+
+// decimal128Convs gives the generic op of each conversion of decimal128,
+// by the kinds converted from and to, a narrower integer widened to 64 bits.
+var decimal128Convs = map[twoTypes]ssaop.Op{
+	{types.TDECIMAL64, types.TDECIMAL128}: ssaop.OpCvt64Dto128D,
+	{types.TDECIMAL128, types.TDECIMAL64}: ssaop.OpCvt128Dto64D,
+	{types.TINT64, types.TDECIMAL128}:     ssaop.OpCvtInt64to128D,
+	{types.TUINT64, types.TDECIMAL128}:    ssaop.OpCvtUint64to128D,
+	{types.TDECIMAL128, types.TINT64}:     ssaop.OpCvt128DtoInt64,
+	{types.TDECIMAL128, types.TUINT64}:    ssaop.OpCvt128DtoUint64,
+	{types.TFLOAT32, types.TDECIMAL128}:   ssaop.OpCvt32Fto128D,
+	{types.TFLOAT64, types.TDECIMAL128}:   ssaop.OpCvt64Fto128D,
+	{types.TDECIMAL128, types.TFLOAT32}:   ssaop.OpCvt128Dto32F,
+	{types.TDECIMAL128, types.TFLOAT64}:   ssaop.OpCvt128Dto64F,
+}
 
 // decimalExpandSyms holds the symbols of the decimal expand pass, by name.
 var decimalExpandSyms map[string]*obj.LSym
@@ -5039,6 +5045,10 @@ func softdecimalInit() {
 		"ddiv128": typecheck.LookupRuntimeFunc("ddiv128"),
 		"dmin128": typecheck.LookupRuntimeFunc("dmin128"),
 		"dmax128": typecheck.LookupRuntimeFunc("dmax128"),
+	}
+	for _, name := range []string{"dd64tod128", "dd128tod64", "di64tod128", "du64tod128",
+		"dd128toi64", "dd128tou64", "df32tod128", "df64tod128", "dd128tof32", "dd128tof64"} {
+		decimalExpandSyms[name] = typecheck.LookupRuntimeFunc(name)
 	}
 	initBIDKernelSyms()
 	softDecimalOps = map[opAndType]*obj.LSym{
@@ -5062,18 +5072,6 @@ func softdecimalInit() {
 		{types.TDECIMAL64, types.TUINT64}:  typecheck.LookupRuntimeFunc("dd64tou64"),
 		{types.TDECIMAL64, types.TFLOAT32}: typecheck.LookupRuntimeFunc("dd64tof32"),
 		{types.TDECIMAL64, types.TFLOAT64}: typecheck.LookupRuntimeFunc("dd64tof64"),
-
-		{types.TINT64, types.TDECIMAL128}:   typecheck.LookupRuntimeFunc("di64tod128"),
-		{types.TUINT64, types.TDECIMAL128}:  typecheck.LookupRuntimeFunc("du64tod128"),
-		{types.TFLOAT32, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("df32tod128"),
-		{types.TFLOAT64, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("df64tod128"),
-		{types.TDECIMAL128, types.TINT64}:   typecheck.LookupRuntimeFunc("dd128toi64"),
-		{types.TDECIMAL128, types.TUINT64}:  typecheck.LookupRuntimeFunc("dd128tou64"),
-		{types.TDECIMAL128, types.TFLOAT32}: typecheck.LookupRuntimeFunc("dd128tof32"),
-		{types.TDECIMAL128, types.TFLOAT64}: typecheck.LookupRuntimeFunc("dd128tof64"),
-
-		{types.TDECIMAL64, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dd64tod128"),
-		{types.TDECIMAL128, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dd128tod64"),
 	}
 }
 
@@ -5096,43 +5094,14 @@ func (s *state) softDecimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.
 	return res
 }
 
-// softDecimalCall128 calls the runtime function fn of a decimal128
+// softDecimalCall64 calls the runtime function fn of a decimal64
 // operation, passing decimal arguments and returning a decimal result as
 // BID bit patterns. A decimal value in SSA and in memory is its native
 // encoding XORed with the native encoding of 0E+0, so that all bits clear is
 // the zero value (ir.DecimalDPD says which encoding is native). XORing again
 // here converts between the two, and the runtime converts a native DPD
 // encoding to BID for the kernel. The mask leaves the sign bit alone, so
-// negation needs no conversion. A decimal64 argument or result is that of a
-// conversion between the two decimal types.
-func (s *state) softDecimalCall128(fn *obj.LSym, rt *types.Type, args ...*ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	zero64 := s.constInt64(u64, int64(ir.DecimalZero64()))
-	zero128Hi := s.constInt64(u64, int64(ir.DecimalZero128Hi()))
-	callArgs := make([]*ssa.Value, 0, 2*len(args))
-	for _, a := range args {
-		switch a.Type.Kind() {
-		case types.TDECIMAL64:
-			callArgs = append(callArgs, s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpCopy, u64, a), zero64))
-		case types.TDECIMAL128:
-			hi := s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpDecimal128Hi, u64, a), zero128Hi)
-			callArgs = append(callArgs, hi, s.newValue1(ssaop.OpDecimal128Lo, u64, a))
-		default:
-			callArgs = append(callArgs, a)
-		}
-	}
-	switch rt.Kind() {
-	case types.TDECIMAL64:
-		res := s.rtcall(fn, true, []*types.Type{u64}, callArgs...)
-		return s.newValue1(ssaop.OpCopy, rt, s.newValue2(ssaop.OpXor64, u64, res[0], zero64))
-	case types.TDECIMAL128:
-		res := s.rtcall(fn, true, []*types.Type{u64, u64}, callArgs...)
-		return s.newValue2(ssaop.OpDecimal128Make, rt, res[1], s.newValue2(ssaop.OpXor64, u64, res[0], zero128Hi))
-	}
-	return s.rtcall(fn, true, []*types.Type{rt}, callArgs...)[0]
-}
-
-// softDecimalCall64 is softDecimalCall128 for a decimal64 operation.
+// negation needs no conversion.
 func (s *state) softDecimalCall64(fn *obj.LSym, rt *types.Type, args ...*ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
 	zero64 := s.constInt64(u64, int64(ir.DecimalZero64()))

@@ -406,3 +406,62 @@ func ToUint64(x decimal64) uint64 {
 	// ppc64le:"DCTQPQ" "DSUBQ" "DCTFIXQ" -"CALL"
 	return uint64(x)
 }
+
+// From an integer, UBD is inline: the magnitude is the low word.
+func FromInt128(x int64) decimal128 {
+	// ppc64le:"DCFFIXQ" -"CALL"
+	// arm64:-"CALL"
+	// amd64:-"CALL"
+	// riscv64:"JAL X1, runtime.di64tod128"
+	return decimal128(x)
+}
+
+func FromUint128(x uint64) decimal128 {
+	// ppc64le:"DCFFIXQ" "DADDQ" -"CALL"
+	// arm64:-"CALL"
+	// amd64:-"CALL"
+	// riscv64:"JAL X1, runtime.du64tod128"
+	return decimal128(x)
+}
+
+func FromUint64To64(x uint64) decimal64 {
+	// ppc64le:"DCFFIXQ" "DADDQ" "DRDPQ" -"CALL"
+	return decimal64(x)
+}
+
+func ToInt128(x decimal128) int64 {
+	// ppc64le:"DCTFIXQ" -"CALL"
+	// arm64:"CALL internal/bid.ubdInt64From128"
+	// amd64:"CALL internal/bid.ubdInt64From128"
+	// riscv64:"JAL X1, runtime.dd128toi64"
+	return int64(x)
+}
+
+func WidenCall(x decimal64) decimal128 {
+	// arm64:"CALL internal/bid.ubdWiden128"
+	// amd64:"CALL internal/bid.ubdWiden128"
+	// riscv64:"JAL X1, runtime.dd64tod128"
+	return decimal128(x)
+}
+
+func NarrowCall(x decimal128) decimal64 {
+	// arm64:"CALL internal/bid.ubdNarrowTTE128"
+	// amd64:"CALL internal/bid.ubdNarrowTTE128"
+	// riscv64:"JAL X1, runtime.dd128tod64"
+	return decimal64(x)
+}
+
+func FromFloat128(x float64) decimal128 {
+	// No instruction converts between the radices: a runtime call.
+	// ppc64le:"CALL runtime.df64tod128"
+	// arm64:"CALL runtime.df64tod128"
+	// amd64:"CALL runtime.df64tod128"
+	return decimal128(x)
+}
+
+func ToFloat128(x decimal128) float64 {
+	// ppc64le:"CALL runtime.dd128tof64"
+	// arm64:"CALL runtime.dd128tof64"
+	// amd64:"CALL runtime.dd128tof64"
+	return float64(x)
+}

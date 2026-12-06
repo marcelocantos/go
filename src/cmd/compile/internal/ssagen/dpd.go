@@ -21,9 +21,9 @@ import (
 // (ir.DecimalDPD, linux/ppc64le). There the decimal64 operators and most
 // conversions become the generic DPD ops, which the back end lowers to the
 // decimal floating-point instructions; the rest stay runtime calls
-// (softDecimalOp64, softDecimalCall64, softDecimalCall128). The decimal128
-// operators, comparisons and min and max are generic ops that ssacompile's
-// decimal expand pass turns into the same DPD ops. A DPD op takes
+// (softDecimalOp64, softDecimalCall64). The decimal128 operators,
+// comparisons, min and max, and conversions are generic ops that
+// ssacompile's decimal expand pass turns into the same DPD ops. A DPD op takes
 // and returns native encodings, so the only work around it is the XOR with
 // the zero mask between the memory form and the native encoding, the same
 // XOR the runtime calls have on BID targets;
@@ -46,10 +46,10 @@ import (
 //   - DCTFIX converts a NaN to math.MinInt64, the contract to 0: a select
 //     on the operand's NaN bits.
 //   - DRDPQ keeps the low digits of a decimal128 NaN payload that does not
-//     fit decimal64, the contract makes it zero: dpdNarrow narrows a NaN
-//     in GPRs.
+//     fit decimal64, the contract makes it zero: decimal expand's dpdNarrow
+//     narrows a NaN in GPRs.
 //   - There is no unsigned convert-from-fixed before ISA 3.1: uint64 to
-//     decimal goes through decimal128 (see dpdFromUint64).
+//     decimal goes through decimal128 (see decimal expand's dpdFromUint64).
 //   - Go's min and max are not instructions: dpdMinMax64, and decimal
 //     expand's dpdMinMax128.
 //
@@ -276,42 +276,15 @@ func (s *state) dpdMinMax64(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Va
 	return r
 }
 
-// dpdConv128 converts v from the kind fk to the kind tk, where one of them
-// is decimal128 and the other decimal64 or an integer kind, an integer kind
-// having been widened to TINT64 or TUINT64; smallUnsigned reports that v is
-// an unsigned integer narrower than 64 bits, zero-extended, and so a
-// non-negative int64. tt is the result type, or the 64-bit integer type for
-// an integer result. dpdConv128 returns nil for the
-// conversions that stay runtime calls on a DPD target: those between decimal
-// and binary floating point, which the hardware lacks.
-func (s *state) dpdConv128(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
-	i64 := types.Types[types.TINT64]
-	d128 := types.Types[types.TDECIMAL128]
-	switch {
-	case fk == types.TDECIMAL64 && tk == types.TDECIMAL128:
-		return s.dpdOut128(tt, s.newValue1(ssaop.OpDPDWiden, d128, s.dpdIn64(v)))
-	case fk == types.TDECIMAL128 && tk == types.TDECIMAL64:
-		return s.dpdOut64(tt, s.dpdNarrow(s.dpdIn128(v)))
-	case fk == types.TINT64 || fk == types.TUINT64 && smallUnsigned:
-		v = s.newValue1(ssaop.OpCopy, i64, v)
-		return s.dpdOut128(tt, s.newValue1(ssaop.OpDPDFromInt64To128, d128, v))
-	case fk == types.TUINT64:
-		return s.dpdFromUint64(v, tk, tt)
-	case tk == types.TUINT64 && fk == types.TDECIMAL128:
-		return s.dpdToUint64(s.dpdIn128(v))
-	case tk == types.TINT64 && fk == types.TDECIMAL128:
-		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.
-		n := s.dpdIn128(v)
-		hi, _ := s.dpdWords(n)
-		r := s.newValue1(ssaop.OpDPDToInt64From128, i64, n)
-		return s.newValue3(ssaop.OpCondSelect, i64, s.constInt64(i64, 0), r, s.dpdIsNaN(hi))
-	}
-	return nil
-}
-
-// dpdConv64 is dpdConv128 for the conversions between decimal64 and the
-// integers. The conversions to and from uint64 go through decimal128
-// (dpdToUint64, dpdFromUint64).
+// dpdConv64 converts v from the kind fk to the kind tk, where one of them
+// is decimal64 and the other an integer kind, widened to TINT64 or TUINT64;
+// smallUnsigned reports that v is an unsigned integer narrower than 64
+// bits, zero-extended, and so a non-negative int64. tt is the result type,
+// or the 64-bit integer type for an integer result. It returns nil for the
+// conversions that stay runtime calls on a DPD target: those between
+// decimal and binary floating point, which the hardware lacks. The
+// conversions to and from uint64 go through decimal128, with its generic
+// conversion ops, which the decimal expand pass lowers.
 func (s *state) dpdConv64(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
 	i64 := types.Types[types.TINT64]
 	d128 := types.Types[types.TDECIMAL128]
@@ -320,9 +293,12 @@ func (s *state) dpdConv64(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, t
 		v = s.newValue1(ssaop.OpCopy, i64, v)
 		return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDFromInt64, types.Types[types.TUINT64], v))
 	case fk == types.TUINT64:
-		return s.dpdFromUint64(v, tk, tt)
+		// Exact in decimal128, then narrowed, which rounds once.
+		return s.newValue1(ssaop.OpCvt128Dto64D, tt, s.newValue1(ssaop.OpCvtUint64to128D, d128, v))
 	case tk == types.TUINT64 && fk == types.TDECIMAL64:
-		return s.dpdToUint64(s.newValue1(ssaop.OpDPDWiden, d128, s.dpdIn64(v)))
+		// Widened first: the subtraction of 2^63 the conversion makes is
+		// exact in decimal128, and would round in decimal64.
+		return s.newValue1(ssaop.OpCvt128DtoUint64, tt, s.newValue1(ssaop.OpCvt64Dto128D, d128, v))
 	case tk == types.TINT64 && fk == types.TDECIMAL64:
 		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.
 		hi := s.dpdIn64(v)
@@ -332,86 +308,10 @@ func (s *state) dpdConv64(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, t
 	return nil
 }
 
-// dpdToUint64 converts the native decimal128 x to
-// uint64, toward zero, as internal/bid's Uint64From128 does: 0 for a NaN,
-// -Inf and a value below 0 once truncated, math.MaxUint64 for +Inf and a
-// value of 2^64 or more. POWER has no unsigned DFP Convert To Fixed before
-// ISA 3.1, so the value t truncated toward zero (DRINTNQ) and t - 2^63
-// (DSUBQ) are each converted to int64 with DCTFIXQ, which saturates and
-// gives math.MinInt64 for a NaN: a non-negative second is t at or above
-// 2^63, offset (and saturated at math.MaxUint64 with it), and otherwise a
-// non-negative first is t below 2^63. The subtraction is exact for every
-// t below 2^64, an integer of at most 20 digits; a decimal64 is widened
-// to decimal128 first, where its subtraction would round.
-func (s *state) dpdToUint64(x *ssa.Value) *ssa.Value {
-	u64, i64 := types.Types[types.TUINT64], types.Types[types.TINT64]
-	d128 := types.Types[types.TDECIMAL128]
-	boolT := types.Types[types.TBOOL]
-	t := s.newValue1I(ssaop.OpDPDRoundToIntegral128, d128, int64(dpdIntegralRMC[bid.RoundTowardZero]), x)
-	two63, _ := bid.Pack128(false, bid.Uint128{Lo: 1 << 63}, 0)
-	two63 = bid.DPDFromBID128(two63)
-	sub := s.newValue2(ssaop.OpDPDSub128, d128, t, s.dpdConst128(two63.Hi, two63.Lo))
-	a := s.newValue1(ssaop.OpDPDToInt64From128, i64, t)
-	b := s.newValue1(ssaop.OpDPDToInt64From128, i64, sub)
-	zero := s.constInt64(i64, 0)
-	low := s.newValue3(ssaop.OpCondSelect, i64, a, zero, s.newValue2(ssaop.OpLeq64, boolT, zero, a))
-	high := s.newValue2(ssaop.OpOr64, u64, s.newValue1(ssaop.OpCopy, u64, b), s.constInt64(u64, -1<<63))
-	return s.newValue3(ssaop.OpCondSelect, u64, high, s.newValue1(ssaop.OpCopy, u64, low), s.newValue2(ssaop.OpLeq64, boolT, zero, b))
-}
-
-// dpdFromUint64 converts the uint64 x to the decimal kind tk. It converts x
-// as an int64 to decimal128, exactly, and adds 2^64 when the int64 is
-// negative: the sum x is exact in decimal128 and keeps the exponent 0 the
-// contract gives, since the addend is 18446744073709551616E+0 or 0E+0. For
-// decimal64 the exact decimal128 is then narrowed, which rounds once.
-func (s *state) dpdFromUint64(x *ssa.Value, tk types.Kind, tt *types.Type) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	i64 := types.Types[types.TINT64]
-	d128 := types.Types[types.TDECIMAL128]
-	a := s.newValue1(ssaop.OpDPDFromInt64To128, d128, s.newValue1(ssaop.OpCopy, i64, x))
-	two64, _ := bid.Pack128(false, bid.Uint128{Hi: 1}, 0)
-	two64 = bid.DPDFromBID128(two64)
-	// mask is all ones when x ≥ 2^63, and selects between 2^64 and 0E+0.
-	mask := s.newValue2(ssaop.OpRsh64x64, i64, s.newValue1(ssaop.OpCopy, i64, x), s.constInt64(u64, 63))
-	mask = s.newValue1(ssaop.OpCopy, u64, mask)
-	ch := s.newValue2(ssaop.OpXor64, u64, s.dpdMask128(),
-		s.newValue2(ssaop.OpAnd64, u64, mask, s.constInt64(u64, int64(two64.Hi^bid.DPDZero128Hi))))
-	cl := s.newValue2(ssaop.OpAnd64, u64, mask, s.constInt64(u64, int64(two64.Lo)))
-	sum := s.newValue2(ssaop.OpDPDAdd128, d128, a, s.dpdMake(ch, cl))
-	if tk == types.TDECIMAL128 {
-		return s.dpdOut128(tt, sum)
-	}
-	return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDNarrow, u64, sum)) // never a NaN
-}
-
-// dpdNarrow converts the native decimal128 x to
-// decimal64, as internal/bid's Narrow does. DRDPQ does all of it but for a
-// NaN whose payload is 10^15 or more, which the contract makes zero and
-// decNumber, and so QEMU, truncates to its low 15 digits instead. A NaN is
-// therefore narrowed here, in GPRs, whatever the hardware does with it: the
-// result has the operand's sign, the quiet NaN's combination field, no
-// reserved bits, and the payload's low five declets if the other six are
-// zero, which they are exactly when the payload is below 10^15 (no declet
-// but 0 encodes the digits 000).
-func (s *state) dpdNarrow(x *ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	boolT := types.Types[types.TBOOL]
-	c := func(x uint64) *ssa.Value { return s.constInt64(u64, int64(x)) }
-	hi, lo := s.dpdWords(x)
-	r := s.newValue1(ssaop.OpDPDNarrow, u64, x)
-	high := s.newValue2(ssaop.OpOr64, u64,
-		s.newValue2(ssaop.OpAnd64, u64, hi, c(1<<46-1)),
-		s.newValue2(ssaop.OpRsh64Ux64, u64, lo, c(50)))
-	small := s.newValue2(ssaop.OpEq64, boolT, high, c(0))
-	payload := s.newValue3(ssaop.OpCondSelect, u64, s.newValue2(ssaop.OpAnd64, u64, lo, c(1<<50-1)), c(0), small)
-	nan := s.newValue2(ssaop.OpOr64, u64, s.newValue2(ssaop.OpAnd64, u64, hi, c(bid.SignMask64)), c(bid.NaN64))
-	nan = s.newValue2(ssaop.OpOr64, u64, nan, payload)
-	return s.newValue3(ssaop.OpCondSelect, u64, nan, r, s.dpdIsNaN(hi))
-}
-
 // DecimalConvCalls reports whether the conversion from the type from to the
 // type to calls the runtime: whether it involves a decimal type and is not
-// one that dpdConv128 or dpdConv64 lowers on a DPD target.
+// one that the DPD instructions do on a DPD target (dpdConv64, and decimal
+// expand's dpdConv128).
 func DecimalConvCalls(from, to *types.Type) bool {
 	if !from.IsDecimal() && !to.IsDecimal() {
 		return false

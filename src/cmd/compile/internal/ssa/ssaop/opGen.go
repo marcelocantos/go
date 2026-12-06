@@ -7082,6 +7082,16 @@ const (
 	OpDiv128D
 	OpMin128D
 	OpMax128D
+	OpCvt64Dto128D
+	OpCvt128Dto64D
+	OpCvtInt64to128D
+	OpCvtUint64to128D
+	OpCvt128DtoInt64
+	OpCvt128DtoUint64
+	OpCvt32Fto128D
+	OpCvt64Fto128D
+	OpCvt128Dto32F
+	OpCvt128Dto64F
 	OpEq128D
 	OpLess128D
 	OpLeq128D
@@ -114755,6 +114765,56 @@ var OpcodeTable = [...]OpInfo{
 	{
 		Name:    "Max128D",
 		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt64Dto128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128Dto64D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "CvtInt64to128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "CvtUint64to128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128DtoInt64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128DtoUint64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt32Fto128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt64Fto128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128Dto32F",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128Dto64F",
+		ArgLen:  1,
 		Generic: true,
 	},
 	{

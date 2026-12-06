@@ -244,6 +244,19 @@ var genericOps = []opData{
 	// one totalOrder chooses.
 	{name: "Min128D", argLength: 2}, // min(arg0, arg1)
 	{name: "Max128D", argLength: 2}, // max(arg0, arg1)
+	// Conversions of decimal128, expanded per target by the decimal expand
+	// pass. To an integer: toward zero, 0 for a NaN, saturated; otherwise
+	// rounded ties to even.
+	{name: "Cvt64Dto128D", argLength: 1},    // decimal64 to decimal128
+	{name: "Cvt128Dto64D", argLength: 1},    // decimal128 to decimal64
+	{name: "CvtInt64to128D", argLength: 1},  // int64 to decimal128
+	{name: "CvtUint64to128D", argLength: 1}, // uint64 to decimal128
+	{name: "Cvt128DtoInt64", argLength: 1},  // decimal128 to int64
+	{name: "Cvt128DtoUint64", argLength: 1}, // decimal128 to uint64
+	{name: "Cvt32Fto128D", argLength: 1},    // float32 to decimal128
+	{name: "Cvt64Fto128D", argLength: 1},    // float64 to decimal128
+	{name: "Cvt128Dto32F", argLength: 1},    // decimal128 to float32
+	{name: "Cvt128Dto64F", argLength: 1},    // decimal128 to float64
 
 	// decimal128 comparisons, expanded per target by the decimal expand
 	// pass. x != y is Not (Eq128D x y); x > y and x >= y swap the operands.
