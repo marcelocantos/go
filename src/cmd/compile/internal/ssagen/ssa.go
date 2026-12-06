@@ -1997,6 +1997,17 @@ func (s *state) stmt(n ir.Node) {
 			}
 			break
 		}
+		// The result of an inlined call that returns a constant, such
+		// as unsafe.Sizeof(x) == 8 in a shaped generic function: only
+		// the branch taken is built. (stmt has run n's init.)
+		if val, ok := inlinedConstCond(n); ok {
+			if val {
+				s.stmtList(n.Body)
+			} else {
+				s.stmtList(n.Else)
+			}
+			break
+		}
 
 		bEnd := s.f.NewBlock(block.BlockPlain)
 		var likely int8
@@ -4623,6 +4634,70 @@ func (s *state) ternary(cond, x, y *ssa.Value) *ssa.Value {
 // if cond is true and no if cond is false.
 // This function is intended to handle && and || better than just calling
 // s.expr(cond) and branching on the result.
+// inlinedConstCond reports the value of the condition of the if n when it
+// is a name that n's init declares and assigns exactly once, a boolean
+// constant, unconditionally, and whose address is not taken: the result of
+// an inlined call that returns a constant, which walk leaves as the
+// condition with the inlined body in n's init. Declared there, the name is
+// assigned nowhere before the condition but in the init.
+func inlinedConstCond(n *ir.IfStmt) (val, ok bool) {
+	name, isName := n.Cond.(*ir.Name)
+	if !isName || name.Addrtaken() || len(n.Cond.Init()) != 0 {
+		return false, false
+	}
+	declared, sets := false, 0
+	for _, init := range n.Init() {
+		ir.Visit(init, func(x ir.Node) {
+			switch x := x.(type) {
+			case *ir.Decl:
+				declared = declared || x.X == name
+			case *ir.AssignStmt:
+				if x.X == name {
+					sets++
+				}
+			case *ir.AssignListStmt:
+				for _, l := range x.Lhs {
+					if l == name {
+						sets++
+					}
+				}
+			case *ir.AssignOpStmt:
+				if x.X == name {
+					sets++
+				}
+			case *ir.RangeStmt:
+				if x.Key == name || x.Value == name {
+					sets++
+				}
+			}
+		})
+	}
+	if !declared || sets != 1 {
+		return false, false
+	}
+	// The assignment must run whenever the condition does: a statement of
+	// the init, or of a block there.
+	var rhs ir.Node
+	var find func(list ir.Nodes)
+	find = func(list ir.Nodes) {
+		for _, st := range list {
+			switch st := st.(type) {
+			case *ir.BlockStmt:
+				find(st.List)
+			case *ir.AssignStmt:
+				if st.X == name {
+					rhs = st.Y
+				}
+			}
+		}
+	}
+	find(n.Init())
+	if rhs == nil || !ir.IsConst(rhs, constant.Bool) {
+		return false, false
+	}
+	return ir.BoolVal(rhs), true
+}
+
 func (s *state) condBranch(cond ir.Node, yes, no *ssa.Block, likely int8) {
 	switch cond.Op() {
 	case ir.OANDAND:
