@@ -15,14 +15,45 @@ func TotalOrder[D Decimal](x, y D) bool {
 	if is64(x) {
 		return bid.TotalOrder64(BID64bits(decimal64(x)), BID64bits(decimal64(y)))
 	}
-	return bid.UBDTotalOrder128(ubdWords(decimal128(x)), ubdWords(decimal128(y)))
+	return totalOrder128(decimal128(x), decimal128(y))
+}
+
+// The decimal128 total order: on DPD, DFP Compare Unordered, Test Exponent
+// and Test Data Class (internal/bid's dpd_class.go), and on UBD, the UBD
+// order.
+func totalOrder128(x, y decimal128) bool {
+	if bid.NativeDPD {
+		return bid.DPDTotalOrder128(dpdWords(x), dpdWords(y))
+	}
+	return bid.UBDTotalOrder128(ubdWords(x), ubdWords(y))
+}
+
+func totalCompare128(x, y decimal128) int {
+	if bid.NativeDPD {
+		return bid.DPDTotalCompare128(dpdWords(x), dpdWords(y))
+	}
+	return bid.UBDTotalCompare128(ubdWords(x), ubdWords(y))
+}
+
+func totalOrderMag128(x, y decimal128) bool {
+	if bid.NativeDPD {
+		return bid.DPDTotalOrderMag128(dpdWords(x), dpdWords(y))
+	}
+	return bid.UBDTotalOrderMag128(ubdWords(x), ubdWords(y))
+}
+
+func totalCompareMag128(x, y decimal128) int {
+	if bid.NativeDPD {
+		return bid.DPDTotalCompareMag128(dpdWords(x), dpdWords(y))
+	}
+	return bid.UBDTotalCompareMag128(ubdWords(x), ubdWords(y))
 }
 
 // TotalCompare returns -1, 0 or +1 as x precedes, is, or follows y in the
 // total order.
 func TotalCompare[D Decimal](x, y D) int {
 	if !is64(x) {
-		return bid.UBDTotalCompare128(ubdWords(decimal128(x)), ubdWords(decimal128(y)))
+		return totalCompare128(decimal128(x), decimal128(y))
 	}
 	xy, yx := TotalOrder(x, y), TotalOrder(y, x)
 	switch {
@@ -38,7 +69,7 @@ func TotalCompare[D Decimal](x, y D) int {
 // magnitude of y in the total order: TotalOrder(Abs(x), Abs(y)).
 func TotalOrderMag[D Decimal](x, y D) bool {
 	if !is64(x) {
-		return bid.UBDTotalOrderMag128(ubdWords(decimal128(x)), ubdWords(decimal128(y)))
+		return totalOrderMag128(decimal128(x), decimal128(y))
 	}
 	return TotalOrder(Abs(x), Abs(y))
 }
@@ -47,7 +78,7 @@ func TotalOrderMag[D Decimal](x, y D) bool {
 // follows the magnitude of y in the total order: TotalCompare(Abs(x), Abs(y)).
 func TotalCompareMag[D Decimal](x, y D) int {
 	if !is64(x) {
-		return bid.UBDTotalCompareMag128(ubdWords(decimal128(x)), ubdWords(decimal128(y)))
+		return totalCompareMag128(decimal128(x), decimal128(y))
 	}
 	return TotalCompare(Abs(x), Abs(y))
 }

@@ -58,6 +58,8 @@ func TestDPDClass128(t *testing.T) {
 			got, want bool
 		}{
 			{"IsFinite", bid.DPDIsFinite128(x), bid.UBDIsFinite128(u)},
+			{"IsInf", bid.DPDIsInf128(x), u.Hi>>59 == bid.UBDInfTag},
+			{"Signbit", bid.DPDSignbit128(x), u.Hi&bid.UBDSignHi != 0},
 			{"IsNaN", bid.DPDIsNaN128(x), u.Hi>>59 == bid.UBDNaNTag},
 			{"IsSignaling", bid.DPDIsSignaling128(x), u.Hi>>58 == bid.UBDSNaNTag},
 			{"IsZero", bid.DPDIsZero128(x), bid.UBDIsZero128(u)},
@@ -72,6 +74,7 @@ func TestDPDClass128(t *testing.T) {
 			t.Fatalf("DPDClass128(%#016x%016x) = %d, want %d", x.Hi, x.Lo, got, want)
 		}
 		y := xs[(i*7+3)%len(xs)]
+		checkTotalOrder128(t, x, y)
 		if got, want := bid.DPDSameQuantum128(x, y), bid.UBDSameQuantum128(u, ubd(y)); got != want {
 			t.Fatalf("DPDSameQuantum128(%#016x%016x, %#016x%016x) = %v, want %v", x.Hi, x.Lo, y.Hi, y.Lo, got, want)
 		}
@@ -89,7 +92,37 @@ func TestDPDClass128(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d operands", len(xs))
+	// Every pair of a set with equal values in several encodings: cohort
+	// members, zeros of both signs at several exponents, infinities and
+	// NaNs of both kinds, signs and some payloads.
+	var es []bid.Uint128
+	for _, v := range []struct {
+		c    uint64
+		e, n int // c × 10^e, then n more members of its cohort
+	}{{1, 0, 3}, {0, 0, 2}, {0, bid.MinExp128, 0}, {0, bid.MaxExp128, 0}, {7, -3, 2}, {12, 5, 1}, {1, bid.MinExp128, 0}} {
+		c, e := bid.Uint128{Lo: v.c}, v.e
+		for range v.n + 1 {
+			for _, neg := range []bool{false, true} {
+				b, _ := bid.Pack128(neg, c, e)
+				es = append(es, bid.DPDFromBID128(b))
+			}
+			c, e = mul10u128(c), e-1
+		}
+	}
+	for _, hi := range []uint64{bid.Inf128Hi, bid.NaN128Hi, bid.SNaN128Hi} {
+		for _, lo := range []uint64{0, 1, 0x3FF} {
+			if hi == bid.Inf128Hi && lo != 0 {
+				continue
+			}
+			es = append(es, bid.Uint128{Hi: hi, Lo: lo}, bid.Uint128{Hi: hi | bid.SignMask128Hi, Lo: lo})
+		}
+	}
+	for _, x := range es {
+		for _, y := range es {
+			checkTotalOrder128(t, x, y)
+		}
+	}
+	t.Logf("%d operands, %d total-order pairs", len(xs), len(es)*len(es))
 }
 
 func pow10u128(k int) bid.Uint128 {
@@ -117,4 +150,29 @@ func sub1(x bid.Uint128) bid.Uint128 {
 		return bid.Uint128{Hi: x.Hi - 1, Lo: ^uint64(0)}
 	}
 	return bid.Uint128{Hi: x.Hi, Lo: x.Lo - 1}
+}
+
+// checkTotalOrder128 checks the DPD total-order functions on x and y
+// against the UBD ones.
+func checkTotalOrder128(t *testing.T, x, y bid.Uint128) {
+	t.Helper()
+	ubd := func(x bid.Uint128) bid.UBD128 { u := bid.UBDFromDPD128(x); return bid.UBD128{Lo: u.Lo, Hi: u.Hi} }
+	u, v := ubd(x), ubd(y)
+	for _, c := range []struct {
+		name      string
+		got, want int
+	}{
+		{"TotalCompare", bid.DPDTotalCompare128(x, y), bid.UBDTotalCompare128(u, v)},
+		{"TotalCompareMag", bid.DPDTotalCompareMag128(x, y), bid.UBDTotalCompareMag128(u, v)},
+	} {
+		if c.got != c.want {
+			t.Fatalf("DPD%s128(%#016x%016x, %#016x%016x) = %d, want %d", c.name, x.Hi, x.Lo, y.Hi, y.Lo, c.got, c.want)
+		}
+	}
+	if got, want := bid.DPDTotalOrder128(x, y), bid.UBDTotalOrder128(u, v); got != want {
+		t.Fatalf("DPDTotalOrder128(%#016x%016x, %#016x%016x) = %v, want %v", x.Hi, x.Lo, y.Hi, y.Lo, got, want)
+	}
+	if got, want := bid.DPDTotalOrderMag128(x, y), bid.UBDTotalOrderMag128(u, v); got != want {
+		t.Fatalf("DPDTotalOrderMag128(%#016x%016x, %#016x%016x) = %v, want %v", x.Hi, x.Lo, y.Hi, y.Lo, got, want)
+	}
 }

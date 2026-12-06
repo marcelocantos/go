@@ -7254,6 +7254,8 @@ const (
 	OpDPDQuantize128
 	OpDPDTestDataClass128
 	OpDPDSameQuantum128
+	OpDPDTestSign128
+	OpDPDExpLess128
 	OpDPDInsertExp128
 	OpStringMake
 	OpStringPtr
@@ -115628,6 +115630,17 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "DPDSameQuantum128",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDTestSign128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDExpLess128",
 		ArgLen:  4,
 		Generic: true,
 	},

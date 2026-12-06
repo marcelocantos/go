@@ -223,6 +223,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	for fn, dcm := range map[string]int8{
 		"DPDIsZero128": 0x20, "DPDIsSubnormal128": 0x10, "DPDIsNormal128": 0x08,
 		"DPDIsNaN128": 0x03, "DPDIsSignaling128": 0x01,
+		"DPDIsInf128": 0x04, "DPDIsFinite128": 0x38,
 	} {
 		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdTestDataClass(args[0], dcm)
@@ -231,6 +232,16 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	add("internal/bid", "DPDSameQuantum128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdSameQuantum(args[0], args[1])
 	}, sys.ArchPPC64LE)
+	add("internal/bid", "DPDSignbit128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.dpdTestSign(args[0], 0x04) // IsInf's mask, so that IsInf(x, ±1) is one test
+	}, sys.ArchPPC64LE)
+	for fn, op := range map[string]ssaop.Op{
+		"dpdLess128": ssaop.OpDPDLess128, "dpdEqual128": ssaop.OpDPDEq128, "dpdExpLess128": ssaop.OpDPDExpLess128,
+	} {
+		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+			return s.dpdCompare2(op, args[0], args[1])
+		}, sys.ArchPPC64LE)
+	}
 	add("internal/bid", "dpdQuantumFinite128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdQuantumFinite(n.Type(), args[0])
 	}, sys.ArchPPC64LE)

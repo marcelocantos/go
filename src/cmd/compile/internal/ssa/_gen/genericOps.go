@@ -594,6 +594,13 @@ var genericOps = []opData{
 	// Whether decimal128 (arg0, arg1) and (arg2, arg3) have the same
 	// quantum: both finite with one exponent, both infinities or both NaNs.
 	{name: "DPDSameQuantum128", argLength: 4, typ: "Bool"},
+	// Whether decimal128 (arg0, arg1) is negative, as DFP Test Data Class
+	// reports with any mask (auxint): with the mask of another test of
+	// the same operand the two are one instruction.
+	{name: "DPDTestSign128", argLength: 2, aux: "Int8", typ: "Bool"},
+	// Whether decimal128 (arg0, arg1) and (arg2, arg3) are finite and the
+	// exponent of the first is less than the exponent of the second.
+	{name: "DPDExpLess128", argLength: 4, typ: "Bool"},
 	// The finite decimal128 (arg2, arg3), a coefficient of 1, at the
 	// exponent of the finite decimal128 (arg0, arg1).
 	{name: "DPDInsertExp128", argLength: 4, typ: "(UInt64,UInt64)"},

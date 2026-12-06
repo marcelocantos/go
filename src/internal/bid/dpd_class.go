@@ -13,11 +13,13 @@ import "math/bits"
 // to UBD and back. Each takes the canonical encoding that every stored
 // decimal128 is, and returns, bit for bit, what the UBD version gives on
 // UBDFromDPD128(x), converted back with DPDFromUBD128. On ppc64le the
-// compiler replaces DPDIsNaN128, DPDIsSignaling128, DPDIsZero128,
-// DPDIsSubnormal128, DPDIsNormal128 and DPDSameQuantum128 with DFP Test
-// Data Class and DFP Test Exponent, and
-// dpdQuantumFinite128 with DFP Extract and Insert Biased Exponent
-// (cmd/compile/internal/ssagen's dpd.go); their bodies here define them.
+// compiler replaces the predicates DPDIsFinite128, DPDIsInf128,
+// DPDIsNaN128, DPDIsSignaling128, DPDIsZero128, DPDIsSubnormal128,
+// DPDIsNormal128 and DPDSignbit128 with DFP Test Data Class,
+// DPDSameQuantum128 and dpdExpLess128 with DFP Test Exponent, dpdLess128
+// and dpdEqual128 with DFP Compare Unordered, and dpdQuantumFinite128 with
+// DFP Extract and Insert Biased Exponent (cmd/compile/internal/ssagen's
+// dpd.go); their bodies here define them.
 //
 // A DPD high word holds the sign in bit 63, the 5-bit combination field in
 // bits 62 to 58 (11110 an infinity, 11111 a NaN, with bit 57 the signaling
@@ -33,6 +35,12 @@ func dpdIsSpecial128(hi uint64) bool { return hi>>59&0xF == 0xF }
 // DPDIsFinite128 reports whether x is neither an infinity nor a NaN
 // (isFinite).
 func DPDIsFinite128(x Uint128) bool { return !dpdIsSpecial128(x.Hi) }
+
+// DPDIsInf128 reports whether x is an infinity of either sign.
+func DPDIsInf128(x Uint128) bool { return x.Hi>>58&0x1F == 0x1E }
+
+// DPDSignbit128 reports whether the sign of x is negative.
+func DPDSignbit128(x Uint128) bool { return x.Hi&SignMask128Hi != 0 }
 
 // DPDIsNaN128 reports whether x is a NaN.
 func DPDIsNaN128(x Uint128) bool { return x.Hi>>58&0x1F == 0x1F }
@@ -194,4 +202,74 @@ func DPDNaNWithPayload128(p Uint128, signaling bool) Uint128 {
 	u := UBDFromDPD128(p)
 	r := UBDNaNWithPayload128(UBD128{Lo: u.Lo, Hi: u.Hi}, signaling)
 	return DPDFromUBD128(Uint128{Hi: r.Hi, Lo: r.Lo})
+}
+
+// dpdUBD returns the UBD encoding of the DPD x.
+func dpdUBD(x Uint128) UBD128 {
+	u := UBDFromDPD128(x)
+	return UBD128{Lo: u.Lo, Hi: u.Hi}
+}
+
+// dpdLess128 reports whether the value of x is less than the value of y,
+// neither a NaN.
+func dpdLess128(x, y Uint128) bool { return UBDLess128(dpdUBD(x), dpdUBD(y)) }
+
+// dpdEqual128 reports whether x and y have the same value, neither a NaN.
+func dpdEqual128(x, y Uint128) bool { return UBDEqual128(dpdUBD(x), dpdUBD(y)) }
+
+// dpdExpLess128 reports whether x and y are finite and the exponent of x
+// is less than the exponent of y.
+func dpdExpLess128(x, y Uint128) bool {
+	return !dpdIsSpecial128(x.Hi) && !dpdIsSpecial128(y.Hi) && dpdExp128(x) < dpdExp128(y)
+}
+
+// DPDTotalCompare128 returns -1, 0 or +1 as x precedes, is, or follows y in
+// the total order of IEEE 754-2019 clause 5.10, as UBDTotalCompare128 does:
+// the sign first, then the magnitude, reversed for a negative sign.
+func DPDTotalCompare128(x, y Uint128) int {
+	xneg, yneg := DPDSignbit128(x), DPDSignbit128(y)
+	if xneg != yneg {
+		if xneg {
+			return -1
+		}
+		return 1
+	}
+	c := dpdTotalCompareMag128(x, y)
+	if xneg {
+		return -c
+	}
+	return c
+}
+
+// DPDTotalOrder128 is totalOrder: whether x precedes or is y in the total
+// order.
+func DPDTotalOrder128(x, y Uint128) bool { return DPDTotalCompare128(x, y) <= 0 }
+
+// DPDTotalCompareMag128 is DPDTotalCompare128 on the magnitudes of x and y.
+func DPDTotalCompareMag128(x, y Uint128) int { return dpdTotalCompareMag128(x, y) }
+
+// DPDTotalOrderMag128 is totalOrderMag: totalOrder(abs(x), abs(y)).
+func DPDTotalOrderMag128(x, y Uint128) bool { return dpdTotalCompareMag128(x, y) <= 0 }
+
+// dpdTotalCompareMag128 orders the magnitudes of x and y: two numbers by
+// value, then members of one cohort by exponent, the smaller first, and an
+// infinity is the infinity. A NaN, ordered by its kind and payload, takes
+// the UBD order, as no instruction reads a payload as an integer.
+func dpdTotalCompareMag128(x, y Uint128) int {
+	x.Hi &^= SignMask128Hi
+	y.Hi &^= SignMask128Hi
+	if DPDIsNaN128(x) || DPDIsNaN128(y) {
+		return ubdTotalCompareMag128(dpdUBD(x), dpdUBD(y))
+	}
+	switch {
+	case dpdLess128(x, y):
+		return -1
+	case !dpdEqual128(x, y):
+		return 1
+	case dpdExpLess128(x, y):
+		return -1
+	case DPDSameQuantum128(x, y):
+		return 0
+	}
+	return 1
 }

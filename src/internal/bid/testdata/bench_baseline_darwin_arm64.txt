@@ -2254,3 +2254,58 @@ BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6513007	        18.33 ns/op	 
 BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6593209	        18.38 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6786082	        18.30 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6818197	        18.45 ns/op	       0 B/op	       0 allocs/op
+# The DPDIsInf, DPDSignbit, DPDTotalCompare, DPDTotalOrder,
+# DPDTotalCompareMag and DPDTotalOrderMag rows were added later, with the
+# same command restricted to them (-test.bench 'BenchmarkKernel/DPD(IsInf|
+# Signbit|TotalCompare|TotalOrder|TotalCompareMag|TotalOrderMag)/128/mixed$',
+# one pattern), on 2026-12-05 on the same machine at load 5.41 3.09 2.38 at
+# the start and 4.73 3.02 2.36 at the end, on the tree of the commit that
+# adds them; the lines below are that output unedited.
+BenchmarkKernel/DPDIsInf/128/mixed-12         	275171817	         0.4393 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	274854528	         0.4420 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	274981281	         0.4481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	278549914	         0.4405 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	278380826	         0.4377 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	268750978	         0.4427 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	279783866	         0.4406 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	276966483	         0.4381 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	341383507	         0.3542 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	329909005	         0.3626 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	329591852	         0.3620 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	340616373	         0.3586 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	342339964	         0.3674 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	340233697	         0.3566 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	339618242	         0.3563 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	333836796	         0.3554 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3826600	        32.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3790804	        32.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3689994	        32.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3817016	        32.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3832329	        31.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3713569	        32.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3857672	        31.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3792692	        31.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3839569	        31.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3909601	        31.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3858386	        32.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3813235	        31.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3910705	        31.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3839293	        32.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3849788	        31.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3831116	        32.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4143717	        29.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4235568	        28.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4192340	        29.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4288425	        29.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4111190	        29.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4145589	        29.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4255092	        29.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4224837	        29.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4154872	        29.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4194270	        29.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4052775	        29.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4052182	        29.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4188718	        29.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4067761	        29.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4130926	        29.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4184282	        29.23 ns/op	       0 B/op	       0 allocs/op

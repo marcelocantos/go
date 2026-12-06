@@ -181,6 +181,9 @@ func IsNaN[D Decimal](x D) bool {
 // If sign < 0, IsInf reports whether x is negative infinity.
 // If sign == 0, IsInf reports whether x is either infinity.
 func IsInf[D Decimal](x D, sign int) bool {
+	if bid.NativeDPD && !is64(x) {
+		return isInf128(decimal128(x), sign) // DFP Test Data Class on ppc64le
+	}
 	t := *signWord(&x)
 	if bid.NativeUBD128 && !is64(x) {
 		return t>>59 == bid.UBDInfTag && (sign == 0 || (sign > 0) != (t&bid.UBDSignHi != 0))
@@ -257,7 +260,22 @@ func signalingNaNWithPayload128(x decimal128) decimal128 {
 }
 
 // Signbit reports whether x is negative or negative zero.
-func Signbit[D Decimal](x D) bool { return *signWord(&x)&signMask(x) != 0 }
+func Signbit[D Decimal](x D) bool {
+	if bid.NativeDPD && !is64(x) {
+		return signbit128(decimal128(x)) // DFP Test Data Class on ppc64le
+	}
+	return *signWord(&x)&signMask(x) != 0
+}
+
+// isInf128 and signbit128 are IsInf and Signbit of a decimal128 stored as
+// DPD, where the DFP test instructions give both (bid.DPDIsInf128,
+// bid.DPDSignbit128).
+func isInf128(x decimal128, sign int) bool {
+	w := dpdWords(x)
+	return bid.DPDIsInf128(w) && (sign == 0 || (sign > 0) != bid.DPDSignbit128(w))
+}
+
+func signbit128(x decimal128) bool { return bid.DPDSignbit128(dpdWords(x)) }
 
 // signMask returns the sign bit of D's stored sign word.
 func signMask[D Decimal](x D) uint64 {

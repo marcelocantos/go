@@ -546,3 +546,18 @@ func (s *state) dpdQuantumFinite(t *types.Type, x *ssa.Value) *ssa.Value {
 	v.AddArgs(hi, lo)
 	return v
 }
+
+// dpdTestSign is the LT bit of DTSTDCQ with the mask dcm: whether the
+// Uint128 x is negative.
+func (s *state) dpdTestSign(x *ssa.Value, dcm int8) *ssa.Value {
+	hi, lo := s.dpdWordsOf(x)
+	return s.newValue2I(ssaop.OpDPDTestSign128, types.Types[types.TBOOL], int64(dcm), hi, lo)
+}
+
+// dpdCompare2 is op, a DCMPUQ or DTSTEXQ comparison, on the Uint128s x
+// and y.
+func (s *state) dpdCompare2(op ssaop.Op, x, y *ssa.Value) *ssa.Value {
+	xh, xl := s.dpdWordsOf(x)
+	yh, yl := s.dpdWordsOf(y)
+	return s.newValue4(op, types.Types[types.TBOOL], xh, xl, yh, yl)
+}

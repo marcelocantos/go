@@ -218,6 +218,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDEq128(v)
 	case ssaop.OpDPDEq64:
 		return rewriteValue_OpDPDEq64(v)
+	case ssaop.OpDPDExpLess128:
+		return rewriteValue_OpDPDExpLess128(v)
 	case ssaop.OpDPDFromInt64:
 		return rewriteValue_OpDPDFromInt64(v)
 	case ssaop.OpDPDFromInt64To128:
@@ -257,6 +259,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDSub64(v)
 	case ssaop.OpDPDTestDataClass128:
 		return rewriteValue_OpDPDTestDataClass128(v)
+	case ssaop.OpDPDTestSign128:
+		return rewriteValue_OpDPDTestSign128(v)
 	case ssaop.OpDPDToInt64:
 		return rewriteValue_OpDPDToInt64(v)
 	case ssaop.OpDPDToInt64From128:
@@ -1972,6 +1976,26 @@ func rewriteValue_OpDPDEq64(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDPDExpLess128(v *ssa.Value) bool {
+	v_3 := v.Args[3]
+	v_2 := v.Args[2]
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	// match: (DPDExpLess128 xh xl yh yl)
+	// result: (LessThan (LoweredDTSTEXQ xh xl yh yl))
+	for {
+		xh := v_0
+		xl := v_1
+		yh := v_2
+		yl := v_3
+		v.Reset(ssaop.OpPPC64LessThan)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64LoweredDTSTEXQ, types.TypeFlags)
+		v0.AddArg4(xh, xl, yh, yl)
+		v.AddArg(v0)
+		return true
+	}
+}
 func rewriteValue_OpDPDFromInt64(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
@@ -2144,6 +2168,24 @@ func rewriteValue_OpDPDTestDataClass128(v *ssa.Value) bool {
 		hi := v_0
 		lo := v_1
 		v.Reset(ssaop.OpPPC64Equal)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64LoweredDTSTDCQ, types.TypeFlags)
+		v0.AuxInt = ssa.Int8ToAuxInt(m)
+		v0.AddArg2(hi, lo)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDTestSign128(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	// match: (DPDTestSign128 [m] hi lo)
+	// result: (LessThan (LoweredDTSTDCQ [m] hi lo))
+	for {
+		m := ssa.AuxIntToInt8(v.AuxInt)
+		hi := v_0
+		lo := v_1
+		v.Reset(ssaop.OpPPC64LessThan)
 		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64LoweredDTSTDCQ, types.TypeFlags)
 		v0.AuxInt = ssa.Int8ToAuxInt(m)
 		v0.AddArg2(hi, lo)
