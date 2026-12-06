@@ -3496,6 +3496,10 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 		if n.Type().IsFloat() {
 			return s.newValueOrSfCall2(s.ssaOp(n.Op(), n.Type()), a.Type, a, b)
 		}
+		if n.Type().Kind() == types.TDECIMAL128 {
+			// One generic op on every target (decimal expand).
+			return s.newValue2(ssaop.OpMul128D, a.Type, a, b)
+		}
 		if n.Type().IsDecimal() {
 			return s.decimalOp(n.Op(), n.Type(), a, b)
 		}
@@ -5017,6 +5021,7 @@ func softdecimalInit() {
 		"dle128":  typecheck.LookupRuntimeFunc("dle128"),
 		"dadd128": typecheck.LookupRuntimeFunc("dadd128"),
 		"dsub128": typecheck.LookupRuntimeFunc("dsub128"),
+		"dmul128": typecheck.LookupRuntimeFunc("dmul128"),
 	}
 	initBIDKernelSyms()
 	softDecimalOps = map[opAndType]*obj.LSym{
@@ -5031,7 +5036,6 @@ func softdecimalInit() {
 		{ir.OMIN, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dmin64"),
 		{ir.OMAX, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dmax64"),
 
-		{ir.OMUL, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmul128"),
 		{ir.ODIV, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("ddiv128"),
 		{ir.OMIN, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmin128"),
 		{ir.OMAX, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmax128"),

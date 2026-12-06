@@ -123,7 +123,6 @@ var dpdArith = map[opAndType]ssaop.Op{
 	{ir.OSUB, types.TDECIMAL64}:  ssaop.OpDPDSub64,
 	{ir.OMUL, types.TDECIMAL64}:  ssaop.OpDPDMul64,
 	{ir.ODIV, types.TDECIMAL64}:  ssaop.OpDPDDiv64,
-	{ir.OMUL, types.TDECIMAL128}: ssaop.OpDPDMul128,
 	{ir.ODIV, types.TDECIMAL128}: ssaop.OpDPDDiv128,
 	{ir.OEQ, types.TDECIMAL64}:   ssaop.OpDPDEq64,
 	{ir.ONE, types.TDECIMAL64}:   ssaop.OpDPDEq64,
@@ -145,9 +144,6 @@ func (s *state) decimalOp(op ir.Op, rt *types.Type, args ...*ssa.Value) *ssa.Val
 // decimalOp128 is decimalOp on decimal128 operands.
 func (s *state) decimalOp128(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
 	if ubdLowered(x) {
-		if ubdLevel() >= 2 && op == ir.OMUL {
-			return s.ubdMulFast(rt, x, y)
-		}
 		if ubdLevel3() && (op == ir.OMIN || op == ir.OMAX) {
 			return s.ubdMinMax3(op, rt, x, y)
 		}

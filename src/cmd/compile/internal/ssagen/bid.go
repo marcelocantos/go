@@ -131,7 +131,7 @@ func (s *state) bidCompareZero64(op ir.Op, x *ssa.Value, zeroOnLeft bool) *ssa.V
 // returns its ordering and whether the operands are ordered, and the
 // operator is decided here from the two.
 var (
-	ubdKernelMul, ubdKernelDiv, ubdKernelCmp *obj.LSym
+	ubdKernelDiv, ubdKernelCmp *obj.LSym
 	// Quantize and integral rounding: the entries that take the caller's
 	// mode, and those that round ties to even and take none.
 	ubdKernelQuantize, ubdKernelIntegral       *obj.LSym
@@ -149,11 +149,10 @@ func initBIDKernelSyms() {
 	}
 	initBIDKernelSyms64()
 	// The operators round ties to even: their entries take no mode.
-	ubdKernelMul = base.PkgLinksym("internal/bid", "ubdMulTTE128", obj.ABIInternal)
 	ubdKernelDiv = base.PkgLinksym("internal/bid", "ubdDivTTE128", obj.ABIInternal)
 	ubdKernelCmp = base.PkgLinksym("internal/bid", "ubdCompare128", obj.ABIInternal)
 	// The predicate entries, for the comparisons (decimal expand).
-	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128"} {
+	for _, name := range []string{"ubdEqual128", "ubdLess128", "ubdLessEqual128", "ubdAddTTE128", "ubdSubTTE128", "ubdMulTTE128"} {
 		decimalExpandSyms[name] = base.PkgLinksym("internal/bid", name, obj.ABIInternal)
 	}
 	ubdKernelQuantize = base.PkgLinksym("internal/bid", "ubdQuantizeRnd128", obj.ABIInternal)
@@ -176,8 +175,8 @@ func initBIDKernelSyms() {
 //	   entries
 //	2  the narrowed inline paths in front of those calls (the default):
 //	   x + y and x - y with one-word coefficients, x * y with one-word
-//	   coefficients (ubdMulFast), comparisons with a constant zero with
-//	   no call, and comparisons of two values with one-word coefficients
+//	   coefficients, comparisons with a constant zero with no call, and
+//	   comparisons of two values with one-word coefficients
 //	3  level 2's paths, unchanged, then the kernel's own first paths
 //	   promoted inline behind them, for one-word coefficients: add and
 //	   subtract at exponents up to 14 apart, comparisons, min and max
@@ -186,8 +185,8 @@ func initBIDKernelSyms() {
 //	   operand pair level 2 decides inline runs level 2's code; the
 //	   inline results are the kernel's by construction.
 //
-// The comparisons, x + y and x - y are expanded by ssacompile's decimal
-// expand pass, which reads the same setting. decimal64 follows it too
+// The comparisons, x + y, x - y and x * y are expanded by ssacompile's
+// decimal expand pass, which reads the same setting. decimal64 follows it too
 // (bid64BelowFull). base.ParseFlags rejects any other value.
 func ubdLevel() int { return base.Debug.DecimalInline }
 
@@ -200,87 +199,6 @@ func ubdLevel3() bool { return ubdLevel() == base.DecimalInlineFull }
 // decimal128 operation on a target bidKernelDirect accepts.
 func ubdLowered(x *ssa.Value) bool {
 	return x.Type.Kind() == types.TDECIMAL128 && bidKernelDirect()
-}
-
-// ubdMulFast lowers x * y on decimal128 to decimal128-go's first-level
-// multiply path (d128_multiply_rnd_ctxnull's fast entry) in front of the
-// kernel call (ubdLevel 2): both coefficients of one word, the sum of the
-// exponents in the format, and the 64×64 product below 2^112, so below
-// 10^34: the exact result at the sum of the exponents, the preferred one,
-// with the sign the XOR of the operands' (a zero's included). Every other
-// pair, the kernel call.
-//
-// The three tests are one unsigned comparison with 12287, after an
-// unconditional multiply: the sum of the exponents biased by 6176, in the
-// format when it is at most 12287 (below 2^14; an underflow wraps above
-// it), ORed with the product's bits from 2^112 up (its high word shifted
-// right by 48) moved to 2^14 and up, and with the OR of the high words
-// shifted left past qExp and sign, the one-word test every level-2 path
-// uses, whose bits land at 2^15 and up (it also rules out the special
-// values, whose coefficients begin 0x1F there). A product of operands that
-// fail the test is discarded. The sum itself goes into the result's header.
-//
-// One branch, not three: with the tests as guards (one before the
-// multiply, one or two after), the extra blocks changed the register
-// assignment at the merge, and a caller's loop (microbench's
-// Mul/128/cents and d16) reloaded its loop-carried state from the stack
-// each iteration, 40-60% slower.
-//
-// Until 2026-11-27 this path took factors below 2^56, which needed no test
-// of the product, and sent to the kernel the products of word factors of
-// 2^56 (about 7.2e16) or more that still fit, which level 3 then took
-// inline (research/ubd-size, "Multiply's 2^56 bound, reviewed"). This form
-// is 20 instructions a site on arm64, as that one was, and 27 on amd64
-// against 28.
-func (s *state) ubdMulFast(rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	result := ssaMarker("ubdmul1") // one per lowering; see ssaMarker
-	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
-	c := func(v int64) *ssa.Value { return s.constInt64(u64, v) }
-	xh, yh := s.newValue1(ssaop.OpDecimal128Hi, u64, x), s.newValue1(ssaop.OpDecimal128Hi, u64, y)
-	xl, yl := s.newValue1(ssaop.OpDecimal128Lo, u64, x), s.newValue1(ssaop.OpDecimal128Lo, u64, y)
-	shift := c(bid.UBDExpShift)
-	exp := s.newValue2(ssaop.OpAdd64, u64, s.newValue2(ssaop.OpRsh64x64, u64, xh, shift), s.newValue2(ssaop.OpRsh64x64, u64, yh, shift))
-	product := s.newValue2(ssaop.OpMul64uhilo, types.NewTuple(u64, u64), xl, yl)
-	phi, plo := s.newValue1(ssaop.OpSelect0, u64, product), s.newValue1(ssaop.OpSelect1, u64, product)
-	// One unsigned comparison: the exponent sum biased by 6176, in the
-	// format when it is at most 12287 (below 2^14; an underflow wraps
-	// above it), ORed with the product's bits from 2^112 up moved to 2^14
-	// and up, and with the high coefficient bits of both operands moved
-	// to 2^15 and up.
-	const expBits = 14
-	if bid.MaxExp128-bid.MinExp128 >= 1<<expBits || 64-bid.UBDExpShift+1 <= expBits {
-		s.Fatalf("ubdMulFast: the exponent range needs more than %d bits", expBits)
-	}
-	check := s.newValue2(ssaop.OpAdd64, u64, exp, c(-bid.MinExp128))
-	check = s.newValue2(ssaop.OpOr64, u64, check, s.newValue2(ssaop.OpLsh64x64, u64, s.newValue2(ssaop.OpRsh64Ux64, u64, phi, c(48)), c(expBits)))
-	check = s.newValue2(ssaop.OpOr64, u64, check, s.newValue2(ssaop.OpLsh64x64, u64, s.newValue2(ssaop.OpOr64, u64, xh, yh), c(64-bid.UBDExpShift+1)))
-
-	fits := s.newValue2(ssaop.OpLeq64U, boolT, check, c(bid.MaxExp128-bid.MinExp128))
-
-	bSlow := s.f.NewBlock(block.BlockPlain)
-	bAfter := s.f.NewBlock(block.BlockPlain)
-	b := s.endBlock()
-	b.Kind = block.BlockIf
-	b.SetControl(fits)
-	bFast := s.f.NewBlock(block.BlockPlain)
-	b.AddEdgeTo(bFast)
-	b.AddEdgeTo(bSlow)
-	s.startBlock(bFast)
-	sign := s.newValue2(ssaop.OpAnd64, u64, s.newValue2(ssaop.OpXor64, u64, xh, yh), c(bid.UBDSignHi))
-	header := s.newValue2(ssaop.OpOr64, u64, sign, s.newValue2(ssaop.OpLsh64x64, u64, exp, shift))
-	s.vars[result] = s.newValue2(ssaop.OpDecimal128Make, rt, plo, s.newValue2(ssaop.OpOr64, u64, header, phi))
-	s.endBlock().AddEdgeTo(bAfter)
-
-	s.startBlock(bSlow)
-	// Level 3 has nothing more inline here: its word path (ubdMulWord3,
-	// the kernel's ubdMulShort128) took the products of one-word
-	// coefficients below 2^112, which this path now takes.
-	s.vars[result] = s.softDecimalOp128(ir.OMUL, rt, x, y)
-	s.endBlock().AddEdgeTo(bAfter)
-	s.startBlock(bAfter)
-	r := s.variable(result, rt)
-	delete(s.vars, result)
-	return r
 }
 
 // bidKernelDirect reports whether the target takes the decimal128
@@ -320,8 +238,6 @@ func (s *state) ubdKernelOp(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 			r = s.newValue1(ssaop.OpNot, boolT, r)
 		}
 		return r
-	case ir.OMUL:
-		fn = ubdKernelMul
 	case ir.ODIV:
 		fn = ubdKernelDiv
 	case ir.OMIN:

@@ -237,6 +237,7 @@ var genericOps = []opData{
 	// two NaN operands, the result is the first's.
 	{name: "Add128D", argLength: 2}, // arg0 + arg1
 	{name: "Sub128D", argLength: 2}, // arg0 - arg1
+	{name: "Mul128D", argLength: 2}, // arg0 * arg1
 
 	// decimal128 comparisons, expanded per target by the decimal expand
 	// pass. x != y is Not (Eq128D x y); x > y and x >= y swap the operands.
