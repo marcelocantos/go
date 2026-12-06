@@ -170,6 +170,9 @@ func IsNaN[D Decimal](x D) bool {
 	if bid.NativeUBD128 && !is64(x) {
 		return *signWord(&x)>>59 == bid.UBDNaNTag
 	}
+	if bid.NativeDPD && !is64(x) {
+		return isNaN128(decimal128(x)) // DFP Test Data Class on ppc64le
+	}
 	return (*signWord(&x)^classZero)&classMask == classMask
 }
 

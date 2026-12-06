@@ -220,7 +220,10 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	// On the DPD target, the class predicates, sameQuantum and the finite
 	// quantum of internal/bid's DPD functions are DFP instructions (see
 	// dpdTestDataClass).
-	for fn, dcm := range map[string]int8{"DPDIsZero128": 0x20, "DPDIsSubnormal128": 0x10, "DPDIsNormal128": 0x08} {
+	for fn, dcm := range map[string]int8{
+		"DPDIsZero128": 0x20, "DPDIsSubnormal128": 0x10, "DPDIsNormal128": 0x08,
+		"DPDIsNaN128": 0x03, "DPDIsSignaling128": 0x01,
+	} {
 		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdTestDataClass(args[0], dcm)
 		}, sys.ArchPPC64LE)

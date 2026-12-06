@@ -13,8 +13,9 @@ import "math/bits"
 // to UBD and back. Each takes the canonical encoding that every stored
 // decimal128 is, and returns, bit for bit, what the UBD version gives on
 // UBDFromDPD128(x), converted back with DPDFromUBD128. On ppc64le the
-// compiler replaces DPDIsZero128, DPDIsSubnormal128, DPDIsNormal128 and
-// DPDSameQuantum128 with DFP Test Data Class and DFP Test Exponent, and
+// compiler replaces DPDIsNaN128, DPDIsSignaling128, DPDIsZero128,
+// DPDIsSubnormal128, DPDIsNormal128 and DPDSameQuantum128 with DFP Test
+// Data Class and DFP Test Exponent, and
 // dpdQuantumFinite128 with DFP Extract and Insert Biased Exponent
 // (cmd/compile/internal/ssagen's dpd.go); their bodies here define them.
 //
@@ -110,21 +111,21 @@ func DPDIsNormal128(x Uint128) bool {
 }
 
 // DPDClass128 returns the class of x (class), one of the Class constants.
-// A finite x is tested for normal first, the common class, so that it
-// takes one DFP test on ppc64le.
+// The classes are tested commonest first, so that a normal x takes one DFP
+// test on ppc64le and a zero two.
 func DPDClass128(x Uint128) int {
 	neg := x.Hi&SignMask128Hi != 0
 	switch {
+	case DPDIsNormal128(x):
+		return signedClass(neg, ClassPositiveNormal, ClassNegativeNormal)
+	case DPDIsZero128(x):
+		return signedClass(neg, ClassPositiveZero, ClassNegativeZero)
 	case DPDIsSignaling128(x):
 		return ClassSignalingNaN
 	case DPDIsNaN128(x):
 		return ClassQuietNaN
 	case dpdIsSpecial128(x.Hi):
 		return signedClass(neg, ClassPositiveInfinity, ClassNegativeInfinity)
-	case DPDIsNormal128(x):
-		return signedClass(neg, ClassPositiveNormal, ClassNegativeNormal)
-	case DPDIsZero128(x):
-		return signedClass(neg, ClassPositiveZero, ClassNegativeZero)
 	}
 	return signedClass(neg, ClassPositiveSubnormal, ClassNegativeSubnormal)
 }
