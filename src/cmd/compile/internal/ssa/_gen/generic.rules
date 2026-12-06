@@ -719,6 +719,11 @@
 // -(-x) == x
 (Neg(64|32|16|8) (Neg(64|32|16|8) x)) => x
 
+// Between two decimal128 DPD operations the conversions to the memory form
+// and back cancel.
+(DPDNative128 (DPDMemory128 x)) => x
+(DPDMemory128 (DPDNative128 x)) => x
+
 // -^x == x+1
 (Neg(64|32|16|8) <t> (Com(64|32|16|8) x)) => (Add(64|32|16|8) (Const(64|32|16|8) <t> [1]) x)
 

@@ -7244,6 +7244,8 @@ const (
 	OpDPDEq64
 	OpDPDLess64
 	OpDPDLeq64
+	OpDPDNative128
+	OpDPDMemory128
 	OpDPDAdd128
 	OpDPDSub128
 	OpDPDMul128
@@ -7253,9 +7255,7 @@ const (
 	OpDPDLeq128
 	OpDPDWiden
 	OpDPDNarrow
-	OpDPDFromInt64
 	OpDPDFromInt64To128
-	OpDPDToInt64
 	OpDPDToInt64From128
 	OpDPDRoundToIntegral128
 	OpDPDQuantize128
@@ -7270,6 +7270,32 @@ const (
 	OpDPDInsertBiasedExp128
 	OpDPDLogb128
 	OpDPDDecodeBCD128
+	OpDPDAdd128W
+	OpDPDSub128W
+	OpDPDMul128W
+	OpDPDDiv128W
+	OpDPDEq128W
+	OpDPDLess128W
+	OpDPDLeq128W
+	OpDPDWidenW
+	OpDPDNarrowW
+	OpDPDFromInt64
+	OpDPDFromInt64To128W
+	OpDPDToInt64
+	OpDPDToInt64From128W
+	OpDPDRoundToIntegral128W
+	OpDPDQuantize128W
+	OpDPDQuantizeDRN128W
+	OpDPDQuantizeVarDRN128W
+	OpDPDTestDataClass128W
+	OpDPDSameQuantum128W
+	OpDPDTestSign128W
+	OpDPDExpLess128W
+	OpDPDInsertExp128W
+	OpDPDExtractExp128W
+	OpDPDInsertBiasedExp128W
+	OpDPDLogb128W
+	OpDPDDecodeBCD128W
 	OpDecimalBitsToFloat
 	OpDecimalFloatToBits
 	OpDPDAbsWord
@@ -115660,38 +115686,48 @@ var OpcodeTable = [...]OpInfo{
 		Generic: true,
 	},
 	{
+		Name:    "DPDNative128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDMemory128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
 		Name:    "DPDAdd128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDSub128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDMul128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDDiv128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDEq128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDLess128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDLeq128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
@@ -115701,11 +115737,6 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "DPDNarrow",
-		ArgLen:  2,
-		Generic: true,
-	},
-	{
-		Name:    "DPDFromInt64",
 		ArgLen:  1,
 		Generic: true,
 	},
@@ -115715,82 +115746,212 @@ var OpcodeTable = [...]OpInfo{
 		Generic: true,
 	},
 	{
-		Name:    "DPDToInt64",
-		ArgLen:  1,
-		Generic: true,
-	},
-	{
 		Name:    "DPDToInt64From128",
-		ArgLen:  2,
+		ArgLen:  1,
 		Generic: true,
 	},
 	{
 		Name:    "DPDRoundToIntegral128",
 		AuxType: AuxTypeInt8,
-		ArgLen:  2,
+		ArgLen:  1,
 		Generic: true,
 	},
 	{
 		Name:    "DPDQuantize128",
 		AuxType: AuxTypeInt8,
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDQuantizeDRN128",
 		AuxType: AuxTypeInt8,
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDQuantizeVarDRN128",
-		ArgLen:  5,
+		ArgLen:  3,
 		Generic: true,
 	},
 	{
 		Name:    "DPDTestDataClass128",
 		AuxType: AuxTypeInt8,
-		ArgLen:  2,
+		ArgLen:  1,
 		Generic: true,
 	},
 	{
 		Name:    "DPDSameQuantum128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDTestSign128",
 		AuxType: AuxTypeInt8,
-		ArgLen:  2,
+		ArgLen:  1,
 		Generic: true,
 	},
 	{
 		Name:    "DPDExpLess128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDInsertExp128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDExtractExp128",
-		ArgLen:  2,
+		ArgLen:  1,
 		Generic: true,
 	},
 	{
 		Name:    "DPDInsertBiasedExp128",
-		ArgLen:  3,
-		Generic: true,
-	},
-	{
-		Name:    "DPDLogb128",
 		ArgLen:  2,
 		Generic: true,
 	},
 	{
+		Name:    "DPDLogb128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
 		Name:    "DPDDecodeBCD128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDAdd128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDSub128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDMul128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDDiv128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDEq128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDLess128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDLeq128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDWidenW",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDNarrowW",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDFromInt64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDFromInt64To128W",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDToInt64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDToInt64From128W",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDRoundToIntegral128W",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantize128W",
+		AuxType: AuxTypeInt8,
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantizeDRN128W",
+		AuxType: AuxTypeInt8,
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantizeVarDRN128W",
+		ArgLen:  5,
+		Generic: true,
+	},
+	{
+		Name:    "DPDTestDataClass128W",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDSameQuantum128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDTestSign128W",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDExpLess128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDInsertExp128W",
+		ArgLen:  4,
+		Generic: true,
+	},
+	{
+		Name:    "DPDExtractExp128W",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDInsertBiasedExp128W",
+		ArgLen:  3,
+		Generic: true,
+	},
+	{
+		Name:    "DPDLogb128W",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDDecodeBCD128W",
 		ArgLen:  2,
 		Generic: true,
 	},

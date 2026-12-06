@@ -113,6 +113,10 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpCvt64to64F(v)
 	case ssaop.OpCvtBoolToUint8:
 		return rewriteValue_OpCvtBoolToUint8(v)
+	case ssaop.OpDPDMemory128:
+		return rewriteValue_OpDPDMemory128(v)
+	case ssaop.OpDPDNative128:
+		return rewriteValue_OpDPDNative128(v)
 	case ssaop.OpDiv128u:
 		return rewriteValue_OpDiv128u(v)
 	case ssaop.OpDiv16:
@@ -8994,6 +8998,34 @@ func rewriteValue_OpCvtBoolToUint8(v *ssa.Value) bool {
 		}
 		v.Reset(ssaop.OpConst8)
 		v.AuxInt = ssa.Int8ToAuxInt(1)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpDPDMemory128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDMemory128 (DPDNative128 x))
+	// result: x
+	for {
+		if v_0.Op != ssaop.OpDPDNative128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.CopyOf(x)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpDPDNative128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDNative128 (DPDMemory128 x))
+	// result: x
+	for {
+		if v_0.Op != ssaop.OpDPDMemory128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.CopyOf(x)
 		return true
 	}
 	return false

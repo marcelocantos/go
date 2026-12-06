@@ -78,11 +78,10 @@ func (s *state) dpdIn64(a *ssa.Value) *ssa.Value {
 	return s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpCopy, u64, a), s.dpdMask64())
 }
 
-// dpdIn128 returns the native encoding of the decimal128 a, as its halves.
-func (s *state) dpdIn128(a *ssa.Value) (hi, lo *ssa.Value) {
-	u64 := types.Types[types.TUINT64]
-	hi = s.newValue2(ssaop.OpXor64, u64, s.newValue1(ssaop.OpDecimal128Hi, u64, a), s.dpdMask128())
-	return hi, s.newValue1(ssaop.OpDecimal128Lo, u64, a)
+// dpdIn128 returns the native encoding of the decimal128 a, a value of
+// type decimal128.
+func (s *state) dpdIn128(a *ssa.Value) *ssa.Value {
+	return s.newValue1(ssaop.OpDPDNative128, types.Types[types.TDECIMAL128], a)
 }
 
 // dpdOut64 returns the decimal64 of type t whose native encoding is x.
@@ -91,17 +90,26 @@ func (s *state) dpdOut64(t *types.Type, x *ssa.Value) *ssa.Value {
 	return s.newValue1(ssaop.OpCopy, t, s.newValue2(ssaop.OpXor64, u64, x, s.dpdMask64()))
 }
 
-// dpdOut128 returns the decimal128 of type t whose native encoding has the
-// halves hi and lo.
-func (s *state) dpdOut128(t *types.Type, hi, lo *ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	return s.newValue2(ssaop.OpDecimal128Make, t, lo, s.newValue2(ssaop.OpXor64, u64, hi, s.dpdMask128()))
+// dpdOut128 returns the decimal128 of type t whose native encoding is x.
+func (s *state) dpdOut128(t *types.Type, x *ssa.Value) *ssa.Value {
+	return s.newValue1(ssaop.OpDPDMemory128, t, x)
 }
 
-// dpdTuple splits the (hi, lo) result of a decimal128 DPD op.
-func (s *state) dpdTuple(v *ssa.Value) (hi, lo *ssa.Value) {
+// dpdWords returns the high and low words of the decimal128 x.
+func (s *state) dpdWords(x *ssa.Value) (hi, lo *ssa.Value) {
 	u64 := types.Types[types.TUINT64]
-	return s.newValue1(ssaop.OpSelect0, u64, v), s.newValue1(ssaop.OpSelect1, u64, v)
+	return s.newValue1(ssaop.OpDecimal128Hi, u64, x), s.newValue1(ssaop.OpDecimal128Lo, u64, x)
+}
+
+// dpdMake returns the native decimal128 with the words hi and lo.
+func (s *state) dpdMake(hi, lo *ssa.Value) *ssa.Value {
+	return s.newValue2(ssaop.OpDecimal128Make, types.Types[types.TDECIMAL128], lo, hi)
+}
+
+// dpdConst128 returns the native decimal128 with the words hi and lo.
+func (s *state) dpdConst128(hi, lo uint64) *ssa.Value {
+	u64 := types.Types[types.TUINT64]
+	return s.dpdMake(s.constInt64(u64, int64(hi)), s.constInt64(u64, int64(lo)))
 }
 
 func (s *state) dpdTupleType() *types.Type {
@@ -182,14 +190,11 @@ func (s *state) decimalOp(op ir.Op, rt *types.Type, args ...*ssa.Value) *ssa.Val
 		}
 		r = s.newValue2(dop, t, s.dpdIn64(x), s.dpdIn64(y))
 	} else {
-		xh, xl := s.dpdIn128(x)
-		yh, yl := s.dpdIn128(y)
-		if rt.IsBoolean() {
-			r = s.newValue4(dop, rt, xh, xl, yh, yl)
-		} else {
-			hi, lo := s.dpdTuple(s.newValue4(dop, s.dpdTupleType(), xh, xl, yh, yl))
-			return s.dpdOut128(rt, hi, lo)
+		xn, yn := s.dpdIn128(x), s.dpdIn128(y)
+		if !rt.IsBoolean() {
+			return s.dpdOut128(rt, s.newValue2(dop, types.Types[types.TDECIMAL128], xn, yn))
 		}
+		r = s.newValue2(dop, rt, xn, yn)
 	}
 	switch {
 	case op == ir.ONE:
@@ -255,10 +260,11 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	result := ssaMarker("dpdminmax") // one per lowering; see ubdAddNarrow
 	boolT := types.Types[types.TBOOL]
 	wide := rt.Kind() == types.TDECIMAL128
-	var xh, xl, yh, yl *ssa.Value
+	var xh, xl, yh, yl, xn, yn *ssa.Value
 	if wide {
-		xh, xl = s.dpdIn128(x)
-		yh, yl = s.dpdIn128(y)
+		xn, yn = s.dpdIn128(x), s.dpdIn128(y)
+		xh, xl = s.dpdWords(xn)
+		yh, yl = s.dpdWords(yn)
 	} else {
 		xh, yh = s.dpdIn64(x), s.dpdIn64(y)
 	}
@@ -275,8 +281,7 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	b.AddEdgeTo(bNaN)
 	s.startBlock(bNaN)
 	if wide {
-		hi, lo := s.dpdTuple(s.newValue4(ssaop.OpDPDAdd128, s.dpdTupleType(), xh, xl, yh, yl))
-		s.vars[result] = s.dpdOut128(rt, hi, lo)
+		s.vars[result] = s.dpdOut128(rt, s.newValue2(ssaop.OpDPDAdd128, types.Types[types.TDECIMAL128], xn, yn))
 	} else {
 		s.vars[result] = s.dpdOut64(rt, s.newValue2(ssaop.OpDPDAdd64, types.Types[types.TUINT64], xh, yh))
 	}
@@ -287,25 +292,25 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	s.startBlock(bNum)
 	// For min, take y when y < x, or when they are equal and y is -0 and
 	// x is +0. For max, swap the roles in both tests.
-	less := func(ah, al, ch, cl *ssa.Value) *ssa.Value { // a < c
+	less := func(a, a64, c, c64 *ssa.Value) *ssa.Value { // a < c
 		if wide {
-			return s.newValue4(ssaop.OpDPDLess128, boolT, ah, al, ch, cl)
+			return s.newValue2(ssaop.OpDPDLess128, boolT, a, c)
 		}
-		return s.newValue2(ssaop.OpDPDLess64, boolT, ah, ch)
+		return s.newValue2(ssaop.OpDPDLess64, boolT, a64, c64)
 	}
 	var eq *ssa.Value
 	if wide {
-		eq = s.newValue4(ssaop.OpDPDEq128, boolT, xh, xl, yh, yl)
+		eq = s.newValue2(ssaop.OpDPDEq128, boolT, xn, yn)
 	} else {
 		eq = s.newValue2(ssaop.OpDPDEq64, boolT, xh, yh)
 	}
 	var below, signs *ssa.Value
 	sx, sy := s.dpdSignbit(xh), s.dpdSignbit(yh)
 	if isMax {
-		below = less(xh, xl, yh, yl)
+		below = less(xn, xh, yn, yh)
 		signs = s.newValue2(ssaop.OpAndB, boolT, sx, s.newValue1(ssaop.OpNot, boolT, sy))
 	} else {
-		below = less(yh, yl, xh, xl)
+		below = less(yn, yh, xn, xh)
 		signs = s.newValue2(ssaop.OpAndB, boolT, sy, s.newValue1(ssaop.OpNot, boolT, sx))
 	}
 	// Members of one cohort: equal, of one sign, with y's exponent the one
@@ -331,7 +336,7 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 	if wide {
 		hi := s.newValue3(ssaop.OpCondSelect, u64, yh, xh, pickY)
 		lo := s.newValue3(ssaop.OpCondSelect, u64, yl, xl, pickY)
-		s.vars[result] = s.dpdOut128(rt, hi, lo)
+		s.vars[result] = s.dpdOut128(rt, s.dpdMake(hi, lo))
 	} else {
 		s.vars[result] = s.dpdOut64(rt, s.newValue3(ssaop.OpCondSelect, u64, yh, xh, pickY))
 	}
@@ -353,30 +358,28 @@ func (s *state) dpdMinMax(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 // and binary floating point, which the hardware lacks.
 func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
 	i64 := types.Types[types.TINT64]
+	d128 := types.Types[types.TDECIMAL128]
 	switch {
 	case fk == types.TDECIMAL64 && tk == types.TDECIMAL128:
-		hi, lo := s.dpdTuple(s.newValue1(ssaop.OpDPDWiden, s.dpdTupleType(), s.dpdIn64(v)))
-		return s.dpdOut128(tt, hi, lo)
+		return s.dpdOut128(tt, s.newValue1(ssaop.OpDPDWiden, d128, s.dpdIn64(v)))
 	case fk == types.TDECIMAL128 && tk == types.TDECIMAL64:
-		hi, lo := s.dpdIn128(v)
-		return s.dpdOut64(tt, s.dpdNarrow(hi, lo))
+		return s.dpdOut64(tt, s.dpdNarrow(s.dpdIn128(v)))
 	case fk == types.TINT64 || fk == types.TUINT64 && smallUnsigned:
 		v = s.newValue1(ssaop.OpCopy, i64, v)
 		if tk == types.TDECIMAL64 {
 			return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDFromInt64, types.Types[types.TUINT64], v))
 		}
-		hi, lo := s.dpdTuple(s.newValue1(ssaop.OpDPDFromInt64To128, s.dpdTupleType(), v))
-		return s.dpdOut128(tt, hi, lo)
+		return s.dpdOut128(tt, s.newValue1(ssaop.OpDPDFromInt64To128, d128, v))
 	case fk == types.TUINT64:
 		return s.dpdFromUint64(v, tk, tt)
 	case tk == types.TUINT64 && (fk == types.TDECIMAL64 || fk == types.TDECIMAL128):
-		var hi, lo *ssa.Value
+		var w *ssa.Value
 		if fk == types.TDECIMAL64 {
-			hi, lo = s.dpdTuple(s.newValue1(ssaop.OpDPDWiden, s.dpdTupleType(), s.dpdIn64(v)))
+			w = s.newValue1(ssaop.OpDPDWiden, d128, s.dpdIn64(v))
 		} else {
-			hi, lo = s.dpdIn128(v)
+			w = s.dpdIn128(v)
 		}
-		return s.dpdToUint64(hi, lo)
+		return s.dpdToUint64(w)
 	case tk == types.TINT64 && (fk == types.TDECIMAL64 || fk == types.TDECIMAL128):
 		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.
 		var r, hi *ssa.Value
@@ -384,16 +387,16 @@ func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt 
 			hi = s.dpdIn64(v)
 			r = s.newValue1(ssaop.OpDPDToInt64, i64, hi)
 		} else {
-			var lo *ssa.Value
-			hi, lo = s.dpdIn128(v)
-			r = s.newValue2(ssaop.OpDPDToInt64From128, i64, hi, lo)
+			n := s.dpdIn128(v)
+			hi, _ = s.dpdWords(n)
+			r = s.newValue1(ssaop.OpDPDToInt64From128, i64, n)
 		}
 		return s.newValue3(ssaop.OpCondSelect, i64, s.constInt64(i64, 0), r, s.dpdIsNaN(hi))
 	}
 	return nil
 }
 
-// dpdToUint64 converts the decimal128 with native halves hi and lo to
+// dpdToUint64 converts the native decimal128 x to
 // uint64, toward zero, as internal/bid's Uint64From128 does: 0 for a NaN,
 // -Inf and a value below 0 once truncated, math.MaxUint64 for +Inf and a
 // value of 2^64 or more. POWER has no unsigned DFP Convert To Fixed before
@@ -404,16 +407,16 @@ func (s *state) dpdConv(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt 
 // non-negative first is t below 2^63. The subtraction is exact for every
 // t below 2^64, an integer of at most 20 digits; a decimal64 is widened
 // to decimal128 first, where its subtraction would round.
-func (s *state) dpdToUint64(hi, lo *ssa.Value) *ssa.Value {
+func (s *state) dpdToUint64(x *ssa.Value) *ssa.Value {
 	u64, i64 := types.Types[types.TUINT64], types.Types[types.TINT64]
+	d128 := types.Types[types.TDECIMAL128]
 	boolT := types.Types[types.TBOOL]
-	th, tl := s.dpdTuple(s.newValue2I(ssaop.OpDPDRoundToIntegral128, s.dpdTupleType(), int64(dpdIntegralRMC[bid.RoundTowardZero]), hi, lo))
+	t := s.newValue1I(ssaop.OpDPDRoundToIntegral128, d128, int64(dpdIntegralRMC[bid.RoundTowardZero]), x)
 	two63, _ := bid.Pack128(false, bid.Uint128{Lo: 1 << 63}, 0)
 	two63 = bid.DPDFromBID128(two63)
-	sh, sl := s.dpdTuple(s.newValue4(ssaop.OpDPDSub128, s.dpdTupleType(), th, tl,
-		s.constInt64(u64, int64(two63.Hi)), s.constInt64(u64, int64(two63.Lo))))
-	a := s.newValue2(ssaop.OpDPDToInt64From128, i64, th, tl)
-	b := s.newValue2(ssaop.OpDPDToInt64From128, i64, sh, sl)
+	sub := s.newValue2(ssaop.OpDPDSub128, d128, t, s.dpdConst128(two63.Hi, two63.Lo))
+	a := s.newValue1(ssaop.OpDPDToInt64From128, i64, t)
+	b := s.newValue1(ssaop.OpDPDToInt64From128, i64, sub)
 	zero := s.constInt64(i64, 0)
 	low := s.newValue3(ssaop.OpCondSelect, i64, a, zero, s.newValue2(ssaop.OpLeq64, boolT, zero, a))
 	high := s.newValue2(ssaop.OpOr64, u64, s.newValue1(ssaop.OpCopy, u64, b), s.constInt64(u64, -1<<63))
@@ -428,7 +431,8 @@ func (s *state) dpdToUint64(hi, lo *ssa.Value) *ssa.Value {
 func (s *state) dpdFromUint64(x *ssa.Value, tk types.Kind, tt *types.Type) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
 	i64 := types.Types[types.TINT64]
-	ah, al := s.dpdTuple(s.newValue1(ssaop.OpDPDFromInt64To128, s.dpdTupleType(), s.newValue1(ssaop.OpCopy, i64, x)))
+	d128 := types.Types[types.TDECIMAL128]
+	a := s.newValue1(ssaop.OpDPDFromInt64To128, d128, s.newValue1(ssaop.OpCopy, i64, x))
 	two64, _ := bid.Pack128(false, bid.Uint128{Hi: 1}, 0)
 	two64 = bid.DPDFromBID128(two64)
 	// mask is all ones when x ≥ 2^63, and selects between 2^64 and 0E+0.
@@ -437,14 +441,14 @@ func (s *state) dpdFromUint64(x *ssa.Value, tk types.Kind, tt *types.Type) *ssa.
 	ch := s.newValue2(ssaop.OpXor64, u64, s.dpdMask128(),
 		s.newValue2(ssaop.OpAnd64, u64, mask, s.constInt64(u64, int64(two64.Hi^bid.DPDZero128Hi))))
 	cl := s.newValue2(ssaop.OpAnd64, u64, mask, s.constInt64(u64, int64(two64.Lo)))
-	hi, lo := s.dpdTuple(s.newValue4(ssaop.OpDPDAdd128, s.dpdTupleType(), ah, al, ch, cl))
+	sum := s.newValue2(ssaop.OpDPDAdd128, d128, a, s.dpdMake(ch, cl))
 	if tk == types.TDECIMAL128 {
-		return s.dpdOut128(tt, hi, lo)
+		return s.dpdOut128(tt, sum)
 	}
-	return s.dpdOut64(tt, s.newValue2(ssaop.OpDPDNarrow, u64, hi, lo)) // never a NaN
+	return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDNarrow, u64, sum)) // never a NaN
 }
 
-// dpdNarrow converts the decimal128 with native halves hi and lo to
+// dpdNarrow converts the native decimal128 x to
 // decimal64, as internal/bid's Narrow does. DRDPQ does all of it but for a
 // NaN whose payload is 10^15 or more, which the contract makes zero and
 // decNumber, and so QEMU, truncates to its low 15 digits instead. A NaN is
@@ -453,11 +457,12 @@ func (s *state) dpdFromUint64(x *ssa.Value, tk types.Kind, tt *types.Type) *ssa.
 // reserved bits, and the payload's low five declets if the other six are
 // zero, which they are exactly when the payload is below 10^15 (no declet
 // but 0 encodes the digits 000).
-func (s *state) dpdNarrow(hi, lo *ssa.Value) *ssa.Value {
+func (s *state) dpdNarrow(x *ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
 	boolT := types.Types[types.TBOOL]
 	c := func(x uint64) *ssa.Value { return s.constInt64(u64, int64(x)) }
-	r := s.newValue2(ssaop.OpDPDNarrow, u64, hi, lo)
+	hi, lo := s.dpdWords(x)
+	r := s.newValue1(ssaop.OpDPDNarrow, u64, x)
 	high := s.newValue2(ssaop.OpOr64, u64,
 		s.newValue2(ssaop.OpAnd64, u64, hi, c(1<<46-1)),
 		s.newValue2(ssaop.OpRsh64Ux64, u64, lo, c(50)))
@@ -549,11 +554,11 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	if x.Type.Kind() != types.TDECIMAL128 {
 		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 	}
-	xh, xl := s.dpdIn128(x)
+	d128 := types.Types[types.TDECIMAL128]
+	xn := s.dpdIn128(x)
 	if integral {
 		if rmc, ok := dpdIntegralRMC[bid.RoundingDirection(mode.AuxInt)]; ok && mode.Op == ssaop.OpConst8 {
-			hi, lo := s.dpdTuple(s.newValue2I(ssaop.OpDPDRoundToIntegral128, s.dpdTupleType(), int64(rmc), xh, xl))
-			return s.dpdOut128(n.Type(), hi, lo)
+			return s.dpdOut128(n.Type(), s.newValue1I(ssaop.OpDPDRoundToIntegral128, d128, int64(rmc), xn))
 		}
 		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 	}
@@ -561,14 +566,15 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	// only FRB's is signaling, where the kernel propagates x's unless only
 	// y's is (ubdNaN2). With y not a NaN the two agree; a NaN y, rare and
 	// usually ruled out by a constant y, takes the portable function.
-	yh, yl := s.dpdIn128(args[1])
+	yn := s.dpdIn128(args[1])
+	yh, _ := s.dpdWords(yn)
 	var q *ssa.Value
 	if mode.Op == ssaop.OpConst8 {
 		d := bid.RoundingDirection(mode.AuxInt)
 		if rmc, ok := dpdQuantizeRMC[d]; ok {
-			q = s.newValue4I(ssaop.OpDPDQuantize128, s.dpdTupleType(), int64(rmc), xh, xl, yh, yl)
+			q = s.newValue2I(ssaop.OpDPDQuantize128, d128, int64(rmc), xn, yn)
 		} else {
-			q = s.newValue4I(ssaop.OpDPDQuantizeDRN128, s.dpdTupleType(), int64(dpdDRN[d]), xh, xl, yh, yl)
+			q = s.newValue2I(ssaop.OpDPDQuantizeDRN128, d128, int64(dpdDRN[d]), xn, yn)
 		}
 	} else {
 		// DRN = dpdDRNTable >> 3d & 7, into FPSCR bits 29:31, which are
@@ -578,14 +584,12 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		sh := s.newValue2(ssaop.OpAdd64, u64, d, s.newValue2(ssaop.OpLsh64x64, u64, d, s.constInt64(u64, 1)))
 		drn := s.newValue2(ssaop.OpAnd64, u64, s.newValue2(ssaop.OpRsh64Ux64, u64, s.constInt64(u64, dpdDRNTable), sh), s.constInt64(u64, 7))
 		drn = s.newValue2(ssaop.OpLsh64x64, u64, drn, s.constInt64(u64, 32))
-		q = s.newValue0(ssaop.OpDPDQuantizeVarDRN128, s.dpdTupleType())
-		q.AddArgs(drn, xh, xl, yh, yl)
+		q = s.newValue3(ssaop.OpDPDQuantizeVarDRN128, d128, drn, xn, yn)
 	}
-	hi, lo := s.dpdTuple(q)
 	u64 := types.Types[types.TUINT64]
 	nanBits := s.constInt64(u64, int64(bid.NaN128Hi)) // combination 11111, in DPD as in BID
 	yNotNaN := s.newValue2(ssaop.OpNeq64, types.Types[types.TBOOL], s.newValue2(ssaop.OpAnd64, u64, yh, nanBits), nanBits)
-	return s.ubdEarlyExit(n.Type(), yNotNaN, s.dpdOut128(n.Type(), hi, lo), func() *ssa.Value {
+	return s.ubdEarlyExit(n.Type(), yNotNaN, s.dpdOut128(n.Type(), q), func() *ssa.Value {
 		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 	})
 }
@@ -596,40 +600,35 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 // Each takes and returns the native DPD words as an internal/bid Uint128,
 // {Hi, Lo}.
 
-// dpdWordsOf returns the high and low words of the internal/bid Uint128 v.
-func (s *state) dpdWordsOf(v *ssa.Value) (hi, lo *ssa.Value) {
+// dpdOfUint128 returns the native decimal128 in the internal/bid Uint128 v.
+func (s *state) dpdOfUint128(v *ssa.Value) *ssa.Value {
 	u64 := types.Types[types.TUINT64]
-	return s.newValue1I(ssaop.OpStructSelect, u64, 0, v), s.newValue1I(ssaop.OpStructSelect, u64, 1, v)
+	return s.dpdMake(s.newValue1I(ssaop.OpStructSelect, u64, 0, v), s.newValue1I(ssaop.OpStructSelect, u64, 1, v))
 }
 
 // dpdTestDataClass is DTSTDCQ: whether the Uint128 x is in one of the data
 // classes of the mask dcm.
 func (s *state) dpdTestDataClass(x *ssa.Value, dcm int8) *ssa.Value {
-	hi, lo := s.dpdWordsOf(x)
-	return s.newValue2I(ssaop.OpDPDTestDataClass128, types.Types[types.TBOOL], int64(dcm), hi, lo)
+	return s.newValue1I(ssaop.OpDPDTestDataClass128, types.Types[types.TBOOL], int64(dcm), s.dpdOfUint128(x))
 }
 
 // dpdSameQuantum is DTSTEXQ: whether the Uint128s x and y have the same
 // quantum.
 func (s *state) dpdSameQuantum(x, y *ssa.Value) *ssa.Value {
-	xh, xl := s.dpdWordsOf(x)
-	yh, yl := s.dpdWordsOf(y)
-	return s.newValue4(ssaop.OpDPDSameQuantum128, types.Types[types.TBOOL], xh, xl, yh, yl)
+	return s.newValue2(ssaop.OpDPDSameQuantum128, types.Types[types.TBOOL], s.dpdOfUint128(x), s.dpdOfUint128(y))
 }
 
 // dpdQuantumFinite is DXEXQ and DIEXQ: the Uint128 of 1 at the exponent of
 // the finite Uint128 x, of type t.
 func (s *state) dpdQuantumFinite(t *types.Type, x *ssa.Value) *ssa.Value {
-	u64 := types.Types[types.TUINT64]
-	xh, xl := s.dpdWordsOf(x)
-	oneHi, oneLo := s.constInt64(u64, int64(bid.DPDZero128Hi)), s.constInt64(u64, 1)
-	return s.dpdUint128(t, s.newValue4(ssaop.OpDPDInsertExp128, s.dpdTupleType(), xh, xl, oneHi, oneLo))
+	one := s.dpdConst128(bid.DPDZero128Hi, 1)
+	return s.dpdUint128(t, s.newValue2(ssaop.OpDPDInsertExp128, types.Types[types.TDECIMAL128], s.dpdOfUint128(x), one))
 }
 
-// dpdUint128 returns the internal/bid Uint128 of type t from the (hi, lo)
-// result v of a decimal128 DPD op.
+// dpdUint128 returns the internal/bid Uint128 of type t holding the native
+// decimal128 v.
 func (s *state) dpdUint128(t *types.Type, v *ssa.Value) *ssa.Value {
-	hi, lo := s.dpdTuple(v)
+	hi, lo := s.dpdWords(v)
 	r := s.newValue0(ssaop.OpStructMake, t)
 	r.AddArgs(hi, lo)
 	return r
@@ -638,14 +637,11 @@ func (s *state) dpdUint128(t *types.Type, v *ssa.Value) *ssa.Value {
 // dpdTestSign is the LT bit of DTSTDCQ with the mask dcm: whether the
 // Uint128 x is negative.
 func (s *state) dpdTestSign(x *ssa.Value, dcm int8) *ssa.Value {
-	hi, lo := s.dpdWordsOf(x)
-	return s.newValue2I(ssaop.OpDPDTestSign128, types.Types[types.TBOOL], int64(dcm), hi, lo)
+	return s.newValue1I(ssaop.OpDPDTestSign128, types.Types[types.TBOOL], int64(dcm), s.dpdOfUint128(x))
 }
 
 // dpdCompare2 is op, a DCMPUQ or DTSTEXQ comparison, on the Uint128s x
 // and y.
 func (s *state) dpdCompare2(op ssaop.Op, x, y *ssa.Value) *ssa.Value {
-	xh, xl := s.dpdWordsOf(x)
-	yh, yl := s.dpdWordsOf(y)
-	return s.newValue4(op, types.Types[types.TBOOL], xh, xl, yh, yl)
+	return s.newValue2(op, types.Types[types.TBOOL], s.dpdOfUint128(x), s.dpdOfUint128(y))
 }

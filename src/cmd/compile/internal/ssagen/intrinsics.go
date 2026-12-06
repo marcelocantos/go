@@ -246,12 +246,10 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		return s.dpdQuantumFinite(n.Type(), args[0])
 	}, sys.ArchPPC64LE)
 	add("internal/bid", "dpdBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
-		hi, lo := s.dpdWordsOf(args[0])
-		return s.newValue2(ssaop.OpDPDExtractExp128, n.Type(), hi, lo)
+		return s.newValue1(ssaop.OpDPDExtractExp128, n.Type(), s.dpdOfUint128(args[0]))
 	}, sys.ArchPPC64LE)
 	add("internal/bid", "dpdWithBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
-		hi, lo := s.dpdWordsOf(args[0])
-		return s.dpdUint128(n.Type(), s.newValue3(ssaop.OpDPDInsertBiasedExp128, s.dpdTupleType(), args[1], hi, lo))
+		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, types.Types[types.TDECIMAL128], args[1], s.dpdOfUint128(args[0])))
 	}, sys.ArchPPC64LE)
 	add("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDAbsWord, n.Type(), args[0])
@@ -260,20 +258,16 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		return s.newValue2(ssaop.OpDPDCopysignWord, n.Type(), args[0], args[1])
 	}, sys.ArchPPC64LE)
 	add("internal/bid", "dpdBCD128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
-		hi, lo := s.dpdWordsOf(args[0])
-		return s.newValue2(ssaop.OpDPDDecodeBCD128, s.dpdTupleType(), hi, lo)
+		return s.newValue1(ssaop.OpDPDDecodeBCD128, s.dpdTupleType(), s.dpdOfUint128(args[0]))
 	}, sys.ArchPPC64LE)
 	add("internal/bid", "dpdQuantizeExact128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		// DQUAQ against 1 at the exponent, which DIEXQ builds.
-		u64 := types.Types[types.TUINT64]
-		xh, xl := s.dpdWordsOf(args[0])
-		oneHi, oneLo := s.constInt64(u64, int64(bid.DPDZero128Hi)), s.constInt64(u64, 1)
-		yh, yl := s.dpdTuple(s.newValue3(ssaop.OpDPDInsertBiasedExp128, s.dpdTupleType(), args[1], oneHi, oneLo))
-		return s.dpdUint128(n.Type(), s.newValue4I(ssaop.OpDPDQuantize128, s.dpdTupleType(), 0, xh, xl, yh, yl))
+		d128 := types.Types[types.TDECIMAL128]
+		y := s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[1], s.dpdConst128(bid.DPDZero128Hi, 1))
+		return s.dpdUint128(n.Type(), s.newValue2I(ssaop.OpDPDQuantize128, d128, 0, s.dpdOfUint128(args[0]), y))
 	}, sys.ArchPPC64LE)
 	add("internal/bid", "DPDLogb128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
-		hi, lo := s.dpdWordsOf(args[0])
-		return s.newValue2(ssaop.OpDPDLogb128, n.Type(), hi, lo)
+		return s.newValue1(ssaop.OpDPDLogb128, n.Type(), s.dpdOfUint128(args[0]))
 	}, sys.ArchPPC64LE)
 
 	/******** runtime ********/
