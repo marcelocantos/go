@@ -189,19 +189,73 @@ which is where option 1 (true pairs) would have to work.
    word ops in `PPC64Ops.go` are shared; this design keeps them for
    decimal64.
 
-## 6. Steps, if approved
+## 6. Steps
 
 1. Verify §4 in the ISA and the assembler, audit the allocator (§4a).
-   Done 2026-12-06.
-2. Type predicate, register class, `decompose builtin` and `softdecimal`
-   gating, loads, stores and the mask XOR; no DFP op yet (`Decimal128Hi`
-   and `Lo` from the V register for everything). Codegen and validation on
-   the POWER box.
-3. One DFP op whole (`DADDQ`), with split/join, measured against today on
-   the POWER box with hwbench rows (chains and throughput).
-4. Every DFP op; delete their word forms.
-5. The ABI choice of §5.1.
+   Done 2026-12-06 (6e253d4b2e).
+2. Built 2026-12-06 on branch item11-vsr (43dc3970e4); see §7. The user
+   decided POWER8 must be supported: every instruction used is ISA 2.07
+   or earlier, with no `GOPPC64` gating.
+3. Validate on the POWER box; measure against the parent commit.
+4. ABI: keep item 10's FPR pairs for now (§7).
 
-Measurements go against the branch HEAD at the time, same session,
-alternated (the recorded A/B practice), and every result lists which tests
-ran on which machine.
+## 7. As built (item11-vsr)
+
+The split and join are explicit SSA ops, not hidden inside each DFP op's
+code generation as §2 first proposed. The whole-value DPD ops keep their
+word forms (`softdecimal` splits them, as before); what changes is that
+the words now come from, and go back to, one decimal128 value:
+
+| Generic op (ppc64le) | Lowered to | Instruction |
+|---|---|---|
+| `Decimal128Make lo hi` | `XXMRGHD (MTVSRD hi) (MTVSRD lo)` | `XXPERMDI VS(hi), VS(lo), $0, Vt` |
+| `Decimal128Hi x` | `MFVSRD (XXLORVF x)` | `XXLOR Vx, Vx, VSf` |
+| `Decimal128Lo x` | `MFVSRD (XXSWAPDVF x)` | `XXPERMDI Vx, Vx, $2, VSf` |
+| `Load <decimal128>` | `XXMRGHD` of two `FMOVDload` | `LFD` ×2 + join |
+| `Store {decimal128}` | two `FMOVDstore` of the split words | split + `STFD` ×2 |
+| spill / restore | `OpStoreReg`/`OpLoadReg` | `MOVD $slot, R31` + `STXVD2X`/`LXVD2X` |
+| `Decimal128Make 0 0` | `XXLXORV` (rematerializable) | `XXLXOR Vt, Vt, Vt` |
+
+`(XXLORVF (XXMRGHD hi _)) => hi` and `(XXSWAPDVF (XXMRGHD _ lo)) => lo`
+cancel a join followed by a split, and the existing
+`(MTVSRD (MFVSRD x)) => x` cancels the GPR round trips, so between two
+decimal instructions the words stay in FPRs as before; a vector register
+holds the value only where it is needed whole: phis, spills, loads,
+stores, the ABI boundary. The memory-form XOR reads the high word
+directly from the vector register (`XXLXORF` accepts V0–V31 as its first
+operand).
+
+Why explicit ops: the allocator sees the moves (it can place a split's
+output in the FPR the instruction fixes), CSE shares a split used by two
+instructions, and every DFP op keeps one hardware-shaped form instead of
+a whole-value form with built-in moves. Step 4 of the original list
+(whole-value DFP ops, delete the word forms) is therefore dropped.
+
+Code size (Mac cross-compile, `GOPPC64=power8` and `power9` identical):
+std's internal/bid, internal/decimal, math/decimal unchanged; strconv
+−8 B (2 functions); test/codegen/decimal.go plus loop/call/select cases:
+9 functions smaller (−4…−12 B), one larger: a running maximum
+(`if v > m { m = v }`), +4 B, because `branchelim` turned the two-word
+phi into two `ISEL`s and has no select for a vector-register value, so a
+branch remains.
+
+Spill slots hold the words in the opposite order to memory (STXVD2X
+stores doubleword 0 first on little-endian); only the matching LXVD2X
+reads them. The slot needs no 16-byte alignment.
+
+ABI: item 10's FPR pairs stay. With the cancellation rules an argument
+used by a decimal instruction goes straight from F2:F3 into the
+instruction; only an argument that is needed whole pays one `XXPERMDI`,
+and a result returned from a vector register pays two. Passing a
+decimal128 in one V register (§5.1 b) would save those and depart from
+ELFv2; not worth it at this cost.
+
+Not done, possible follow-ups: a loop-carried decimal128 is kept in its
+memory form, so each iteration XORs the high word twice (phi of
+`DPDMemory128` values); moving the XOR out of the loop is a generic
+rewrite of `DPDNative128`/`DPDMemory128` across phis, independent of
+the register representation.
+
+Measurements go against the parent commit, same session, alternated
+(the recorded A/B practice), and every result lists which tests ran on
+which machine.
