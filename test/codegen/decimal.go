@@ -243,6 +243,23 @@ func Min64(x, y decimal64) decimal64 {
 	return min(x, y)
 }
 
+func Min128(x, y decimal128) decimal128 {
+	// ppc64le:"DCMPUQ" -"CALL"
+	// UBD (level 2): the kernel's entry, nothing inline.
+	// arm64:"CALL internal/bid.ubdMin128" -"CALL runtime.dmin128"
+	// amd64:"CALL internal/bid.ubdMin128" -"CALL runtime.dmin128"
+	// riscv64:"JAL X1, runtime.dmin128"
+	return min(x, y)
+}
+
+func Max128(x, y decimal128) decimal128 {
+	// ppc64le:"DCMPUQ" -"CALL"
+	// arm64:"CALL internal/bid.ubdMax128" -"CALL runtime.dmax128"
+	// amd64:"CALL internal/bid.ubdMax128" -"CALL runtime.dmax128"
+	// riscv64:"JAL X1, runtime.dmax128"
+	return max(x, y)
+}
+
 func Neg64(x decimal64) decimal64 {
 	// ppc64le:"FNEG" -"CALL" -"DADD"
 	return -x

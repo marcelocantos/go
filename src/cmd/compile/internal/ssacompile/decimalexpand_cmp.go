@@ -300,6 +300,11 @@ func (d *dexp) ubdCompareNarrow(op dcmp, xlo, xhi, ylo, yhi *ssa.Value) *ssa.Val
 	return d.variable(res, boolT)
 }
 
+// ubdLevel 3: the kernel's own first paths, promoted inline one at a time
+// behind level 2's, for 64-bit coefficients. Each is the kernel leaf's
+// code for the operand pairs it settles, so that it gives the kernel's
+// result by construction, and every other pair is the kernel call.
+
 // ubd3 holds the blocks of one ubdLevel 3 lowering: the kernel call that
 // every refused pair reaches, and the join where the result is read.
 type ubd3 struct {
@@ -328,10 +333,16 @@ func (u *ubd3) guard(cond *ssa.Value, otherwise *ssa.Block) {
 // branch ends the current block in a two-way branch on cond and returns
 // the blocks for true and false.
 func (u *ubd3) branch(cond *ssa.Value) (yes, no *ssa.Block) {
+	return u.branchLikely(cond, ssa.BranchUnknown)
+}
+
+// branchLikely is branch with the prediction for cond.
+func (u *ubd3) branchLikely(cond *ssa.Value, likely ssa.BranchPrediction) (yes, no *ssa.Block) {
 	d := u.d
 	b := d.endBlock()
 	b.Kind = block.BlockIf
 	b.SetControl(cond)
+	b.Likely = likely
 	yes, no = d.f.NewBlock(block.BlockPlain), d.f.NewBlock(block.BlockPlain)
 	b.AddEdgeTo(yes)
 	b.AddEdgeTo(no)

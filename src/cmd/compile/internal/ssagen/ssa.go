@@ -3455,7 +3455,7 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 			return s.newValueOrSfCall2(s.ssaOp(op, n.X.Type()), types.Types[types.TBOOL], a, b)
 		}
 		if n.X.Type().IsDecimal() {
-			return s.decimalOp(op, types.Types[types.TBOOL], a, b)
+			return s.decimalOp64(op, types.Types[types.TBOOL], a, b)
 		}
 		// integer comparison
 		return s.newValue2(s.ssaOp(op, n.X.Type()), types.Types[types.TBOOL], a, b)
@@ -3501,7 +3501,7 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 			return s.newValue2(ssaop.OpMul128D, a.Type, a, b)
 		}
 		if n.Type().IsDecimal() {
-			return s.decimalOp(n.Op(), n.Type(), a, b)
+			return s.decimalOp64(n.Op(), n.Type(), a, b)
 		}
 
 		return s.newValue2(s.ssaOp(n.Op(), n.Type()), a.Type, a, b)
@@ -3558,7 +3558,7 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 			return s.newValue2(ssaop.OpDiv128D, a.Type, a, b)
 		}
 		if n.Type().IsDecimal() {
-			return s.decimalOp(n.Op(), n.Type(), a, b)
+			return s.decimalOp64(n.Op(), n.Type(), a, b)
 		}
 		return s.intDivide(n, a, b)
 	case ir.OMOD:
@@ -3588,7 +3588,7 @@ func (s *state) exprCheckPtr(n ir.Node, checkPtrOK bool) *ssa.Value {
 			return s.newValue2(ssaop.OpSub128D, a.Type, a, b)
 		}
 		if n.Type().IsDecimal() {
-			return s.decimalOp(n.Op(), n.Type(), a, b)
+			return s.decimalOp64(n.Op(), n.Type(), a, b)
 		}
 		return s.newValue2(s.ssaOp(n.Op(), n.Type()), a.Type, a, b)
 	case ir.OAND, ir.OOR, ir.OXOR:
@@ -4477,11 +4477,21 @@ func (s *state) minMax(n *ir.CallExpr) *ssa.Value {
 
 	typ := n.Type()
 
+	if typ.Kind() == types.TDECIMAL128 {
+		// One generic op on every target (decimal expand).
+		op := ssaop.OpMin128D
+		if n.Op() == ir.OMAX {
+			op = ssaop.OpMax128D
+		}
+		return fold(func(x, a *ssa.Value) *ssa.Value {
+			return s.newValue2(op, typ, x, a)
+		})
+	}
 	if typ.IsDecimal() {
 		// Decimal min/max has the same NaN/-0 concerns as float. A
-		// runtime call, except on a DPD target (see dpdMinMax).
+		// runtime call, except on a DPD target (see dpdMinMax64).
 		return fold(func(x, a *ssa.Value) *ssa.Value {
-			return s.decimalOp(n.Op(), typ, x, a)
+			return s.decimalOp64(n.Op(), typ, x, a)
 		})
 	}
 
@@ -5027,6 +5037,8 @@ func softdecimalInit() {
 		"dsub128": typecheck.LookupRuntimeFunc("dsub128"),
 		"dmul128": typecheck.LookupRuntimeFunc("dmul128"),
 		"ddiv128": typecheck.LookupRuntimeFunc("ddiv128"),
+		"dmin128": typecheck.LookupRuntimeFunc("dmin128"),
+		"dmax128": typecheck.LookupRuntimeFunc("dmax128"),
 	}
 	initBIDKernelSyms()
 	softDecimalOps = map[opAndType]*obj.LSym{
@@ -5040,9 +5052,6 @@ func softdecimalInit() {
 		{ir.OLE, types.TDECIMAL64}:  typecheck.LookupRuntimeFunc("dle64"),
 		{ir.OMIN, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dmin64"),
 		{ir.OMAX, types.TDECIMAL64}: typecheck.LookupRuntimeFunc("dmax64"),
-
-		{ir.OMIN, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmin128"),
-		{ir.OMAX, types.TDECIMAL128}: typecheck.LookupRuntimeFunc("dmax128"),
 	}
 	softDecimalConvs = map[twoTypes]*obj.LSym{
 		{types.TINT64, types.TDECIMAL64}:   typecheck.LookupRuntimeFunc("di64tod64"),
@@ -5068,26 +5077,8 @@ func softdecimalInit() {
 	}
 }
 
-// softDecimalOp128 calls the kernel or runtime function for the operator op
-// on decimal128 operands. Its result has type rt.
-func (s *state) softDecimalOp128(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	if bidKernelDirect() {
-		if res := s.ubdKernelOp(op, rt, x, y); res != nil {
-			return res
-		}
-	}
-	fn, ok := softDecimalOps[opAndType{op, types.TDECIMAL128}]
-	if !ok {
-		s.Fatalf("unhandled decimal operator %v on %v", op, x.Type)
-	}
-	res := s.softDecimalCall128(fn, rt, x, y)
-	if op == ir.ONE {
-		res = s.newValue1(ssaop.OpNot, res.Type, res)
-	}
-	return res
-}
-
-// softDecimalOp64 is softDecimalOp128 on decimal64 operands.
+// softDecimalOp64 calls the kernel or runtime function for the operator op
+// on decimal64 operands. Its result has type rt.
 func (s *state) softDecimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
 	if bidKernelDirect() && !rt.IsBoolean() {
 		if res := s.bidKernelOp64(op, rt, x, y); res != nil {

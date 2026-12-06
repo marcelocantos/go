@@ -7080,6 +7080,8 @@ const (
 	OpSub128D
 	OpMul128D
 	OpDiv128D
+	OpMin128D
+	OpMax128D
 	OpEq128D
 	OpLess128D
 	OpLeq128D
@@ -114742,6 +114744,16 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "Div128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Min128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Max128D",
 		ArgLen:  2,
 		Generic: true,
 	},

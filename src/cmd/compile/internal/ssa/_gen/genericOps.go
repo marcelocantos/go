@@ -239,6 +239,11 @@ var genericOps = []opData{
 	{name: "Sub128D", argLength: 2}, // arg0 - arg1
 	{name: "Mul128D", argLength: 2}, // arg0 * arg1
 	{name: "Div128D", argLength: 2}, // arg0 / arg1
+	// The language's min and max. Not commutative: of two NaN operands,
+	// the result is the first's, and of two members of one cohort, the
+	// one totalOrder chooses.
+	{name: "Min128D", argLength: 2}, // min(arg0, arg1)
+	{name: "Max128D", argLength: 2}, // max(arg0, arg1)
 
 	// decimal128 comparisons, expanded per target by the decimal expand
 	// pass. x != y is Not (Eq128D x y); x > y and x >= y swap the operands.

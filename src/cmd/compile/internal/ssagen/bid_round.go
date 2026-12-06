@@ -253,7 +253,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	s.startBlock(bSlow)
 	if !is64 && bidKernelDirect() {
 		// The kernel's general path, called directly as the operators'
-		// are (ubdKernelOp): the typed helper would only convert the
+		// are (decimal expand's ubdKernelOp128): the typed helper would only convert the
 		// operands and the mode, whose values the public and the kernel
 		// modes share, and call it.
 		// UBD: the kernel's UBD entries take the stored words as they are,
@@ -262,7 +262,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		if !integral {
 			kargs = append(kargs, s.newValue1(ssaop.OpDecimal128Lo, u64, args[1]), high(args[1]))
 		}
-		// One call for every operand, as in ubdKernelOp: the kernel's
+		// One call for every operand, as for the operators: the kernel's
 		// entry sends a word coefficient to its word path itself.
 		s.vars[result] = kernelCall(kargs)
 	} else {

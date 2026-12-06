@@ -66,8 +66,8 @@ func (s *state) bidKernelOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Va
 			fn = bidKernelSub64
 			break
 		}
-		// x - y is x + (-y), except that a NaN y keeps its sign (see
-		// ubdKernelOp).
+		// x - y is x + (-y), except that a NaN y keeps its sign (as
+		// internal/bid's ubdSubTTE128 has it).
 		fn = bidKernelAdd64
 		nanMask := s.constInt64(u64, int64(bid.NaN64))
 		nan := s.newValue2(ssaop.OpEq64, boolT, s.newValue2(ssaop.OpAnd64, u64, yn, nanMask), nanMask)

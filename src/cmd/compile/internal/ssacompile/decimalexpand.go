@@ -35,7 +35,8 @@ func decimalExpand(f *ssa.Func) {
 		for _, v := range b.Values {
 			switch v.Op {
 			case ssaop.OpEq128D, ssaop.OpLess128D, ssaop.OpLeq128D,
-				ssaop.OpAdd128D, ssaop.OpSub128D, ssaop.OpMul128D, ssaop.OpDiv128D:
+				ssaop.OpAdd128D, ssaop.OpSub128D, ssaop.OpMul128D, ssaop.OpDiv128D,
+				ssaop.OpMin128D, ssaop.OpMax128D:
 				work = append(work, v)
 			}
 		}
@@ -124,6 +125,10 @@ func (d *dexp) expand(v *ssa.Value) {
 		r = d.mul128(v.Args[0], v.Args[1])
 	case ssaop.OpDiv128D:
 		r = d.div128(v.Args[0], v.Args[1])
+	case ssaop.OpMin128D:
+		r = d.minMax128(false, v.Args[0], v.Args[1])
+	case ssaop.OpMax128D:
+		r = d.minMax128(true, v.Args[0], v.Args[1])
 	default:
 		d.Fatalf("decimalExpand: unexpected %v", v.LongString())
 	}
