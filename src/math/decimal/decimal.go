@@ -94,6 +94,34 @@ func (rd RoundingDirection) String() string {
 	return "RoundingDirection(" + itoa(int(rd)) + ")"
 }
 
+// Add returns x + y rounded in direction rd. Sub, Mul and Quo are the
+// same for x - y, x * y and x / y. The operators are these methods of
+// RoundTiesToEven.
+func (rd RoundingDirection) Add[D Decimal](x, y D) D {
+	return impl.AddDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// Sub returns x - y rounded in direction rd.
+func (rd RoundingDirection) Sub[D Decimal](x, y D) D {
+	return impl.SubDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// Mul returns x * y rounded in direction rd.
+func (rd RoundingDirection) Mul[D Decimal](x, y D) D {
+	return impl.MulDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// Quo returns x / y rounded in direction rd.
+func (rd RoundingDirection) Quo[D Decimal](x, y D) D {
+	return impl.QuoDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// FMA returns x * y + z, computed with only one rounding, in direction rd.
+// [FMA] is RoundTiesToEven.FMA.
+func (rd RoundingDirection) FMA[D Decimal](x, y, z D) D {
+	return impl.FMADir[D](x, y, z, impl.RoundingDirection(rd))
+}
+
 // itoa formats a small non-negative integer; the package does not import strconv.
 func itoa(n int) string {
 	if n < 10 {

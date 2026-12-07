@@ -62,6 +62,11 @@ pkg math/decimal, func SameQuantum[$0 Decimal]($0, $0) bool #19787
 pkg math/decimal, func SignalingNaNWithPayload[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func Signbit[$0 Decimal]($0) bool #19787
 pkg math/decimal, func Trunc[$0 Decimal]($0) $0 #19787
+pkg math/decimal, method (RoundingDirection) Add[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, method (RoundingDirection) FMA[$0 Decimal]($0, $0, $0) $0 #19787
+pkg math/decimal, method (RoundingDirection) Mul[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, method (RoundingDirection) Quo[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, method (RoundingDirection) Sub[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, method (RoundingDirection) String() string #19787
 pkg math/decimal, type Decimal interface {} #19787
 pkg math/decimal, type RoundingDirection uint8 #19787

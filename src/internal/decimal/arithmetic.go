@@ -526,3 +526,41 @@ func compose128(neg bool, hi, lo uint64, exp int) decimal128 {
 	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
 	return fromUBD(r)
 }
+
+// AddDir, SubDir, MulDir and QuoDir are the operators rounded in direction
+// rd. They and FMADir are math/decimal's RoundingDirection methods.
+func AddDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Add64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDAddRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+func SubDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Sub64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDSubRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+func MulDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Mul64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDMulRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+func QuoDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Div64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDDivRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+// FMADir is FMA rounded once in direction rd.
+func FMADir[D Decimal](x, y, z D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.FMA64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), BID64bits(decimal64(z)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDFMA128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), ubdWords(decimal128(z)), rd.direction())))
+}
