@@ -240,26 +240,18 @@ func init() {
 		fpstore     = regInfo{inputs: []regMask{gp.union(sp).union(sb), fp}}
 		fpstoreidx  = regInfo{inputs: []regMask{gp.union(sp).union(sb), gp.union(sp).union(sb), fp}}
 		callerSave  = regMask(gp.union(fp).union(vmxReg).union(gr).union(xer))
-		dfpPairs    = buildReg("F0 F1 F2 F3")
-		fpd         = buildReg("F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31") // operands of an op that loads its pairs in two steps
-		// A decimal128 op takes its operands in the fixed registers of the
-		// pairs F0:F1 and F2:F3 its instruction uses, and gives its result
-		// in F0:F1; the clobbers are the registers it writes besides its
-		// results.
-		rF0, rF1, rF2, rF3 = buildReg("F0"), buildReg("F1"), buildReg("F2"), buildReg("F3")
-		dfp128op           = regInfo{inputs: []regMask{rF0, rF1, rF2, rF3}, outputs: []regMask{rF0, rF1}}                   // F0:F1 = F0:F1 op F2:F3
-		dfp128opR          = regInfo{inputs: []regMask{fpd, fpd, fpd, fpd}, outputs: []regMask{fp, fp}, clobbers: dfpPairs} // DXIEXQ: two loads of F2:F3
-		dfp128cmp          = regInfo{inputs: []regMask{rF0, rF1, rF2, rF3}}
-		dfp128from         = regInfo{inputs: []regMask{rF2}, outputs: []regMask{rF0, rF1}}
-		dfp128to           = regInfo{inputs: []regMask{rF0, rF1}, outputs: []regMask{gp}, clobbers: dfpPairs} // DRDPQ, DCTFIXQ
-		dfp128toB          = regInfo{inputs: []regMask{rF2, rF3}, outputs: []regMask{gp}, clobbers: dfpPairs} // DXEXQ, DLOGBQ
-		dfp128un           = regInfo{inputs: []regMask{rF0, rF1}, outputs: []regMask{rF0, rF1}}               // DRINTNQ
-		dfp128unB          = regInfo{inputs: []regMask{rF2, rF3}, outputs: []regMask{rF0, rF1}}               // DDEDPDQ
-		dfp128test         = regInfo{inputs: []regMask{rF0, rF1}}
-		dfp128ins          = regInfo{inputs: []regMask{rF0, rF2, rF3}, outputs: []regMask{rF0, rF1}}
-		dfp128qua          = regInfo{inputs: []regMask{rF2, rF3, rF0, rF1}, outputs: []regMask{rF0, rF1}}
-		dfp128op5          = regInfo{inputs: []regMask{fpd, rF2, rF3, rF0, rF1}, outputs: []regMask{rF0, rF1}}
-		first7             = buildReg("R3 R4 R5 R6 R7 R8 R9")
+		// A decimal128 operation takes and gives each decimal128 in a pair
+		// register (pairReg), any pair; a decimal64, an integer or an
+		// exponent in an FPR.
+		dfpPP   = regInfo{inputs: []regMask{pairReg}, outputs: []regMask{pairReg}}
+		dfpPPP  = regInfo{inputs: []regMask{pairReg, pairReg}, outputs: []regMask{pairReg}}
+		dfpFPP  = regInfo{inputs: []regMask{fp, pairReg}, outputs: []regMask{pairReg}}
+		dfpFPPP = regInfo{inputs: []regMask{fp, pairReg, pairReg}, outputs: []regMask{pairReg}}
+		dfpFP   = regInfo{inputs: []regMask{fp}, outputs: []regMask{pairReg}}
+		dfpPF   = regInfo{inputs: []regMask{pairReg}, outputs: []regMask{fp}}
+		dfpPcr  = regInfo{inputs: []regMask{pairReg}}
+		dfpPPcr = regInfo{inputs: []regMask{pairReg, pairReg}}
+		first7  = buildReg("R3 R4 R5 R6 R7 R8 R9")
 	)
 	ops := []opData{
 		{name: "ADD", argLength: 2, reg: gp21, asm: "ADD", commutative: true, earlyOk: true},               // arg0 + arg1
@@ -388,13 +380,15 @@ func init() {
 		// A decimal128 held whole in a pair register Pn = F2n:F2n+1
 		// (types.Decimal128Whole): the high word in F2n, the low word in
 		// F2n+1. Code generation names the halves (Value.PairRegs).
-		{name: "PairMake", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{pairReg}}},                                 // decimal128 from its high word (arg0) and low word (arg1): two FMR
-		{name: "PairWord", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{fp}}, typ: "Float64"},        // word of the decimal128 arg0: auxint 0 high (F2n), 1 low (F2n+1); FMR
-		{name: "PairMFVSRD", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{gp}}, typ: "Int64"},        // word of arg0 (auxint as PairWord) into a GPR: MFVSRD
-		{name: "PairMTVSRD", argLength: 2, reg: regInfo{inputs: []regMask{gp, gp}, outputs: []regMask{pairReg}}},                               // decimal128 from GPR words, high (arg0) and low (arg1): two MTVSRD
-		{name: "PairZero", argLength: 0, reg: regInfo{outputs: []regMask{pairReg}}, rematerializeable: true},                                   // decimal128 with all zero bits: two XXLXOR
-		{name: "PairXORWord", argLength: 2, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{fp}}, typ: "Float64"}, // word of arg0 (auxint as PairWord) XORed with arg1: XXLXOR
-		{name: "PairXORHi", argLength: 2, reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{pairReg}}},                           // arg0 with its high word XORed with arg1 (the memory-form mask): XXLXOR, and FMR of the low word into another pair
+		{name: "PairMake", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{pairReg}}, earlyOk: true},                                                          // decimal128 from its high word (arg0) and low word (arg1): two FMR
+		{name: "PairWord", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{fp}}, typ: "Float64", earlyOk: true},                                 // word of the decimal128 arg0: auxint 0 high (F2n), 1 low (F2n+1); FMR
+		{name: "PairMFVSRD", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{gp}}, typ: "Int64", earlyOk: true},                                 // word of arg0 (auxint as PairWord) into a GPR: MFVSRD
+		{name: "PairMTVSRD", argLength: 2, reg: regInfo{inputs: []regMask{gp, gp}, outputs: []regMask{pairReg}}, earlyOk: true},                                                        // decimal128 from GPR words, high (arg0) and low (arg1): two MTVSRD
+		{name: "PairZero", argLength: 0, reg: regInfo{outputs: []regMask{pairReg}}, rematerializeable: true, earlyOk: true},                                                            // decimal128 with all zero bits: two XXLXOR
+		{name: "PairXORWord", argLength: 2, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{fp}}, typ: "Float64", earlyOk: true},                          // word of arg0 (auxint as PairWord) XORed with arg1: XXLXOR
+		{name: "PairNEGHi", argLength: 1, reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{pairReg}}, resultInArg0: true, earlyOk: true},                                    // arg0 negated: FNEG of its high word
+		{name: "PairLoad", argLength: 2, reg: regInfo{inputs: []regMask{gp.union(sp).union(sb)}, outputs: []regMask{pairReg}}, aux: "SymOff", faultOnNilArg0: true, symEffect: "Read"}, // decimal128 from arg0+auxint+aux, the low word at +0, the high at +8: two LFD
+		{name: "PairXORHi", argLength: 2, reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{pairReg}}, resultInArg0: true, earlyOk: true},                                // arg0 with its high word XORed with arg1 (the memory-form mask): XXLXOR, and FMR of the low word into another pair
 
 		{name: "AND", argLength: 2, reg: gp21, asm: "AND", commutative: true, earlyOk: true},               // arg0&arg1
 		{name: "ANDN", argLength: 2, reg: gp21, asm: "ANDN", earlyOk: true},                                // arg0&^arg1
@@ -515,46 +509,44 @@ func init() {
 		{name: "FCMPU", argLength: 2, reg: fp2cr, asm: "FCMPU", typ: "Flags"},
 
 		// Decimal floating point (DFP, Power ISA chapter 5). Decimal64 values
-		// live in FPRs like float64. The register allocator has no FPR
-		// pairs, so a decimal128 operation is one op that takes its operands
-		// in GPRs, moves them into fixed FPR pairs and moves the result
-		// back: F0:F1 holds the first operand and the result, F2:F3 the
-		// second. None of them is commutative: when both operands are NaNs
-		// the result depends on their order.
+		// live in FPRs like float64, decimal128 values in pair registers.
+		// None of them is commutative: when both operands are NaNs the
+		// result depends on their order.
 		{name: "DADD", argLength: 2, reg: fp21, asm: "DADD", typ: "Float64"},
 		{name: "DSUB", argLength: 2, reg: fp21, asm: "DSUB", typ: "Float64"},
 		{name: "DMUL", argLength: 2, reg: fp21, asm: "DMUL", typ: "Float64"},
 		{name: "DDIV", argLength: 2, reg: fp21, asm: "DDIV", typ: "Float64"},
 		{name: "DCMPU", argLength: 2, reg: fp2cr, asm: "DCMPU", typ: "Flags"},
-		{name: "DCFFIX", argLength: 1, reg: fp11, asm: "DCFFIX", typ: "Float64"},      // int64 in arg0 to decimal64, rounding by FPSCR[DRN]
-		{name: "DCTFIX", argLength: 1, reg: fp11, asm: "DCTFIX", typ: "Float64"},      // decimal64 arg0 to int64, rounding by FPSCR[DRN]
-		{name: "DTRUNC", argLength: 1, reg: fp11, asm: "DRINTN", typ: "Float64"},      // decimal64 arg0 rounded to an integral value toward zero
-		{name: "LoweredDADDQ", argLength: 4, reg: dfp128op, typ: "(Float64,Float64)"}, // decimal128 (arg0, arg1) + (arg2, arg3); result (hi, lo)
-		{name: "LoweredDSUBQ", argLength: 4, reg: dfp128op, typ: "(Float64,Float64)"},
-		{name: "LoweredDMULQ", argLength: 4, reg: dfp128op, typ: "(Float64,Float64)"},
-		{name: "LoweredDDIVQ", argLength: 4, reg: dfp128op, typ: "(Float64,Float64)"},
-		{name: "LoweredDCMPUQ", argLength: 4, reg: dfp128cmp, typ: "Flags"},
-		{name: "LoweredDCTQPQ", argLength: 1, reg: dfp128from, typ: "(Float64,Float64)"},             // decimal64 arg0 to decimal128
-		{name: "LoweredDCFFIXQ", argLength: 1, reg: dfp128from, typ: "(Float64,Float64)"},            // int64 arg0 to decimal128
-		{name: "LoweredDRDPQ", argLength: 2, reg: dfp128to, typ: "UInt64"},                           // decimal128 (arg0, arg1) to decimal64, rounding by FPSCR[DRN]
-		{name: "LoweredDCTFIXQ", argLength: 2, reg: dfp128to, typ: "Int64"},                          // decimal128 (arg0, arg1) to int64, toward zero
-		{name: "LoweredDRINTNQ", argLength: 2, reg: dfp128un, aux: "Int8", typ: "(Float64,Float64)"}, // decimal128 (arg0, arg1) to an integral value; auxint R<<2 | RMC
-		{name: "LoweredDQUAQ", argLength: 4, reg: dfp128qua, aux: "Int8", typ: "(Float64,Float64)"},  // decimal128 (arg0, arg1) to the exponent of (arg2, arg3); auxint RMC
-		// LoweredDQUAQ with RMC 0b11, in the direction FPSCR[DRN] holds
-		// for that one instruction: auxint, or arg0's bits 34:32. DRN is
-		// set and then cleared, Go's DRN being 0 (see ssagen's dpd.go); an
-		// asynchronous preemption between would run other code with the
-		// direction, and the runtime restores only FPSCR's low word, so
-		// the ops are unsafe points.
-		{name: "LoweredDQUAQDRN", argLength: 4, reg: dfp128qua, aux: "Int8", typ: "(Float64,Float64)", unsafePoint: true},
-		{name: "LoweredDQUAQVarDRN", argLength: 5, reg: dfp128op5, typ: "(Float64,Float64)", unsafePoint: true},
-		{name: "LoweredDTSTDCQ", argLength: 2, reg: dfp128test, aux: "Int8", typ: "Flags"}, // test decimal128 (arg0, arg1) for the data classes in auxint (DCM); EQ on a match, LT if negative
-		{name: "LoweredDTSTEXQ", argLength: 4, reg: dfp128cmp, typ: "Flags"},               // compare the exponents of decimal128 (arg0, arg1) and (arg2, arg3); EQ if the same quantum
-		{name: "LoweredDXIEXQ", argLength: 4, reg: dfp128opR, typ: "(Float64,Float64)"},    // (arg2, arg3) with the exponent of (arg0, arg1): DXEXQ, then DIEXQ
-		{name: "LoweredDXEXQ", argLength: 2, reg: dfp128toB, typ: "Int64"},                 // the biased exponent of (arg0, arg1), or a negative code for an infinity or a NaN
-		{name: "LoweredDIEXQ", argLength: 3, reg: dfp128ins, typ: "(Float64,Float64)"},     // (arg1, arg2) with the biased exponent arg0
-		{name: "LoweredDDEDPDQ", argLength: 2, reg: dfp128unB, typ: "(Float64,Float64)"},   // the rightmost 32 digits of (arg0, arg1) in unsigned BCD
-		{name: "LoweredDLOGBQ", argLength: 2, reg: dfp128toB, typ: "Int64"},                // the exponent of the most significant digit of (arg0, arg1): DIEXQ, DRRNDQ, DXEXQ
+		{name: "DCFFIX", argLength: 1, reg: fp11, asm: "DCFFIX", typ: "Float64"}, // int64 in arg0 to decimal64, rounding by FPSCR[DRN]
+		{name: "DCTFIX", argLength: 1, reg: fp11, asm: "DCTFIX", typ: "Float64"}, // decimal64 arg0 to int64, rounding by FPSCR[DRN]
+		{name: "DTRUNC", argLength: 1, reg: fp11, asm: "DRINTN", typ: "Float64"}, // decimal64 arg0 rounded to an integral value toward zero
+		// decimal128: each operand and result in a pair register, the
+		// instruction on the even FPR of each.
+		{name: "DADDQ", argLength: 2, reg: dfpPPP, asm: "DADDQ"}, // arg0 + arg1
+		{name: "DSUBQ", argLength: 2, reg: dfpPPP, asm: "DSUBQ"},
+		{name: "DMULQ", argLength: 2, reg: dfpPPP, asm: "DMULQ"},
+		{name: "DDIVQ", argLength: 2, reg: dfpPPP, asm: "DDIVQ"},
+		{name: "DCMPUQ", argLength: 2, reg: dfpPPcr, asm: "DCMPUQ", typ: "Flags"},
+		{name: "DCTQPQ", argLength: 1, reg: dfpFP, asm: "DCTQPQ"},                   // decimal64 arg0 to decimal128, exactly
+		{name: "DCFFIXQ", argLength: 1, reg: dfpFP, asm: "DCFFIXQ"},                 // int64 in arg0 to decimal128, exactly
+		{name: "DRDPQ", argLength: 1, reg: dfpPP, asm: "DRDPQ"},                     // decimal128 arg0 rounded by FPSCR[DRN] to decimal64, in one word of the result, the other zero
+		{name: "DCTFIXQ", argLength: 1, reg: dfpPF, asm: "DCTFIXQ", typ: "Float64"}, // decimal128 arg0 to int64, rounding by FPSCR[DRN]
+		{name: "DRINTNQ", argLength: 1, reg: dfpPP, asm: "DRINTNQ", aux: "Int8"},    // arg0 to an integral value; auxint R<<2 | RMC
+		{name: "DQUAQ", argLength: 2, reg: dfpPPP, asm: "DQUAQ", aux: "Int8"},       // arg0 quantized to the exponent of arg1; auxint RMC
+		// DQUAQ with RMC 0b11, in the direction FPSCR[DRN] holds for that
+		// one instruction: auxint, or arg0's bits 34:32 (DQUAQVarDRN, whose
+		// operands are arg1 and arg2). DRN is set and then cleared, Go's
+		// DRN being 0 (see ssagen's dpd.go); an asynchronous preemption
+		// between would run other code with the direction, and the runtime
+		// restores only FPSCR's low word, so the ops are unsafe points.
+		{name: "DQUAQDRN", argLength: 2, reg: dfpPPP, aux: "Int8", unsafePoint: true},
+		{name: "DQUAQVarDRN", argLength: 3, reg: dfpFPPP, unsafePoint: true},
+		{name: "DTSTDCQ", argLength: 1, reg: dfpPcr, asm: "DTSTDCQ", aux: "Int8", typ: "Flags"}, // test arg0 for the data classes in auxint (DCM); EQ on a match, LT if negative
+		{name: "DTSTEXQ", argLength: 2, reg: dfpPPcr, asm: "DTSTEXQ", typ: "Flags"},             // compare the exponents of arg0 and arg1; EQ if the same quantum
+		{name: "DXEXQ", argLength: 1, reg: dfpPF, asm: "DXEXQ", typ: "Float64"},                 // the biased exponent of arg0, or a negative code for an infinity or a NaN, as an int64
+		{name: "DIEXQ", argLength: 2, reg: dfpFPP, asm: "DIEXQ"},                                // arg1 with the biased exponent in arg0
+		{name: "DRRNDQ", argLength: 2, reg: dfpFPP, asm: "DRRNDQ", aux: "Int8"},                 // arg1 rerounded to the number of digits in arg0; auxint RMC
+		{name: "DDEDPDQ", argLength: 1, reg: dfpPP, asm: "DDEDPDQ"},                             // the rightmost 32 digits of arg0 in unsigned BCD
 
 		{name: "CMP", argLength: 2, reg: gp2cr, asm: "CMP", typ: "Flags"},     // arg0 compare to arg1
 		{name: "CMPU", argLength: 2, reg: gp2cr, asm: "CMPU", typ: "Flags"},   // arg0 compare to arg1

@@ -339,32 +339,49 @@
 (DPDEq64 x y) => (Equal (DCMPU (MTVSRD x) (MTVSRD y)))
 (DPDLess64 x y) => (FLessThan (DCMPU (MTVSRD x) (MTVSRD y)))
 (DPDLeq64 x y) => (FLessEqual (DCMPU (MTVSRD x) (MTVSRD y)))
-(DPD(Add|Sub|Mul|Div)128W w x y z) => (LoweredD(ADD|SUB|MUL|DIV)Q <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD w) (MTVSRD x) (MTVSRD y) (MTVSRD z))
-(DPDEq128W xh xl yh yl) => (Equal (LoweredDCMPUQ (MTVSRD xh) (MTVSRD xl) (MTVSRD yh) (MTVSRD yl)))
-(DPDLess128W xh xl yh yl) => (FLessThan (LoweredDCMPUQ (MTVSRD xh) (MTVSRD xl) (MTVSRD yh) (MTVSRD yl)))
-(DPDLeq128W xh xl yh yl) => (FLessEqual (LoweredDCMPUQ (MTVSRD xh) (MTVSRD xl) (MTVSRD yh) (MTVSRD yl)))
-(DPDWidenW x) => (LoweredDCTQPQ <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD x))
-(DPDNarrowW h l) => (LoweredDRDPQ (MTVSRD h) (MTVSRD l))
 (DPDFromInt64 x) => (MFVSRD (DCFFIX (MTVSRD x)))
-(DPDFromInt64To128W x) => (LoweredDCFFIXQ <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD x))
+// decimal128 ops on whole values, in pair registers. An integer or a
+// decimal64 moves between a GPR and an FPR, the exponent of DIEXQ and
+// DRRNDQ too.
+(DPD(Add|Sub|Mul|Div)128 x y) => (D(ADD|SUB|MUL|DIV)Q x y)
+(DPDEq128 x y) => (Equal (DCMPUQ x y))
+(DPDLess128 x y) => (FLessThan (DCMPUQ x y))
+(DPDLeq128 x y) => (FLessEqual (DCMPUQ x y))
+(DPDWiden x) => (DCTQPQ (MTVSRD x))
+// DRDPQ leaves the decimal64 in a pair. The ISA's own emulation history
+// disagrees on which half holds it: GCC (trunctddd2 reads the even
+// register) and QEMU before 2019 put it in the even register and zero the
+// odd one, and QEMU since then does the reverse. The other half is zero
+// either way, so the OR of the two halves is the result under both.
+(DPDNarrow x) => (OR (MFVSRD (PairWord <typ.Float64> [0] (DRDPQ <x.Type> x))) (MFVSRD (PairWord <typ.Float64> [1] (DRDPQ <x.Type> x))))
+(DPDFromInt64To128 x) => (DCFFIXQ (MTVSRD x))
+// Toward zero (R=0, RMC=01), whatever FPSCR[DRN] holds, as DTRUNC.
+(DPDToInt64From128 x) => (MFVSRD (DCTFIXQ (DRINTNQ <x.Type> [1] x)))
+(DPDRoundToIntegral128 [m] x) => (DRINTNQ [m] x)
+(DPDQuantize128 [m] x y) => (DQUAQ [m] x y)
+(DPDQuantizeDRN128 [m] x y) => (DQUAQDRN [m] x y)
+(DPDQuantizeVarDRN128 r x y) => (DQUAQVarDRN (MTVSRD r) x y)
+(DPDTestDataClass128 [m] x) => (Equal (DTSTDCQ [m] x))
+(DPDTestSign128 [m] x) => (LessThan (DTSTDCQ [m] x))
+(DPDSameQuantum128 x y) => (Equal (DTSTEXQ x y))
+(DPDExpLess128 x y) => (LessThan (DTSTEXQ x y))
+(DPDInsertExp128 x y) => (DIEXQ (DXEXQ x) y)
+(DPDExtractExp128 x) => (MFVSRD (DXEXQ x))
+(DPDInsertBiasedExp128 e x) => (DIEXQ (MTVSRD e) x)
+// The programming note on DFP Reround (Power ISA v3.1C, Book I, section
+// 5.6.4): rerounded to one digit toward zero, a value's exponent is that
+// of its most significant digit. The coefficient is first moved to the
+// exponent 0 (biased 6176, bid.Bias128), so that the rerounded exponent,
+// at most 33, cannot pass Xmax; the result is E(x) + E(reround(1, x at 0))
+// less twice the bias.
+(DPDLogb128 x) => (ADDconst [-2*6176] (ADD <typ.Int64> (MFVSRD (DXEXQ x)) (MFVSRD (DXEXQ (DRRNDQ <x.Type> [1] (MTVSRD (MOVDconst [1])) (DIEXQ <x.Type> (MTVSRD (MOVDconst [6176])) x))))))
+(Select0 (DPDDecodeBCD128 x)) => (MFVSRD (PairWord <typ.Float64> [0] (DDEDPDQ <x.Type> x)))
+(Select1 (DPDDecodeBCD128 x)) => (MFVSRD (PairWord <typ.Float64> [1] (DDEDPDQ <x.Type> x)))
+// The memory form of a decimal128 differs from its native encoding in
+// the high word, XORed with DPDZero128Hi; the sign is in the high word.
+(DPD(Native|Memory)128 x) => (PairXORHi x (FMOVDconst <typ.Float64> [math.Float64frombits(0x2208000000000000)]))
+(Neg128D x) => (PairNEGHi x)
 (DPDToInt64 x) => (MFVSRD (DCTFIX (DTRUNC (MTVSRD x))))
-(DPDToInt64From128W h l) => (LoweredDCTFIXQ (MTVSRD h) (MTVSRD l))
-(DPDRoundToIntegral128W [m] h l) => (LoweredDRINTNQ <types.NewTuple(typ.Float64, typ.Float64)> [m] (MTVSRD h) (MTVSRD l))
-(DPDQuantize128W [m] w x y z) => (LoweredDQUAQ <types.NewTuple(typ.Float64, typ.Float64)> [m] (MTVSRD w) (MTVSRD x) (MTVSRD y) (MTVSRD z))
-(DPDQuantizeDRN128W [m] w x y z) => (LoweredDQUAQDRN <types.NewTuple(typ.Float64, typ.Float64)> [m] (MTVSRD w) (MTVSRD x) (MTVSRD y) (MTVSRD z))
-(DPDQuantizeVarDRN128W r w x y z) => (LoweredDQUAQVarDRN <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD r) (MTVSRD w) (MTVSRD x) (MTVSRD y) (MTVSRD z))
-(DPDTestDataClass128W [m] hi lo) => (Equal (LoweredDTSTDCQ [m] (MTVSRD hi) (MTVSRD lo)))
-(DPDSameQuantum128W xh xl yh yl) => (Equal (LoweredDTSTEXQ (MTVSRD xh) (MTVSRD xl) (MTVSRD yh) (MTVSRD yl)))
-(DPDTestSign128W [m] hi lo) => (LessThan (LoweredDTSTDCQ [m] (MTVSRD hi) (MTVSRD lo)))
-(DPDExpLess128W xh xl yh yl) => (LessThan (LoweredDTSTEXQ (MTVSRD xh) (MTVSRD xl) (MTVSRD yh) (MTVSRD yl)))
-(DPDInsertExp128W w x y z) => (LoweredDXIEXQ <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD w) (MTVSRD x) (MTVSRD y) (MTVSRD z))
-(DPDExtractExp128W h l) => (LoweredDXEXQ (MTVSRD h) (MTVSRD l))
-(DPDInsertBiasedExp128W e h l) => (LoweredDIEXQ <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD e) (MTVSRD h) (MTVSRD l))
-(DPDLogb128W h l) => (LoweredDLOGBQ (MTVSRD h) (MTVSRD l))
-(DPDDecodeBCD128W h l) => (LoweredDDEDPDQ <types.NewTuple(typ.Float64, typ.Float64)> (MTVSRD h) (MTVSRD l))
-// A decimal128 op's results are float64 in FPRs; an integer use of one
-// moves it out, and the move cancels against an op that takes it back.
-(Select(0|1) <t> x) && !t.IsFloat() && x.Type.IsTuple() && x.Type.FieldType(0).IsFloat() && isDFPTupleOp(x.Op) => (MFVSRD (Select(0|1) <typ.Float64> x))
 // The memory form of a DPD decimal is its encoding XORed with the
 // encoding of 0E+0 (DPDZero64, DPDZero128Hi): XOR in the FPRs a word
 // that comes from or goes to them, with the mask loaded from rodata.
@@ -396,11 +413,18 @@
 // have cancelled.
 // The memory-form XOR of a decimal128 (DPDNative128, DPDMemory128): only
 // the high word changes.
-(PairMake (XXLXORF (PairWord [0] x) m) (PairWord [1] x)) => (PairXORHi x m)
-(PairMake (PairXORWord [0] x m) (PairWord [1] x)) => (PairXORHi x m)
+// The high word XORed first and the pair made after: the pair is then
+// made of its words as they come, a pair load for two loads, the pair x
+// itself for its own two words.
+(PairMake <t> (XXLXORF hi m) lo) => (PairXORHi (PairMake <t> hi lo) m)
+(PairMake <t> (PairXORWord [0] x m) lo) => (PairXORHi (PairMake <t> (PairWord <typ.Float64> [0] x) lo) m)
+(PairMake (PairWord [0] x) (PairWord [1] x)) => x
 (XXLXORF (PairWord [i] x) m) => (PairXORWord [i] x m)
 (Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 => (PairMake (FMOVDload [8] ptr mem) (FMOVDload ptr mem))
 (Store {t} ptr val mem) && t.IsDecimal() && t.Size() == 16 => (FMOVDstore [8] ptr (PairWord [0] val) (FMOVDstore ptr (PairWord [1] val) mem))
+// The two word loads of a decimal128 are one pair load.
+// The pair load goes in the loads' block, where their memory is current.
+(PairMake hi:(FMOVDload [off1] {sym} ptr mem) lo:(FMOVDload [off0] {sym} ptr mem)) && int64(off1) == int64(off0)+8 && hi.Block == lo.Block && hi.Uses == 1 && lo.Uses == 1 && ssa.Clobber(hi, lo) => @hi.Block (PairLoad <v.Type> [off0] {sym} ptr mem)
 
 (Leq(8|16)U x y)  => (LessEqual (CMPWU (ZeroExt(8|16)to32 x) (ZeroExt(8|16)to32 y)))
 (Leq(32|64)U x y) => (LessEqual (CMP(WU|U) x y))

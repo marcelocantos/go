@@ -7431,6 +7431,17 @@ func emitWrappedFuncInfo(e *ssafn, pp *objw.Progs) {
 }
 
 // genssa appends entries to pp for each instruction in f.
+// resultLoc returns the location of v's result, the first of a tuple's.
+// Unlike ResultReg it is defined for a register with no machine number
+// (a pair register, ssabase.Register.Pair).
+func resultLoc(v *ssa.Value) ssa.Location {
+	loc := v.Block.Func.RegAlloc[v.ID]
+	if pair, ok := loc.(ssa.LocPair); ok {
+		loc = pair[0]
+	}
+	return loc
+}
+
 func genssa(htmlWriter ssa.HTMLWriter, f *ssa.Func, pp *objw.Progs) {
 	var s State
 	s.ABI = f.OwnAux.Fn.ABI()
@@ -7555,7 +7566,7 @@ func genssa(htmlWriter ssa.HTMLWriter, f *ssa.Func, pp *objw.Progs) {
 			x := s.pp.Next
 			s.DebugFriendlySetPosFrom(v)
 
-			if v.Op.ResultInArg0() && v.ResultReg() != v.Args[0].Reg() {
+			if v.Op.ResultInArg0() && resultLoc(v) != v.Block.Func.RegAlloc[v.Args[0].ID] {
 				v.Fatalf("input[0] and output not in same register %s", v.LongString())
 			}
 

@@ -16,6 +16,10 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpComplexImag(v)
 	case ssaop.OpComplexReal:
 		return rewriteValue_OpComplexReal(v)
+	case ssaop.OpDPDMemory128:
+		return rewriteValue_OpDPDMemory128(v)
+	case ssaop.OpDPDNative128:
+		return rewriteValue_OpDPDNative128(v)
 	case ssaop.OpDecimal128Hi:
 		return rewriteValue_OpDecimal128Hi(v)
 	case ssaop.OpDecimal128Lo:
@@ -242,6 +246,50 @@ func rewriteValue_OpComplexReal(v *ssa.Value) bool {
 	}
 	return false
 }
+func rewriteValue_OpDPDMemory128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDMemory128 (Decimal128Make lo hi))
+	// result: (Decimal128Make lo (Xor64 <typ.UInt64> hi (Const64 <typ.UInt64> [0x2208000000000000])))
+	for {
+		if v_0.Op != ssaop.OpDecimal128Make {
+			break
+		}
+		hi := v_0.Args[1]
+		lo := v_0.Args[0]
+		v.Reset(ssaop.OpDecimal128Make)
+		v0 := b.NewValue0(v.Pos, ssaop.OpXor64, typ.UInt64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpConst64, typ.UInt64)
+		v1.AuxInt = ssa.Int64ToAuxInt(0x2208000000000000)
+		v0.AddArg2(hi, v1)
+		v.AddArg2(lo, v0)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpDPDNative128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDNative128 (Decimal128Make lo hi))
+	// result: (Decimal128Make lo (Xor64 <typ.UInt64> hi (Const64 <typ.UInt64> [0x2208000000000000])))
+	for {
+		if v_0.Op != ssaop.OpDecimal128Make {
+			break
+		}
+		hi := v_0.Args[1]
+		lo := v_0.Args[0]
+		v.Reset(ssaop.OpDecimal128Make)
+		v0 := b.NewValue0(v.Pos, ssaop.OpXor64, typ.UInt64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpConst64, typ.UInt64)
+		v1.AuxInt = ssa.Int64ToAuxInt(0x2208000000000000)
+		v0.AddArg2(hi, v1)
+		v.AddArg2(lo, v0)
+		return true
+	}
+	return false
+}
 func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
@@ -254,6 +302,36 @@ func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
 		}
 		hi := v_0.Args[1]
 		v.CopyOf(hi)
+		return true
+	}
+	// match: (Decimal128Hi (DPDNative128 x))
+	// result: (Xor64 (Decimal128Hi <typ.UInt64> x) (Const64 <typ.UInt64> [0x2208000000000000]))
+	for {
+		if v_0.Op != ssaop.OpDPDNative128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpXor64)
+		v0 := b.NewValue0(v.Pos, ssaop.OpDecimal128Hi, typ.UInt64)
+		v0.AddArg(x)
+		v1 := b.NewValue0(v.Pos, ssaop.OpConst64, typ.UInt64)
+		v1.AuxInt = ssa.Int64ToAuxInt(0x2208000000000000)
+		v.AddArg2(v0, v1)
+		return true
+	}
+	// match: (Decimal128Hi (DPDMemory128 x))
+	// result: (Xor64 (Decimal128Hi <typ.UInt64> x) (Const64 <typ.UInt64> [0x2208000000000000]))
+	for {
+		if v_0.Op != ssaop.OpDPDMemory128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpXor64)
+		v0 := b.NewValue0(v.Pos, ssaop.OpDecimal128Hi, typ.UInt64)
+		v0.AddArg(x)
+		v1 := b.NewValue0(v.Pos, ssaop.OpConst64, typ.UInt64)
+		v1.AuxInt = ssa.Int64ToAuxInt(0x2208000000000000)
+		v.AddArg2(v0, v1)
 		return true
 	}
 	// match: (Decimal128Hi x:(Load <t> ptr mem))
@@ -293,6 +371,28 @@ func rewriteValue_OpDecimal128Lo(v *ssa.Value) bool {
 		}
 		lo := v_0.Args[0]
 		v.CopyOf(lo)
+		return true
+	}
+	// match: (Decimal128Lo (DPDNative128 x))
+	// result: (Decimal128Lo x)
+	for {
+		if v_0.Op != ssaop.OpDPDNative128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpDecimal128Lo)
+		v.AddArg(x)
+		return true
+	}
+	// match: (Decimal128Lo (DPDMemory128 x))
+	// result: (Decimal128Lo x)
+	for {
+		if v_0.Op != ssaop.OpDPDMemory128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpDecimal128Lo)
+		v.AddArg(x)
 		return true
 	}
 	// match: (Decimal128Lo x:(Load <t> ptr mem))
