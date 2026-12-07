@@ -721,6 +721,18 @@ func (state *DebugState) mergePredecessors(b *Block, blockLocs []*BlockDebug, pr
 	return newState, blockChanged
 }
 
+// pairHalves returns the obj register numbers of pair register reg's
+// even and odd halves.
+func (state *DebugState) pairHalves(reg *ssabase.Register) (even, odd int16) {
+	for _, p := range state.F.Config.RegPairs {
+		if int32(p.Reg) == reg.Num {
+			return state.Registers[p.Even].ObjNum, state.Registers[p.Odd].ObjNum
+		}
+	}
+	state.F.Fatalf("pair register %s not in Config.RegPairs", reg)
+	return 0, 0
+}
+
 // processValue updates locs and state.registerContents to reflect v, a
 // value with the names in vSlots and homed in vReg.  "v" becomes
 // visible after execution of the instructions evaluating it. It
@@ -739,6 +751,15 @@ func (state *DebugState) processValue(v *Value, vSlots []SlotID, vReg *ssabase.R
 	// clobber all registers even though they don't explicitly write to
 	// them.
 	clobbers := ssaop.OpcodeTable[v.Op].Reg.Clobbers
+	if aliases := state.F.Config.RegAliases; aliases != nil {
+		// Clobbering a register clobbers whatever shares its storage: a
+		// pair register's halves, or the pair of which it is a half.
+		for m := clobbers; !m.Empty(); {
+			r := m.PickReg()
+			m = m.RemoveReg(r)
+			clobbers = clobbers.Union(aliases[r])
+		}
+	}
 	for {
 		if clobbers.Empty() {
 			break
@@ -835,6 +856,18 @@ func (state *DebugState) processValue(v *Value, vSlots []SlotID, vReg *ssabase.R
 			setSlot(slot, VarLoc{last.Registers.RemoveReg(ssaop.Register(vReg.Num)), last.StackOffset})
 		}
 		locs.registers[vReg.Num] = locs.registers[vReg.Num][:0]
+		if aliases := state.F.Config.RegAliases; aliases != nil {
+			// Writing vReg overwrites the registers that share its storage.
+			for m := aliases[vReg.Num]; !m.Empty(); {
+				r := m.PickReg()
+				m = m.RemoveReg(r)
+				for _, slot := range locs.registers[r] {
+					last := locs.slots[slot]
+					setSlot(slot, VarLoc{last.Registers.RemoveReg(r), last.StackOffset})
+				}
+				locs.registers[r] = locs.registers[r][:0]
+			}
+		}
 		locs.registers[vReg.Num] = append(locs.registers[vReg.Num], vSlots...)
 		for _, slot := range vSlots {
 			if state.LoggingLevel > 1 {
@@ -1060,24 +1093,13 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 		state.Logf("Add entry for %v: \tb%vv%v-b%vv%v = \t%v\n", state.Vars[varID], pending.startBlock, pending.startValue, endBlock, endValue, strings.Join(partStrs, " "))
 	}
 
-	// A value in a pair register (ppc64's Pn = F2n:F2n+1) has no single
-	// DWARF register. Until its two-piece location is written, such a
-	// piece is described as absent, and an entry with no other location
-	// is not written: the debugger shows the variable as unavailable.
-	inPair := func(loc VarLoc) bool {
-		return !loc.absent() && !loc.onStack() && state.Registers[firstReg(loc.Registers)].Pair
-	}
-	present, paired := false, false
-	for i := range state.VarSlots[varID] {
-		switch loc := pending.pieces[i]; {
-		case inPair(loc):
-			paired = true
-		case !loc.absent():
-			present = true
+	appendReg := func(expr []byte, objNum int16) []byte {
+		regnum := state.Ctxt.Arch.DWARFRegisters[objNum]
+		if regnum < 32 {
+			return append(expr, dwarf.DW_OP_reg0+byte(regnum))
 		}
-	}
-	if paired && !present {
-		return
+		expr = append(expr, dwarf.DW_OP_regx)
+		return dwarf.AppendUleb128(expr, uint64(regnum))
 	}
 
 	// Build the DWARF location expression.
@@ -1086,7 +1108,7 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 		loc := pending.pieces[i]
 		slot := state.Slots[slotID]
 
-		if !loc.absent() && !inPair(loc) {
+		if !loc.absent() {
 			if loc.onStack() {
 				if loc.stackOffsetValue() == 0 {
 					expr = append(expr, dwarf.DW_OP_call_frame_cfa)
@@ -1094,15 +1116,21 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 					expr = append(expr, dwarf.DW_OP_fbreg)
 					expr = dwarf.AppendSleb128(expr, int64(loc.stackOffsetValue()))
 				}
+			} else if reg := &state.Registers[firstReg(loc.Registers)]; reg.Pair {
+				// A pair register (ppc64's Pn = F2n:F2n+1) has no DWARF
+				// number: the value is two 8-byte pieces, its low word in
+				// the odd register, then its high word in the even one,
+				// as a decimal128 is laid out in memory.
+				even, odd := state.pairHalves(reg)
+				expr = appendReg(expr, odd)
+				expr = append(expr, dwarf.DW_OP_piece)
+				expr = dwarf.AppendUleb128(expr, 8)
+				expr = appendReg(expr, even)
+				expr = append(expr, dwarf.DW_OP_piece)
+				expr = dwarf.AppendUleb128(expr, 8)
+				continue
 			} else {
-				reg := &state.Registers[firstReg(loc.Registers)]
-				regnum := state.Ctxt.Arch.DWARFRegisters[reg.ObjNum]
-				if regnum < 32 {
-					expr = append(expr, dwarf.DW_OP_reg0+byte(regnum))
-				} else {
-					expr = append(expr, dwarf.DW_OP_regx)
-					expr = dwarf.AppendUleb128(expr, uint64(regnum))
-				}
+				expr = appendReg(expr, reg.ObjNum)
 			}
 		}
 
