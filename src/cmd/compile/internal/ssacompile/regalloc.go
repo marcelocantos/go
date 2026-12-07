@@ -100,6 +100,7 @@ import (
 	"slices"
 	"unsafe"
 
+	"cmd/compile/internal/abi"
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
 	"cmd/compile/internal/ssa"
@@ -1064,8 +1065,12 @@ func (s *regAllocState) regspec(v *ssa.Value) ssaop.RegInfo {
 		return ssaop.RegInfo{Outputs: []ssaop.OutputInfo{{Regs: ssa.RegMaskAt(ssaop.Register(reg))}}}
 	}
 	if op == ssaop.OpArgFloatReg {
-		reg := v.Block.Func.Config.FloatParamRegs[v.AuxInt8()]
-		return ssaop.RegInfo{Outputs: []ssaop.OutputInfo{{Regs: ssa.RegMaskAt(ssaop.Register(reg))}}}
+		reg := ssaop.Register(v.Block.Func.Config.FloatParamRegs[v.AuxInt8()])
+		if abi.WholeInPair(v.Type) {
+			// The low word's register, a half of the value's pair register.
+			reg = v.Block.Func.Config.PairContaining(reg)
+		}
+		return ssaop.RegInfo{Outputs: []ssaop.OutputInfo{{Regs: ssa.RegMaskAt(reg)}}}
 	}
 	if op.IsCall() {
 		if ac, ok := v.Aux.(*ssa.AuxCall); ok && ac.RegCache != nil {

@@ -5,6 +5,8 @@
 package ssa
 
 import (
+	"fmt"
+
 	"cmd/compile/internal/abi"
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
@@ -539,4 +541,15 @@ func (c *Config) BuildRecipes(arch string) {
 	//                      9738 on loong64
 	// This function takes ~2.5ms on arm64.
 	//println(len(c.mulRecipes))
+}
+
+// PairContaining returns the pair register (Config.RegPairs) of which
+// machine register r is a half.
+func (c *Config) PairContaining(r ssaop.Register) ssaop.Register {
+	for _, p := range c.RegPairs {
+		if ssaop.Register(p.Even) == r || ssaop.Register(p.Odd) == r {
+			return ssaop.Register(p.Reg)
+		}
+	}
+	panic(fmt.Sprintf("%s is not half of a pair register", c.Registers[r].Name))
 }

@@ -96,7 +96,7 @@ func expandCalls(f *ssa.Func) {
 					aux := call.Aux.(*ssa.AuxCall)
 					mem := x.memForCall[call.ID]
 					if mem == nil {
-						v.AuxInt = int64(aux.AbiInfo.OutRegistersUsed())
+						v.AuxInt = int64(abi.NumRegisterValues(aux.AbiInfo.OutParams()))
 						x.memForCall[call.ID] = v
 					} else {
 						panic(fmt.Errorf("Saw two memories for call %v, %v and %v", call, mem, v))
@@ -147,7 +147,7 @@ func expandCalls(f *ssa.Func) {
 		aux := call.Aux.(*ssa.AuxCall)
 		mem := x.memForCall[call.ID]
 		if mem == nil {
-			mem = call.Block.NewValue1I(call.Pos, ssaop.OpSelectN, types.TypeMem, int64(aux.AbiInfo.OutRegistersUsed()), call)
+			mem = call.Block.NewValue1I(call.Pos, ssaop.OpSelectN, types.TypeMem, int64(abi.NumRegisterValues(aux.AbiInfo.OutParams())), call)
 			x.memForCall[call.ID] = mem
 		}
 
@@ -192,7 +192,7 @@ func expandCalls(f *ssa.Func) {
 		// Break aggregate args passed to call into smaller pieces.
 		x.rewriteCallArgs(v, argStart)
 		v.Op = newOp
-		rts := abi.RegisterTypes(v.Aux.(*ssa.AuxCall).AbiInfo.OutParams())
+		rts := abi.RegisterValueTypes(v.Aux.(*ssa.AuxCall).AbiInfo.OutParams())
 		v.Type = types.NewResults(append(rts, types.TypeMem))
 	}
 
@@ -267,7 +267,7 @@ func (x *expandState) rewriteFuncResults(v *ssa.Value, b *ssa.Block, aux *ssa.Au
 			x.invalidateRecursively(a)
 		}
 	}
-	v.Type = types.NewResults(append(abi.RegisterTypes(aux.AbiInfo.OutParams()), types.TypeMem))
+	v.Type = types.NewResults(append(abi.RegisterValueTypes(aux.AbiInfo.OutParams()), types.TypeMem))
 	return
 }
 
@@ -452,6 +452,9 @@ func (x *expandState) decomposeAsNecessary(pos src.XPos, b *ssa.Block, a, m0 *ss
 		return x.decomposePair(pos, b, a, mem, x.typs.Float64, x.typs.Float64, ssaop.OpComplexReal, ssaop.OpComplexImag, &rc)
 
 	case types.TDECIMAL128:
+		if abi.WholeInPair(at) && rc.hasRegs() {
+			break // one value in a register pair
+		}
 		return x.decomposePair(pos, b, a, mem, x.typs.UInt64, x.typs.UInt64, ssaop.OpDecimal128Lo, ssaop.OpDecimal128Hi, &rc)
 
 	case types.TINT64:
@@ -621,6 +624,9 @@ func (x *expandState) rewriteSelectOrArg(pos src.XPos, b *ssa.Block, container, 
 		return a
 
 	case types.TDECIMAL128:
+		if abi.WholeInPair(at) && rc.hasRegs() {
+			break // one value in a register pair
+		}
 		addArg(x.rewriteSelectOrArg(pos, b, container, nil, m0, x.typs.UInt64, rc.next(x.typs.UInt64)))
 		pos = pos.WithNotStmt()
 		addArg(x.rewriteSelectOrArg(pos, b, container, nil, m0, x.typs.UInt64, rc.next(x.typs.UInt64)))
@@ -702,11 +708,7 @@ func (x *expandState) rewriteSelectOrArg(pos src.XPos, b *ssa.Block, container, 
 				panic(fmt.Errorf("Memories %s, %s, and %s should all be equal after %s", a.LongString(), m0.LongString(), x.memForCall[call.ID], call.LongString()))
 			}
 		} else if rc.hasRegs() {
-			firstReg := uint32(0)
-			for i := 0; i < int(which); i++ {
-				firstReg += uint32(len(aux.AbiInfo.OutParam(i).Registers))
-			}
-			reg := int64(rc.nextSlice + Abi1RO(firstReg))
+			reg := int64(abi.NumRegisterValues(aux.AbiInfo.OutParams()[:which]) + rc.nextValue)
 			if rc.bitsInFloatReg(at) {
 				f := b.NewValue1I(pos, ssaop.OpSelectN, x.typs.Float64, reg, call)
 				a = makeOf(a, ssaop.OpDecimalFloatToBits, []*ssa.Value{f})
@@ -789,6 +791,9 @@ func (x *expandState) rewriteWideSelectToStores(pos src.XPos, b *ssa.Block, cont
 		return m0
 
 	case types.TDECIMAL128:
+		if abi.WholeInPair(at) {
+			break // one value in a register pair
+		}
 		// A wide aggregate's decimal field still occupies two integer
 		// registers, just as it does in rewriteSelectOrArg. Never leave a
 		// decimal128 selector pretending to be a single register value.
@@ -820,11 +825,7 @@ func (x *expandState) rewriteWideSelectToStores(pos src.XPos, b *ssa.Block, cont
 		which := container.AuxInt
 
 		if rc.hasRegs() {
-			firstReg := uint32(0)
-			for i := 0; i < int(which); i++ {
-				firstReg += uint32(len(aux.AbiInfo.OutParam(i).Registers))
-			}
-			reg := int64(rc.nextSlice + Abi1RO(firstReg))
+			reg := int64(abi.NumRegisterValues(aux.AbiInfo.OutParams()[:which]) + rc.nextValue)
 			if rc.bitsInFloatReg(at) {
 				at = x.typs.Float64 // stored as the bits it carries
 			}
@@ -852,6 +853,7 @@ type registerCursor struct {
 	storeOffset int64
 	regs        []abi.RegIndex // the registers available for this Arg/result (which is all in registers or not at all)
 	nextSlice   Abi1RO         // the next register/register-slice offset
+	nextValue   int            // the next value's index among the values that carry regs (abi.RegisterValueTypes)
 	config      *abi.ABIConfig
 	regValues   *[]*ssa.Value // values assigned to registers accumulate here
 }
@@ -885,6 +887,7 @@ func (c *registerCursor) next(t *types.Type) registerCursor {
 	if int(c.nextSlice) < len(c.regs) {
 		w := c.config.NumParamRegs(t)
 		c.nextSlice += Abi1RO(w)
+		c.nextValue += abi.NumParamValues(t, w)
 	}
 	return rc
 }
@@ -899,6 +902,7 @@ func (c *registerCursor) plus(regWidth Abi1RO) registerCursor {
 func (c *registerCursor) init(regs []abi.RegIndex, info *abi.ABIParamResultInfo, result *[]*ssa.Value, storeDest *ssa.Value, storeOffset int64) {
 	c.regs = regs
 	c.nextSlice = 0
+	c.nextValue = 0
 	c.storeOffset = storeOffset
 	c.storeDest = storeDest
 	c.config = info.Config()
@@ -915,9 +919,10 @@ func (c *registerCursor) hasRegs() bool {
 
 // bitsInFloatReg reports whether the next register is a floating-point
 // register that carries the bits of a value of type t that is not a float:
-// a decimal, or a decimal128's half, under types.DecimalInFPRs.
+// a decimal, or a decimal128's half, under types.DecimalInFPRs. A decimal128
+// kept whole in a register pair (abi.WholeInPair) is not such a value.
 func (c *registerCursor) bitsInFloatReg(t *types.Type) bool {
-	return !t.IsFloat() && c.config.FloatIndexFor(c.regs[c.nextSlice]) >= 0
+	return !t.IsFloat() && !abi.WholeInPair(t) && c.config.FloatIndexFor(c.regs[c.nextSlice]) >= 0
 }
 
 func (c *registerCursor) ArgOpAndRegisterFor() (ssaop.Op, int64) {

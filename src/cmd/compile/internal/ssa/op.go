@@ -88,6 +88,44 @@ const (
 	BoundsKindCount
 )
 
+// appendABIValueRegs appends the registers of the SSA values that carry
+// the register-assigned parameter p (abi.RegisterValueTypes): one per ABI
+// register, except that a value kept whole in a register pair
+// (abi.WholeInPair) is one value in the pair register whose halves are its
+// two ABI registers.
+func appendABIValueRegs(regs []ssaop.Register, p *abi.ABIParamAssignment, c *Config) []ssaop.Register {
+	if !types.Decimal128Whole() || len(p.Registers) == 0 {
+		for _, r := range p.Registers {
+			regs = append(regs, ssaop.Register(ArchRegForAbiReg(r, c)))
+		}
+		return regs
+	}
+	i := 0
+	for _, t := range p.AppendRegisterValueTypes(nil) {
+		if abi.WholeInPair(t) {
+			regs = append(regs, PairRegForAbiRegs(p.Registers[i], p.Registers[i+1], c))
+			i += 2
+			continue
+		}
+		regs = append(regs, ssaop.Register(ArchRegForAbiReg(p.Registers[i], c)))
+		i++
+	}
+	return regs
+}
+
+// PairRegForAbiRegs returns the pair register whose odd half is ABI
+// register lo and whose even half is ABI register hi: the registers of a
+// whole decimal128's low and high words.
+func PairRegForAbiRegs(lo, hi abi.RegIndex, c *Config) ssaop.Register {
+	l, h := int8(ArchRegForAbiReg(lo, c)), int8(ArchRegForAbiReg(hi, c))
+	for _, p := range c.RegPairs {
+		if p.Odd == l && p.Even == h {
+			return ssaop.Register(p.Reg)
+		}
+	}
+	panic(fmt.Sprintf("no pair register of %s (low) and %s (high)", c.Registers[l].Name, c.Registers[h].Name))
+}
+
 // For ABI register index r, returns the register number used in the obj
 // package (assembler).
 func ObjRegForAbiReg(r abi.RegIndex, c *Config) int16 {
@@ -181,18 +219,16 @@ func (a *AuxCall) Reg(i *ssaop.RegInfo, c *Config) *ssaop.RegInfo {
 
 	k := len(i.Inputs)
 	for _, p := range a.AbiInfo.InParams() {
-		for _, r := range p.Registers {
-			m := ArchRegForAbiReg(r, c)
-			a.RegCache.Inputs = append(a.RegCache.Inputs, ssaop.InputInfo{Idx: k, Regs: RegMaskAt(ssaop.Register(m))})
+		for _, m := range appendABIValueRegs(nil, &p, c) {
+			a.RegCache.Inputs = append(a.RegCache.Inputs, ssaop.InputInfo{Idx: k, Regs: RegMaskAt(m)})
 			k++
 		}
 	}
 	a.RegCache.Inputs = append(a.RegCache.Inputs, i.Inputs...) // These are less constrained, thus should come last
 	k = len(i.Outputs)
 	for _, p := range a.AbiInfo.OutParams() {
-		for _, r := range p.Registers {
-			m := ArchRegForAbiReg(r, c)
-			a.RegCache.Outputs = append(a.RegCache.Outputs, ssaop.OutputInfo{Idx: k, Regs: RegMaskAt(ssaop.Register(m))})
+		for _, m := range appendABIValueRegs(nil, &p, c) {
+			a.RegCache.Outputs = append(a.RegCache.Outputs, ssaop.OutputInfo{Idx: k, Regs: RegMaskAt(m)})
 			k++
 		}
 	}
@@ -218,9 +254,8 @@ func (a *AuxCall) ResultReg(c *Config) *ssaop.RegInfo {
 	}
 	k := 0
 	for _, p := range a.AbiInfo.OutParams() {
-		for _, r := range p.Registers {
-			m := ArchRegForAbiReg(r, c)
-			a.RegCache.Inputs = append(a.RegCache.Inputs, ssaop.InputInfo{Idx: k, Regs: RegMaskAt(ssaop.Register(m))})
+		for _, m := range appendABIValueRegs(nil, &p, c) {
+			a.RegCache.Inputs = append(a.RegCache.Inputs, ssaop.InputInfo{Idx: k, Regs: RegMaskAt(m)})
 			k++
 		}
 	}
