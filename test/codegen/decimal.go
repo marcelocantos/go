@@ -329,52 +329,52 @@ func TruncThroughDispatch128(x decimal128) decimal128 {
 // its RMC encodes, with that RMC, and in any other or a variable one, with
 // RMC 3 between setting FPSCR[DRN] and clearing it.
 func Trunc128(x decimal128) decimal128 {
-	// ppc64le:"DRINTNQ [$]0, F0, [$]1, F0" -"CALL"
+	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]1, F[0-9]*[02468]" -"CALL"
 	return decimal.Trunc(x)
 }
 
 func Floor128(x decimal128) decimal128 {
-	// ppc64le:"DRINTNQ [$]1, F0, [$]1, F0" -"CALL"
+	// ppc64le:"DRINTNQ [$]1, F[0-9]*[02468], [$]1, F[0-9]*[02468]" -"CALL"
 	return decimal.Floor(x)
 }
 
 func Ceil128(x decimal128) decimal128 {
-	// ppc64le:"DRINTNQ [$]1, F0, [$]0, F0" -"CALL"
+	// ppc64le:"DRINTNQ [$]1, F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"CALL"
 	return decimal.Ceil(x)
 }
 
 func Round128(x decimal128) decimal128 {
-	// ppc64le:"DRINTNQ [$]0, F0, [$]2, F0" -"CALL"
+	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]2, F[0-9]*[02468]" -"CALL"
 	return decimal.Round(x)
 }
 
 func RoundToEven128(x decimal128) decimal128 {
-	// ppc64le:"DRINTNQ [$]0, F0, [$]0, F0" -"CALL"
+	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"CALL"
 	return decimal.RoundToEven(x)
 }
 
 func QuantizeCents128(x decimal128) decimal128 {
-	// ppc64le:"DQUAQ F0, F2, [$]2, F0" -"CALL" -"BNE"
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]2, F[0-9]*[02468]" -"CALL" -"BNE"
 	return decimal.Quantize(x, 0.01, decimal.RoundTiesToAway)
 }
 
 func QuantizeTowardZero128(x, y decimal128) decimal128 {
-	// ppc64le:"DQUAQ F0, F2, [$]1, F0" "CALL internal/decimal.quantize128"
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]1, F[0-9]*[02468]" "CALL internal/decimal.quantize128"
 	return decimal.Quantize(x, y, decimal.RoundTowardZero)
 }
 
 func QuantizeCeiling128(x decimal128) decimal128 {
-	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
 	return decimal.Quantize(x, 0.01, decimal.RoundTowardPositive)
 }
 
 func Quantize05Up128(x decimal128) decimal128 {
-	// ppc64le:"MTFSFI [$]7, [$]1, [$]7" "DQUAQ F0, F2, [$]3, F0" -"CALL"
+	// ppc64le:"MTFSFI [$]7, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" -"CALL"
 	return decimal.Quantize(x, 0.01, decimal.Round05Up)
 }
 
 func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal128 {
-	// ppc64le:"MTFSF F[0-9]+, [$]0, [$]1, [$]1" "DQUAQ F0, F2, [$]3, F0" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	// ppc64le:"MTFSF F[0-9]+, [$]0, [$]1, [$]1" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
 	return decimal.Quantize(x, 0.01, d)
 }
 
@@ -467,14 +467,37 @@ func ToFloat128(x decimal128) float64 {
 }
 
 // On linux/ppc64le a decimal128 is one value in an FPR pair register
-// (F2n:F2n+1): a loop's running sum stays in one, starting from two
-// XXLXOR, its words moving to and from the FPRs around DADDQ, never
-// through the GPRs.
+// (F2n:F2n+1), on which the decimal instructions work whole: a loop's
+// running sum stays in one pair, starting from two XXLXOR, each element
+// loaded straight into a pair (the low word at +0 into the odd FPR, the
+// high word at +8 into the even one), with no moves in the loop.
 func Sum128(a []decimal128) decimal128 {
 	var s decimal128
 	for i := range a { // ppc64le:"XXLXOR VS([0-9]*[02468]), VS[0-9]+, VS[0-9]+" "XXLXOR VS([0-9]*[13579]), VS[0-9]+, VS[0-9]+"
-		// ppc64le:"DADDQ" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
+		// ppc64le:"DADDQ" "FMOVD [(]R[0-9]+[)], F[0-9]*[13579]" "FMOVD 8[(]R[0-9]+[)], F[0-9]*[02468]" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
 		s += a[i]
+	}
+	return s
+}
+
+// A chain of decimal128 operations has no moves between its
+// instructions: each operand is loaded into a pair, changed to the
+// native encoding there, and the result of each instruction is the next
+// one's operand in place.
+func Chain128(p *[5]decimal128) decimal128 {
+	// ppc64le:"DADDQ" "DMULQ" "DDIVQ" "DSUBQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL"
+	r := (p[0]+p[1])*p[2]/p[3] - p[4]
+	return r
+}
+
+// A loop-invariant operand is changed to the native encoding once,
+// before the loop.
+func MulAdd128(a []decimal128, pm *decimal128) decimal128 {
+	var s decimal128
+	m := *pm
+	for i := range a {
+		// ppc64le:"DMULQ" "DADDQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"CALL"
+		s = s*m + a[i]
 	}
 	return s
 }
@@ -487,9 +510,9 @@ func nop128() {}
 // even FPR at 8: the slot has the memory layout.
 func Spill128(a []decimal128) decimal128 {
 	var s decimal128
-	for _, v := range a { // ppc64le:"FMOVD F[0-9]*[13579], command-line-arguments..autotmp_[0-9]+-([0-9]+)\\(R1\\)" -"STXVD2X"
+	for _, v := range a { // ppc64le:"FMOVD F[0-9]*[13579], command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\)" -"STXVD2X"
 		nop128()
-		// ppc64le:"DADDQ" -"LXVD2X"
+		// ppc64le:"DADDQ" "FMOVD command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\), F[0-9]*[13579]" -"LXVD2X"
 		s += v
 	}
 	return s
