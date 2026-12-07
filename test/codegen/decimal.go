@@ -527,3 +527,35 @@ func Bits128(a []decimal128) (uint64, uint64) {
 	// ppc64le:"MFVSRD F[0-9]*[02468], R[0-9]+" "MFVSRD F[0-9]*[13579], R[0-9]+" -"FMOVD F[0-9]+, F[0-9]+"
 	return decimal.DPD128bits(s)
 }
+
+// A decimal128 parameter or result is one value in the pair register of
+// its two ABI registers, as item 10 assigns them (F2:F3 = P1 first), so
+// there is no move at entry or return.
+func ArgAdd128(x, y decimal128) decimal128 {
+	// ppc64le:"DADDQ F4, F2, F2" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	return x + y
+}
+
+// A decimal128 after a float64 starts at an even FPR, skipping one:
+// a in F1, x in P1 (F2:F3), b in F4, F5 unused, y in P3 (F6:F7); the
+// results are P1, then F4.
+func Mixed128(a float64, x decimal128, b float64, y decimal128) (decimal128, float64) {
+	// ppc64le:"DADDQ F6, F2, F2" "FADD F4, F1, F4" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	return x + y, a + b
+}
+
+// Each word of a decimal128 in a pair is stored straight from its FPR.
+func Store128(p *decimal128, x, y decimal128) {
+	// ppc64le:"FMOVD F[0-9]*[13579], [(]R3[)]" "FMOVD F[0-9]*[02468], 8[(]R3[)]" -"FMOVD F[0-9]+, F[0-9]+"
+	*p = x + y
+}
+
+//go:noinline
+func id128(x decimal128) decimal128 { return x }
+
+// A call takes its decimal128 argument and gives its result in P1, with no
+// moves around it.
+func Call128(p *decimal128) decimal128 {
+	// ppc64le:"CALL command-line-arguments.id128" "DMULQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	return id128(*p) * *p
+}
