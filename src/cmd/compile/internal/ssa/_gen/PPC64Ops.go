@@ -389,6 +389,8 @@ func init() {
 		{name: "PairNEGHi", argLength: 1, reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{pairReg}}, resultInArg0: true, earlyOk: true},                                    // arg0 negated: FNEG of its high word
 		{name: "PairLoad", argLength: 2, reg: regInfo{inputs: []regMask{gp.union(sp).union(sb)}, outputs: []regMask{pairReg}}, aux: "SymOff", faultOnNilArg0: true, symEffect: "Read"}, // decimal128 from arg0+auxint+aux, the low word at +0, the high at +8: two LFD
 		{name: "PairXORHi", argLength: 2, reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{pairReg}}, resultInArg0: true, earlyOk: true},                                // arg0 with its high word XORed with arg1 (the memory-form mask): XXLXOR, and FMR of the low word into another pair
+		{name: "PairStoreHi", argLength: 3, reg: regInfo{inputs: []regMask{gp.union(sp).union(sb), pairReg}}, aux: "SymOff", typ: "Mem", faultOnNilArg0: true, symEffect: "Write"},     // store the high word (F2n) of arg1 to arg0+auxint+aux, arg2 = mem: STFD
+		{name: "PairStoreLo", argLength: 3, reg: regInfo{inputs: []regMask{gp.union(sp).union(sb), pairReg}}, aux: "SymOff", typ: "Mem", faultOnNilArg0: true, symEffect: "Write"},     // store the low word (F2n+1) of arg1 to arg0+auxint+aux, arg2 = mem: STFD
 
 		{name: "AND", argLength: 2, reg: gp21, asm: "AND", commutative: true, earlyOk: true},               // arg0&arg1
 		{name: "ANDN", argLength: 2, reg: gp21, asm: "ANDN", earlyOk: true},                                // arg0&^arg1

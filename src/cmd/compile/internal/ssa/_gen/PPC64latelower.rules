@@ -60,3 +60,8 @@
 // lowering has cancelled the moves through other FPRs.
 (MFVSRD (PairWord [i] x)) => (PairMFVSRD [i] x)
 (PairMake (MTVSRD hi) (MTVSRD lo)) => (PairMTVSRD hi lo)
+
+// A decimal128 word stored straight from its pair register, once lowering
+// has folded the store's address.
+(FMOVDstore [off] {sym} ptr (PairWord [0] x) mem) => (PairStoreHi [off] {sym} ptr x mem)
+(FMOVDstore [off] {sym} ptr (PairWord [1] x) mem) => (PairStoreLo [off] {sym} ptr x mem)

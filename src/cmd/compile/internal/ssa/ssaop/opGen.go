@@ -5977,6 +5977,8 @@ const (
 	OpPPC64PairNEGHi
 	OpPPC64PairLoad
 	OpPPC64PairXORHi
+	OpPPC64PairStoreHi
+	OpPPC64PairStoreLo
 	OpPPC64AND
 	OpPPC64ANDN
 	OpPPC64ANDNCC
@@ -100189,6 +100191,32 @@ var OpcodeTable = [...]OpInfo{
 			},
 			Outputs: []OutputInfo{
 				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:           "PairStoreHi",
+		AuxType:        AuxTypeSymOff,
+		ArgLen:         3,
+		FaultOnNilArg0: true,
+		symEffect:      SymWrite,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 1073733630, V2: 0}},      // SP SB R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
+		Name:           "PairStoreLo",
+		AuxType:        AuxTypeSymOff,
+		ArgLen:         3,
+		FaultOnNilArg0: true,
+		symEffect:      SymWrite,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 1073733630, V2: 0}},      // SP SB R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
 			},
 		},
 	},

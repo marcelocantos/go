@@ -1228,6 +1228,16 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 			p.From.Offset += w.off
 			p.To = obj.Addr{Type: obj.TYPE_REG, Reg: w.r}
 		}
+	case ssaop.OpPPC64PairStoreHi, ssaop.OpPPC64PairStoreLo:
+		even, odd := v.Args[1].PairRegs()
+		src := even
+		if v.Op == ssaop.OpPPC64PairStoreLo {
+			src = odd
+		}
+		p := s.Prog(ppc64.AFMOVD)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: src}
+		p.To = obj.Addr{Type: obj.TYPE_MEM, Reg: v.Args[0].Reg()}
+		ssagen.AddAux(&p.To, v)
 	case ssaop.OpPPC64PairXORHi:
 		ie, io := v.Args[0].PairRegs()
 		oe, oo := v.PairRegs()
