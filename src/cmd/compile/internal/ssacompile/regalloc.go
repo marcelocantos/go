@@ -350,6 +350,33 @@ func (s *regAllocState) closure(m ssaop.RegMask) ssaop.RegMask {
 	return m
 }
 
+// preferHalfTaken narrows free, the registers free for a value, to those
+// whose pair partner holds a value, if there are any and the value does
+// not go in a pair register: a scalar there keeps whole pairs free for
+// values that need one (ppc64's decimal128 in Pn = F2n:F2n+1).
+func (s *regAllocState) preferHalfTaken(free ssaop.RegMask) ssaop.RegMask {
+	if s.aliases == nil {
+		return free
+	}
+	taken := s.closure(s.used)
+	var half ssaop.RegMask
+	for t := free.Intersect(s.aliased); !t.Empty(); {
+		r := t.PickReg()
+		t = t.RemoveReg(r)
+		if s.registers[r].Pair {
+			return free
+		}
+		// r is free, so its pair register is taken only through r's partner.
+		if !s.aliases[r].Intersect(taken).Empty() {
+			half = half.AddReg(r)
+		}
+	}
+	if half.Empty() {
+		return free
+	}
+	return half
+}
+
 // freeFor returns the registers in m that can take a value without
 // evicting another: those that neither hold a value nor share storage
 // with a register that does.
@@ -427,7 +454,7 @@ func (s *regAllocState) allocReg(mask ssaop.RegMask, v *ssa.Value) ssaop.Registe
 
 	// Pick an unused register if one is available.
 	if free := s.freeFor(mask); !free.Empty() {
-		r := s.pickReg(free)
+		r := s.pickReg(s.preferHalfTaken(free))
 		s.usedSinceBlockStart = s.usedSinceBlockStart.AddReg(r)
 		return r
 	}

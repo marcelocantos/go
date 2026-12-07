@@ -751,3 +751,23 @@ func TestPairRandomLoops(t *testing.T) {
 		})
 	}
 }
+
+func TestPairScalarPrefersHalfTakenPair(t *testing.T) {
+	// x is in F2, so P1 = F2:F3 cannot hold a decimal. A float64 that may
+	// go in any FPR goes in F3, leaving P0 = F0:F1 whole.
+	p := newPairTest(t)
+	p.spec(opVecLoad, []ssaop.RegMask{p.gp, p.gp}, p.mask("F2"), ssaop.RegMask{})
+	f := p.c.Fun("entry",
+		Bloc("entry",
+			Valu("mem", ssaop.OpInitMem, types.TypeMem, 0, nil),
+			Valu("ptr", ssaop.OpArg, p.dec().PtrTo(), 0, p.c.Temp(p.dec().PtrTo())),
+			Valu("x", opVecLoad, types.TypeVec128, 0, nil, "ptr", "ptr", "mem"),
+			Valu("y", opF64Load, p.f64(), 16, nil, "ptr", "mem"),
+			Valu("st1", ssaop.OpPPC64FMOVDstore, types.TypeMem, 32, nil, "ptr", "y", "mem"),
+			Valu("st2", opVecStore, types.TypeMem, 0, nil, "ptr", "ptr", "x", "st1"),
+			Exit("st2")))
+	p.run(f)
+	if got := p.home(f.values["y"]).Name; got != "F3" {
+		t.Errorf("y in %s, want F3", got)
+	}
+}
