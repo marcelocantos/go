@@ -20,8 +20,8 @@ import (
 // readDecimal converts s to a decimal value of the given bitSize, rounded
 // once with roundTiesToEven. The kernel reads s, in its grammar: a decimal
 // numeral with Go's underscores, an infinity, or a NaN with a sign, "snan"
-// and a payload, which kernelParse replaces with +NaN. Only a
-// hexadecimal numeral is read here. The status is the kernel's.
+// and a payload, of which kernelParse accepts only "nan" with a sign. Only
+// a hexadecimal numeral is read here. The status is the kernel's.
 func readDecimal(s string, bitSize int) (decimal128, bid.Status) {
 	i := 0
 	if i < len(s) && (s[i] == '+' || s[i] == '-') {
@@ -268,24 +268,41 @@ const maxDecimalExp = 6250
 // character form, with roundTiesToEven. A decimal128 is parsed into UBD,
 // which is the stored form, with no conversion from BID.
 //
-// The kernel reads a NaN's sign, signaling bit and payload; ParseDecimal
-// keeps none of them, and every NaN comes back as the quiet NaN with a
+// The kernel reads a NaN's sign, signaling bit and payload. ParseDecimal
+// follows ParseFloat there, but for the sign, which IEEE 754-2019 clause
+// 5.12.1 allows: a signaling NaN or a payload is a syntax error, so that no
+// text says something the value would ignore. The payload is found in the
+// text, not the value, which has none for "nan0" or for a payload too large
+// for the format. Every NaN accepted comes back as the quiet NaN with a
 // positive sign and payload zero.
 func kernelParse(s string, bitSize int) (decimal128, bid.Status) {
 	if bitSize == 64 {
 		// Widened straight from BID64 into UBD.
 		x, st := bid.Parse64(s, bid.RoundTiesToEven)
-		if bid.IsNaN64(x) {
+		if bid.IsNaN64(x) && st&bid.Syntax == 0 {
+			if bid.IsSignaling64(x) || nanPayloadText(s) {
+				return 0, bid.Syntax
+			}
 			x = bid.NaN64
 		}
 		z := bid.UBDWiden128(x)
 		return decimal.UBD128frombits(z.Hi, z.Lo), st
 	}
 	x, st := bid.UBDParse128(s, bid.RoundTiesToEven)
-	if x.Hi>>59 == bid.UBDNaNTag {
+	if x.Hi>>59 == bid.UBDNaNTag && st&bid.Syntax == 0 {
+		if x.Hi>>58 == bid.UBDSNaNTag || nanPayloadText(s) {
+			return 0, bid.Syntax
+		}
 		x = bid.UBD128{Hi: bid.UBDNaNHi}
 	}
 	return decimal.UBD128frombits(x.Hi, x.Lo), st
+}
+
+// nanPayloadText reports whether s, which the kernel read as a NaN, ends in
+// a digit: it has a payload ("nan42", "nan0").
+func nanPayloadText(s string) bool {
+	c := s[len(s)-1]
+	return '0' <= c && c <= '9'
 }
 
 // underscoreOK reports whether the underscores in s are allowed, as Go's
