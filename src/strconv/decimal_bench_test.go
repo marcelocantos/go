@@ -1,0 +1,46 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+//go:build goexperiment.decimal
+
+package strconv_test
+
+import (
+	. "strconv"
+	"testing"
+)
+
+// BenchmarkAppendDecimal128 appends decimal128 values at full precision
+// into a buffer with room: short values, which every target formats from
+// the coefficient in a register, among them the fixed form below one at
+// eight places or more, and long values of ten digits or more, in the
+// canonical form ('g') and the fixed form ('f'). A target that stores
+// decimal128 as DPD formats both from the encoding's BCD.
+func BenchmarkAppendDecimal128(b *testing.B) {
+	benchmarks := []struct {
+		name string
+		d    decimal128
+		fmt  byte
+	}{
+		{"Short/g", decimal128(339.78), 'g'},
+		{"Short/f", decimal128(339.78), 'f'},
+		{"ShortInt/g", decimal128(33909), 'g'},
+		{"ShortFixed9/f", decimal128(0.000001234), 'f'},
+		{"Digits11/g", decimal128(123456789.01), 'g'},
+		{"Digits11/f", decimal128(123456789.01), 'f'},
+		{"Digits16/g", decimal128(1234567890.123456), 'g'},
+		{"Digits16/f", decimal128(1234567890.123456), 'f'},
+		{"Digits20Exp/g", decimal128(1.2345678901234567890e30), 'g'},
+		{"Digits34/g", decimal128(1234567890123456789012345.678901234), 'g'},
+		{"Digits34/f", decimal128(1234567890123456789012345.678901234), 'f'},
+	}
+	var buf [64]byte
+	for _, bm := range benchmarks {
+		b.Run(bm.name, func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				AppendDecimal(buf[:0], bm.d, bm.fmt, -1, 128)
+			}
+		})
+	}
+}
