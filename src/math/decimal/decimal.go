@@ -122,6 +122,20 @@ func (rd RoundingDirection) FMA[D Decimal](x, y, z D) D {
 	return impl.FMADir[D](x, y, z, impl.RoundingDirection(rd))
 }
 
+// Quantize returns x rounded in direction rd to the quantum of y. It is
+// [Quantize](x, y, rd): RoundTiesToAway.Quantize(x, 0.01) rounds half a
+// cent up in magnitude.
+func (rd RoundingDirection) Quantize[D Decimal](x, y D) D {
+	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(rd))
+}
+
+// QuoQuantize returns x / y rounded once, in direction rd, to the quantum
+// of q. It is [QuoQuantize](x, y, q, rd): with q = 1, RoundTowardZero's
+// QuoQuantize is integer division.
+func (rd RoundingDirection) QuoQuantize[D Decimal](x, y, q D) D {
+	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(rd))
+}
+
 // itoa formats a small non-negative integer; the package does not import strconv.
 func itoa(n int) string {
 	if n < 10 {

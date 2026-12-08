@@ -346,3 +346,43 @@ func rdTrials() int {
 	}
 	return 200000
 }
+
+// The Quantize and QuoQuantize methods are the functions with the
+// direction as receiver: their encodings must match, NaN results included.
+func TestQuantizeMethods(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	for range rdTrials() {
+		x := rdMk[decimal128](rdRand(rng, 19, 45))
+		y := rdMk[decimal128](rdRand(rng, 19, 45))
+		q := rdMk[decimal128](rdRand(rng, 3, 40))
+		x64 := rdMk[decimal64](rdRand(rng, 16, 25))
+		y64 := rdMk[decimal64](rdRand(rng, 16, 25))
+		q64 := rdMk[decimal64](rdRand(rng, 3, 20))
+		for _, rd := range rdDirs {
+			if got, want := rd.Quantize(x, q), decimal.Quantize(x, q, rd); rdBits128(got) != rdBits128(want) {
+				t.Fatalf("%s.Quantize(%s, %s) = %s, Quantize gives %s", rd, rdStr(x), rdStr(q), rdStr(got), rdStr(want))
+			}
+			if got, want := rd.QuoQuantize(x, y, q), decimal.QuoQuantize(x, y, q, rd); rdBits128(got) != rdBits128(want) {
+				t.Fatalf("%s.QuoQuantize(%s, %s, %s) = %s, QuoQuantize gives %s", rd, rdStr(x), rdStr(y), rdStr(q), rdStr(got), rdStr(want))
+			}
+			if got, want := rd.Quantize(x64, q64), decimal.Quantize(x64, q64, rd); rdBits64(got) != rdBits64(want) {
+				t.Fatalf("%s.Quantize(%s, %s) = %s, Quantize gives %s", rd, rdStr(x64), rdStr(q64), rdStr(got), rdStr(want))
+			}
+			if got, want := rd.QuoQuantize(x64, y64, q64), decimal.QuoQuantize(x64, y64, q64, rd); rdBits64(got) != rdBits64(want) {
+				t.Fatalf("%s.QuoQuantize(%s, %s, %s) = %s, QuoQuantize gives %s", rd, rdStr(x64), rdStr(y64), rdStr(q64), rdStr(got), rdStr(want))
+			}
+		}
+	}
+
+	// The examples of the doc comments.
+	cent := decimal128(0.01)
+	if got := decimal.RoundTiesToAway.Quantize(decimal128(1.005), cent); got != 1.01 {
+		t.Errorf("RoundTiesToAway.Quantize(1.005, 0.01) = %s, want 1.01", rdStr(got))
+	}
+	if got := decimal.RoundTiesToEven.Quantize(decimal128(1.005), cent); got != 1.00 {
+		t.Errorf("RoundTiesToEven.Quantize(1.005, 0.01) = %s, want 1.00", rdStr(got))
+	}
+	if got := decimal.RoundTowardZero.QuoQuantize(decimal128(17), 5, 1); got != 3 {
+		t.Errorf("RoundTowardZero.QuoQuantize(17, 5, 1) = %s, want 3", rdStr(got))
+	}
+}
