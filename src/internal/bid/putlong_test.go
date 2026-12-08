@@ -63,6 +63,7 @@ func TestLong128(t *testing.T) {
 		if got := bid.IsLong128(x); got != want {
 			t.Fatalf("IsLong128(%s) = %t, want %t", hex128(x), got, want)
 		}
+		checkDPDLong(t, x, want && v.coeff.Cmp(pow(9)) >= 0)
 		if !want {
 			return
 		}
@@ -140,6 +141,90 @@ func TestLong128(t *testing.T) {
 	t.Logf("%d encodings", count)
 }
 
+// TestDPDUnderTenDigits128 checks DPDUnderTenDigits128 on DPD encodings:
+// true exactly for a finite value whose coefficient is below 10^9, on
+// each side of every power of ten, at the leading digits that the
+// combination field writes in each of its two forms (0 to 7, and 8 and 9),
+// across the exponent's range and its leading bits, each sign, and the
+// infinities and NaNs.
+func TestDPDUnderTenDigits128(t *testing.T) {
+	f := dec128
+	ten := big.NewInt(10)
+	var coeffs []*big.Int
+	for k := 0; k <= 34; k++ {
+		p := new(big.Int).Exp(ten, big.NewInt(int64(k)), nil)
+		for _, d := range []int64{-1, 0, 1} {
+			if c := new(big.Int).Add(p, big.NewInt(d)); c.Sign() >= 0 && len(c.String()) <= 34 {
+				coeffs = append(coeffs, c)
+			}
+		}
+		for _, lead := range []int64{7, 8, 9} {
+			if c := new(big.Int).Mul(p, big.NewInt(lead)); len(c.String()) <= 34 {
+				coeffs = append(coeffs, c)
+			}
+		}
+	}
+	nine := new(big.Int).Exp(ten, big.NewInt(9), nil)
+	for _, c := range coeffs {
+		for _, exp := range []int{f.minExp, f.minExp + 1, -1, 0, 1, f.maxExp - 1, f.maxExp} {
+			for _, neg := range []bool{false, true} {
+				x := f.encode(value{kind: finite, neg: neg, coeff: c, exp: exp})
+				dx := bid.DPDFromBID128(x)
+				if got, want := bid.DPDUnderTenDigits128(dx), c.Cmp(nine) < 0; got != want {
+					t.Fatalf("DPDUnderTenDigits128(%s), coefficient %s at %d = %t, want %t", hex128(dx), c, exp, got, want)
+				}
+			}
+		}
+	}
+	for _, hi := range []uint64{0x78 << 56, 0xf8 << 56, 0x7c << 56, 0x7e << 56, 0xfc << 56} {
+		if x := (bits{Hi: hi}); bid.DPDUnderTenDigits128(x) {
+			t.Fatalf("DPDUnderTenDigits128(%s) = true for a special", hex128(x))
+		}
+	}
+}
+
+// checkDPDLong checks DPDPutLong128 and DPDPutLongFixed128 on the DPD
+// encoding of the BID x: when long, which is when x is finite and
+// canonical with ten digits or more, each writes what PutLong128 and
+// PutLongFixed128 write for x, and no byte after it; otherwise each
+// writes nothing and returns 0.
+func checkDPDLong(t *testing.T, x bits, long bool) {
+	t.Helper()
+	dx := bid.DPDFromBID128(x)
+	for _, fixed := range []bool{false, true} {
+		var want string
+		if long {
+			var ref [bid.LongLen128]byte
+			sign, exp, c := bid.LongParts128(x)
+			var n int
+			if fixed {
+				n = bid.PutLongFixed128(&ref, sign, exp, c)
+			} else {
+				n = bid.PutLong128(&ref, sign, exp, c)
+			}
+			want = string(ref[:n])
+		}
+		var buf [bid.LongLen128]byte
+		for i := range buf {
+			buf[i] = '#'
+		}
+		var n int
+		if fixed {
+			n = bid.DPDPutLongFixed128(&buf, dx)
+		} else {
+			n = bid.DPDPutLong128(&buf, dx)
+		}
+		if n < 0 || n > len(buf) || string(buf[:n]) != want {
+			t.Fatalf("DPDPutLong128(%s, fixed %t) = %q (n = %d), want %q", hex128(dx), fixed, buf[:max(0, min(n, len(buf)))], n, want)
+		}
+		for i := n; i < len(buf); i++ {
+			if buf[i] != '#' {
+				t.Fatalf("DPDPutLong128(%s, fixed %t) wrote byte %d, after its %d-byte result", hex128(dx), fixed, i, n)
+			}
+		}
+	}
+}
+
 // TestEightQuads checks eightQuads against eightASCII, which TestEightASCII
 // checks against the division loop, for every value below 10^8 (a stride of
 // 7919 under -short), and the tables it and the exponent read against the
@@ -171,6 +256,26 @@ func TestEightQuads(t *testing.T) {
 	for _, v := range []uint64{0, 9, 10, 99, 100, 9_999, 10_000, 19_999, 999_999, 1_000_000, 99_990_000, 99_999_999} {
 		if got, want := bid.EightQuads(v), bid.EightASCII(v); got != want {
 			t.Fatalf("eightQuads(%d) = %#016x, want %#016x", v, got, want)
+		}
+	}
+	// eightBCDASCII on the BCD of each value, with bits above the low 32
+	// that it must ignore.
+	bcd := func(v uint64) uint64 {
+		var b uint64
+		for i := 0; i < 8; i++ {
+			b |= v % 10 << (4 * i)
+			v /= 10
+		}
+		return b
+	}
+	for v := uint64(0); v < 100_000_000; v += step {
+		if got, want := bid.EightBCDASCII(0x9876_5432<<32|bcd(v)), bid.EightQuads(v); got != want {
+			t.Fatalf("eightBCDASCII(BCD of %d) = %#016x, want %#016x", v, got, want)
+		}
+	}
+	for _, v := range []uint64{0, 9, 10, 12_345_678, 87_654_321, 99_999_999} {
+		if got, want := bid.EightBCDASCII(bcd(v)), bid.EightQuads(v); got != want {
+			t.Fatalf("eightBCDASCII(BCD of %d) = %#016x, want %#016x", v, got, want)
 		}
 	}
 }

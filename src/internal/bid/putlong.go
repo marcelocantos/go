@@ -78,7 +78,7 @@ func IsLong128(x Uint128) bool {
 // point, and the same lane a byte further on before it. The point is
 // stored after the words it overlaps.
 func PutLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
-	return putLong128(buf, sign, exp, c, false)
+	return putLong128(buf, sign, exp, c, false, false)
 }
 
 // PutLongFixed128 is PutLong128 for the fixed form at full precision,
@@ -90,80 +90,172 @@ func PutLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
 // plain notation the two forms are the same; above it, a point after the
 // sixth digit or further on, only PutLongFixed128 writes plain notation.
 func PutLongFixed128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
-	return putLong128(buf, sign, exp, c, true)
+	return putLong128(buf, sign, exp, c, true, false)
 }
 
-// putLong128 is PutLong128, and PutLongFixed128 when fixed.
+// DPDPutLong128 is PutLong128 for x given as its DPD encoding, without
+// the zero mask (decimal.DPD128bits): on a target where decimal128 is stored
+// as DPD (NativeDPD), strconv formats the long values from it with no
+// conversion to UBD. It writes the form of a finite x whose coefficient
+// has ten digits or more and returns its length; for any other x it writes
+// nothing and returns 0, and the caller formats it another way. The
+// coefficients of nine digits, which PutLong128 also takes, are left to
+// the caller: telling them from those of eight needs the digits, while
+// ten from nine is a test of the declets' bits.
+func DPDPutLong128(buf *[LongLen128]byte, x Uint128) int {
+	if DPDUnderTenDigits128(x) {
+		return 0
+	}
+	return dpdPutLong128(buf, x, false)
+}
+
+// DPDPutLongFixed128 is PutLongFixed128 for x given as its DPD encoding,
+// as DPDPutLong128 is PutLong128: it returns 0 for what either refuses.
+func DPDPutLongFixed128(buf *[LongLen128]byte, x Uint128) int {
+	if DPDUnderTenDigits128(x) {
+		return 0
+	}
+	return dpdPutLong128(buf, x, true)
+}
+
+// DPDUnderTenDigits128 reports whether x is finite with a coefficient of
+// nine digits or fewer: its leading digit is zero, which the combination
+// field gives as 000 in its low three bits under leading bits other than
+// 11, and so is every declet above the third. It is the test that sends
+// the short values on before DPDPutLong128 calls anything, and before
+// strconv calls DPDPutLong128: they are most of what is formatted. An infinity or a NaN, with leading bits 11, is
+// not under ten digits here; dpdPutLong128 refuses it.
+func DPDUnderTenDigits128(x Uint128) bool {
+	return x.Hi&(7<<dpdCombShift|dpdTrailingMask128Hi) == 0 && x.Hi>>(dpdCombShift+3)&3 != 3 && x.Lo>>30 == 0
+}
+
+// dpdPutLong128 is DPDPutLong128, and DPDPutLongFixed128 when fixed, for
+// an x that DPDUnderTenDigits128 refuses. Where decimal128 is not stored
+// as DPD it converts x to UBD and formats that, which only its tests do.
+func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
+	be := dpdBiasedExp128(x) // negative for an infinity or a NaN
+	if be < 0 {
+		return 0
+	}
+	sign := uint(x.Hi >> 63)
+	if !NativeDPD {
+		u := UBDFromDPD128(x)
+		return putLong128(buf, sign, be-Bias128, Uint128{Hi: u.Hi & UBDCoeffMaskHi, Lo: u.Lo}, fixed, false)
+	}
+	return putLong128(buf, sign, be-Bias128, x, fixed, true)
+}
+
+// putLong128 is PutLong128, and PutLongFixed128 when fixed. When isDPD,
+// on a target where decimal128 is stored as DPD (NativeDPD), c is not a
+// coefficient but the DPD encoding of a finite value with a coefficient of
+// ten digits or more (dpdPutLong128); everywhere else isDPD is false.
 //
 // It is in two parts. The first, allDigitsASCII, generates the digits of
-// the coefficient from its encoding, here a binary coefficient (UBD and
-// BID): it writes them to d as five lanes of eight characters, as
-// eightQuads packs them, the coefficient right-aligned in the forty with
-// zeros on its left, and sets n, the count of its digits; last, the lane
-// d[32:40], which the layout reads from the register; and wide, whether
-// the coefficient has more than sixteen digits, so that the three lanes
-// before the last two hold digits (a coefficient of sixteen digits or
-// fewer writes the last two lanes alone, and the layout reads no other).
-// The second lays out what the first gives, whatever the encoding.
+// the coefficient from its encoding: it writes them to d as five lanes of
+// eight characters, as eightQuads packs them, the coefficient
+// right-aligned in the forty with zeros on its left, and sets n, the count
+// of its digits; last, the lane d[32:40], which the layout reads from the
+// register; and wide, whether the coefficient has more than sixteen
+// digits, so that the three lanes before the last two hold digits (a
+// coefficient of sixteen digits or fewer writes the last two lanes alone,
+// and the layout reads no other). The second lays out what the first
+// gives, whatever the encoding.
+//
+// The generator has two forms. From a binary coefficient (UBD and BID) it
+// divides; from DPD it decodes the declets to BCD (DFP Decode DPD To BCD
+// on ppc64le) and spreads the BCD digits to characters, with no division.
+// NativeDPD is a constant, so the DPD form is compiled only where
+// decimal128 is stored as DPD.
 //
 // The generator is written in place, not called: on arm64 a call to it
 // cost the long values 2 to 10% (amount11, eleven digits, 9.6%), and
 // taking wide from n rather than from the coefficient 1.3% more.
-func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool) int {
-	// allDigitsASCII: the digits of the binary coefficient c.
-	const (
-		e8  = 100_000_000
-		e16 = e8 * e8
-	)
+func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed, isDPD bool) int {
+	// allDigitsASCII: the digits of c.
 	var d [longDigits]byte
-	var l uint64
 	var n int
-	wide := c.Hi != 0 || c.Lo >= e16
-	if !wide {
-		// Sixteen digits or fewer: two lanes, and nothing reads the
-		// three before them.
-		l = c.Lo
-		n = wordDigits(l)
-	} else {
-		// c = h × 10^16 + l by the division of two words by one of
-		// Möller and Granlund ("Improved division by invariant
-		// integers", algorithm 4): the divisor is 10^16 with its
-		// leading bit moved to the top of a word, ten places, and c is
-		// below 2^113, so the dividend moved as far has a high word
-		// below the divisor. The candidate quotient is right or one
-		// too large as the remainder compares with the fraction word,
-		// which is a coin toss: that correction is a mask. The second
-		// is rare.
-		const (
-			shift = 10
-			dv    = e16 << shift
-			v     = (1<<128-1)/dv - 1<<64
-		)
-		u1, u0 := c.Hi<<shift|c.Lo>>(64-shift), c.Lo<<shift
-		q1, q0 := bits.Mul64(v, u1)
-		q0, carry := bits.Add64(q0, u0, 0)
-		q1 += u1 + carry + 1
-		r := u0 - q1*dv
-		_, lt := bits.Sub64(q0, r, 0) // 1 when r > q0
-		q1 -= lt
-		r += dv & -lt
-		if r >= dv {
-			q1++
-			r -= dv
+	var last uint64
+	var wide bool
+	if NativeDPD && isDPD {
+		// The rightmost 32 digits as BCD, sixteen to a word, and the two
+		// before them: the leading digit, from the combination field,
+		// and the high digit of the eleventh declet. The lanes are the
+		// words' halves, and pairTab the two digits.
+		bh, bl := dpdBCD128(c)
+		lead, _ := dpdSplitComb(c.Hi >> dpdCombShift & 0x1F)
+		top := lead*10 + uint64(dpd2bin[c.Hi>>36&dpdDecletMask])/100
+		wide = top|bh != 0
+		if !wide {
+			n = (bits.Len64(bl) + 3) / 4
+		} else {
+			putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[top&127])<<48)
+			putLane(&d, 8, eightBCDASCII(bh>>32))
+			putLane(&d, 16, eightBCDASCII(bh))
+			switch {
+			case lead != 0:
+				n = 34
+			case top != 0:
+				n = 33
+			default:
+				n = 16 + (bits.Len64(bh)+3)/4
+			}
 		}
-		l = r >> shift
-		// h, below 10^18, is two digits and two lanes.
-		hq := q1 / e8
-		h2 := hq / e8
-		putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[h2&127])<<48)
-		putLane(&d, 8, eightQuads(hq-h2*e8))
-		putLane(&d, 16, eightQuads(q1-hq*e8))
-		n = cDigits128(c)
+		putLane(&d, 24, eightBCDASCII(bl>>32))
+		last = eightBCDASCII(bl)
+		putLane(&d, 32, last)
+	} else {
+		const (
+			e8  = 100_000_000
+			e16 = e8 * e8
+		)
+		var l uint64
+		wide = c.Hi != 0 || c.Lo >= e16
+		if !wide {
+			// Sixteen digits or fewer: two lanes, and nothing reads the
+			// three before them.
+			l = c.Lo
+			n = wordDigits(l)
+		} else {
+			// c = h × 10^16 + l by the division of two words by one of
+			// Möller and Granlund ("Improved division by invariant
+			// integers", algorithm 4): the divisor is 10^16 with its
+			// leading bit moved to the top of a word, ten places, and c is
+			// below 2^113, so the dividend moved as far has a high word
+			// below the divisor. The candidate quotient is right or one
+			// too large as the remainder compares with the fraction word,
+			// which is a coin toss: that correction is a mask. The second
+			// is rare.
+			const (
+				shift = 10
+				dv    = e16 << shift
+				v     = (1<<128-1)/dv - 1<<64
+			)
+			u1, u0 := c.Hi<<shift|c.Lo>>(64-shift), c.Lo<<shift
+			q1, q0 := bits.Mul64(v, u1)
+			q0, carry := bits.Add64(q0, u0, 0)
+			q1 += u1 + carry + 1
+			r := u0 - q1*dv
+			_, lt := bits.Sub64(q0, r, 0) // 1 when r > q0
+			q1 -= lt
+			r += dv & -lt
+			if r >= dv {
+				q1++
+				r -= dv
+			}
+			l = r >> shift
+			// h, below 10^18, is two digits and two lanes.
+			hq := q1 / e8
+			h2 := hq / e8
+			putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[h2&127])<<48)
+			putLane(&d, 8, eightQuads(hq-h2*e8))
+			putLane(&d, 16, eightQuads(q1-hq*e8))
+			n = cDigits128(c)
+		}
+		l1 := l / e8
+		putLane(&d, 24, eightQuads(l1))
+		last = eightQuads(l - l1*e8)
+		putLane(&d, 32, last)
 	}
-	l1 := l / e8
-	putLane(&d, 24, eightQuads(l1))
-	last := eightQuads(l - l1*e8)
-	putLane(&d, 32, last)
 
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
@@ -244,6 +336,20 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 	putEightAt(b, s1-8, last&hi|last>>8&^hi)
 	pick(b, &scratch, inside != 0)[min(lead+p, longBody-1)] = '.'
 	return int(sign + s1)
+}
+
+// eightBCDASCII returns the eight BCD digits in the low 32 bits of v, the
+// first in the top nibble, as eightQuads packs eight digits: the first
+// digit in the low byte. Each step moves the high half of every group to
+// the low half of a group twice as wide and the low half to its high half,
+// which spreads the nibbles to bytes in the order of the characters; '0'
+// in every byte then makes them characters.
+func eightBCDASCII(v uint64) uint64 {
+	v &= 1<<32 - 1
+	x := v>>16 | v&0xFFFF<<32
+	x = x>>8&0x0000_00FF_0000_00FF | x&0x0000_00FF_0000_00FF<<16
+	x = x>>4&0x000F_000F_000F_000F | x&0x000F_000F_000F_000F<<8
+	return x | 0x3030_3030_3030_3030
 }
 
 // pairTab[p] is the two characters of p, below 100, the tens in the low

@@ -33,6 +33,7 @@ var (
 	Div64Scale         = &div64Scale
 	EightASCII         = eightASCII
 	EightQuads         = eightQuads
+	EightBCDASCII      = eightBCDASCII
 	QuadTab            = &quadTab
 	PairTab            = pairTab
 	WriteDigits        = writeDigits

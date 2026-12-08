@@ -53,6 +53,13 @@ func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
 		// given, which it writes exactly the bytes of the result in, and
 		// no copy. Every other value takes appendDecimal's other paths,
 		// with the words decoded and the short test made once.
+		if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'f') {
+			if x := dpdWords(d); !bid.DPDUnderTenDigits128(x) {
+				if n := putDPDLong((*[bid.LongLen128]byte)(buf[:]), x, fmt); n > 0 {
+					return string(buf[:n])
+				}
+			}
+		}
 		x := decimalWords(d)
 		if prec < 0 && fmt != 'e' && fmt != 'E' && (isShortDecimal(x) || fmt == 'f' && isShortFixedDecimal(x)) {
 			sign, frac := shortParts(x)
@@ -72,6 +79,21 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 	// A decimal64 widens exactly, with the same coefficient and exponent,
 	// so both widths have the same digits and the same rounding.
 	_ = bitSize
+
+	if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'f') {
+		if x := dpdWords(d); !bid.DPDUnderTenDigits128(x) {
+			if i := len(dst); cap(dst)-i >= bid.LongLen128 {
+				if n := putDPDLong((*[bid.LongLen128]byte)(dst[i:i+bid.LongLen128]), x, fmt); n > 0 {
+					return dst[:i+n]
+				}
+			} else {
+				var buf [bid.LongLen128]byte
+				if n := putDPDLong(&buf, x, fmt); n > 0 {
+					return append(dst, buf[:n]...)
+				}
+			}
+		}
+	}
 
 	x := decimalWords(d)
 
@@ -230,6 +252,30 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte, prec int) []byte {
 		return appendZero(dst, v.neg, fmt, prec)
 	}
 	return formatDigits(dst, v.neg, v.exp, v.digs[len(v.digs)-v.n:], normalFormat(fmt), prec)
+}
+
+// putDPDLong writes the form of x, the DPD encoding of a decimal128
+// (dpdWords) that bid.DPDUnderTenDigits128 refuses, for fmt, 'g' or 'f',
+// at full precision where decimal128 is stored as DPD (bid.NativeDPD),
+// with no conversion to UBD, and returns its length: the long values of
+// ten digits or more, as bid.DPDPutLong128 and bid.DPDPutLongFixed128
+// take them. For any other x it writes nothing and returns 0, and the
+// caller formats it from its UBD words. The callers make the test of the
+// digits first, inline, so that the short values, most of what is
+// formatted, make no call here.
+func putDPDLong(out *[bid.LongLen128]byte, x bid.Uint128, fmt byte) int {
+	if fmt == 'g' {
+		return bid.DPDPutLong128(out, x)
+	}
+	return bid.DPDPutLongFixed128(out, x)
+}
+
+// dpdWords returns the DPD encoding of d, without the zero mask
+// (decimal.DPD128bits): where decimal128 is stored as DPD, its stored words
+// with the mask removed.
+func dpdWords(d decimal128) bid.Uint128 {
+	hi, lo := decimal.DPD128bits(d)
+	return bid.Uint128{Hi: hi, Lo: lo}
 }
 
 // decimalWords returns the UBD words of d, the encoding the kernel formats

@@ -23,6 +23,15 @@
 # machine, reads every row under these figures: the ratchet logs such rows
 # and does not fail them, so it bounds that machine only loosely.
 #
+# Two rows were added on 2026-12-08 (17:37 EST) on the same machine with the
+# same flags, -test.bench 'BenchmarkKernel/DPDPutLong(Fixed)?/128/long$',
+# load average 2.32 2.35 2.54: DPDPutLong/128/long and
+# DPDPutLongFixed/128/long, which the branch formatting decimal128 from DPD
+# added. On darwin/arm64 they convert the DPD encoding to UBD and format
+# that; the BCD path they exist for is ppc64le's. A third,
+# DPDUnderTenDigits/128/mixed, was added the same way at 17:51 EST, load
+# average 3.47 2.78 2.66.
+#
 # Rows are Op/Width/Class. Width 64 and 128 are the decimal kernel; float64 is
 # the reference row, where the language has a counterpart. Every row includes
 # a loop floor of about 0.3 ns (the float64 add row is nearly all floor).
@@ -2033,6 +2042,30 @@ BenchmarkKernel/PutLongFixed/128/long-12                     	15517658	         
 BenchmarkKernel/PutLongFixed/128/long-12                     	14965858	         9.337 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutLongFixed/128/long-12                     	14512251	         8.165 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutLongFixed/128/long-12                     	15318822	         8.427 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	122376448	         0.9164 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	134183160	         0.9865 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	130188202	         0.9613 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	141336164	         0.9030 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	143296983	         0.8549 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	146364145	         0.9165 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	143800762	         0.9074 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	132359023	         0.8582 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 7795926	        14.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8848414	        14.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8542444	        14.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8972521	        14.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8912490	        14.64 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8452066	        14.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8100057	        14.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8116996	        14.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8244542	        14.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8112721	        14.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8241757	        14.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8208565	        15.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8670441	        14.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8069780	        13.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8555818	        14.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8694943	        14.21 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/long-12                           	13318226	         8.791 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/long-12                           	13964854	         8.715 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/long-12                           	13886542	         8.726 ns/op	       0 B/op	       0 allocs/op

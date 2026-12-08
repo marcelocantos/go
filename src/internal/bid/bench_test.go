@@ -919,6 +919,23 @@ func benchRowList() benchRows {
 	rs.add("PutLongFixed", "128", "long", "PutLongFixed128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int { sign, exp, c := bid.LongParts128(x); return bid.PutLongFixed128(&long, sign, exp, c) })
 	})
+	// The same values as DPD encodings, which a DPD target formats from
+	// the BCD of the declets.
+	dlongs := make([]bits, len(longs))
+	for i, x := range longs {
+		dlongs[i] = bid.DPDFromBID128(x)
+	}
+	dmixed := make([]bits, len(mixed.x128))
+	for i, x := range mixed.x128 {
+		dmixed[i] = bid.DPDFromBID128(x)
+	}
+	rs.add("DPDUnderTenDigits", "128", "mixed", "DPDUnderTenDigits128", func(b *testing.B) { loop1(b, dmixed, bid.DPDUnderTenDigits128) })
+	rs.add("DPDPutLong", "128", "long", "DPDPutLong128", func(b *testing.B) {
+		loop1(b, dlongs, func(x bits) int { return bid.DPDPutLong128(&long, x) })
+	})
+	rs.add("DPDPutLongFixed", "128", "long", "DPDPutLongFixed128", func(b *testing.B) {
+		loop1(b, dlongs, func(x bits) int { return bid.DPDPutLongFixed128(&long, x) })
+	})
 	rs.add("Append", "128", "long", "Append128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int { return len(bid.Append128(lbuf[:0], x)) })
 	})

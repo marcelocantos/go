@@ -682,6 +682,15 @@ func allocCases() map[string]func() {
 			sign, exp, c := bid.LongParts128(x)
 			asInt = bid.PutLongFixed128(&long128, sign, exp, c)
 		}),
+		"DPDUnderTenDigits128": each(all128, func(x bid.Uint128) {
+			asBool = bid.DPDUnderTenDigits128(bid.DPDFromBID128(x))
+		}),
+		"DPDPutLong128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDPutLong128(&long128, bid.DPDFromBID128(x))
+		}),
+		"DPDPutLongFixed128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDPutLongFixed128(&long128, bid.DPDFromBID128(x))
+		}),
 		"UnpackDigits64": each(all64, func(x uint64) {
 			asKind, asBool, asInt, _ = bid.UnpackDigits64(&digs64, x)
 		}),
