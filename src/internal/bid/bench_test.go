@@ -899,6 +899,35 @@ func benchRowList() benchRows {
 	rs.add("PutShort", "128", "short", "PutShort128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int { sign, frac := bid.ShortParts128(x); return bid.PutShort128(&short, sign, frac, x.Lo) })
 	})
+	// The same values as DPD encodings, which a DPD target formats from
+	// the BCD of the declets.
+	dshorts := make([]bits, len(shorts))
+	for i, x := range shorts {
+		dshorts[i] = bid.DPDFromBID128(x)
+	}
+	rs.add("DPDShortParts", "128", "short", "DPDShortParts128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int { sign, frac, c, _ := bid.DPDShortParts128(x, false); return int(sign+frac) + int(c) })
+	})
+	rs.add("DPDShortForm", "128", "short", "DPDShortForm128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int {
+			_, frac, c, _ := bid.DPDShortParts128(x, false)
+			h, t, n := bid.DPDShortForm128(frac, c)
+			return int(h^t) + int(n)
+		})
+	})
+	rs.add("DPDFixedForm", "128", "short", "DPDFixedForm128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int {
+			_, _, c, _ := bid.DPDShortParts128(x, true)
+			h, t, n := bid.DPDFixedForm128(8+uint(x.Lo)%6, c)
+			return int(h^t) + int(n)
+		})
+	})
+	rs.add("DPDPutShort", "128", "short", "DPDPutShort128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int {
+			sign, frac, c, _ := bid.DPDShortParts128(x, false)
+			return bid.DPDPutShort128(&short, sign, frac, c)
+		})
+	})
 	rs.add("Append", "128", "short", "Append128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int { return len(bid.Append128(buf[:0], x)) })
 	})

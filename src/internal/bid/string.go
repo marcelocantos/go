@@ -176,7 +176,24 @@ var shortLimit = [1 - shortMinExp]uint64{shortCoeff, shortCoeff, shortCoeff, 10_
 // value; they bound each store for the compiler, which then needs no
 // check. See "Digit conversion" in the package documentation.
 func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
-	w, n := eightDigitsASCII(c), eightDigitsCount(c)
+	return putShort128(buf, sign, frac, c, false)
+}
+
+// DPDPutShort128 is PutShort128 for the parts DPDShortParts128 gives,
+// whose coefficient is BCD where decimal128 is stored as DPD (NativeDPD).
+func DPDPutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
+	return putShort128(buf, sign, frac, c, true)
+}
+
+// putShort128 is PutShort128, and DPDPutShort128 when isDPD.
+func putShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64, isDPD bool) int {
+	var w uint64
+	var n uint
+	if NativeDPD && isDPD {
+		w, n = eightBCDASCII(uint32(c)), eightBCDCount(uint32(c))
+	} else {
+		w, n = eightDigitsASCII(c), eightDigitsCount(c)
+	}
 	// Digits shown: the significant ones, and zeros up to the units place
 	// when the point is to the left of them (0.05, 0.00).
 	shown := max(n, frac+1)
@@ -229,6 +246,21 @@ func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 	return head, w, frac + 2
 }
 
+// DPDFixedForm128 is FixedForm128 for the parts DPDShortParts128 gives, with
+// the BCD generator: its own body, not a call of one function by both, so
+// that each stays within the inlining budget.
+func DPDFixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
+	var w uint64
+	if NativeDPD {
+		w = eightBCDASCII(uint32(c))
+	} else {
+		w = eightDigitsASCII(c)
+	}
+	lead := (frac - 6) & 7
+	head = 0x3030_3030_3030_2E30&(1<<(8*lead)-1) | w<<(8*lead)
+	return head, w, frac + 2
+}
+
 // ShortForm128 is PutShort128 without its stores, for a caller that
 // allocates the result at its exact length and stores it itself: the head
 // and the tail words, as PutShort128 lays them out, and total, the length
@@ -241,7 +273,23 @@ func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 // inside the form. Those stores cover a total of up to nine: frac from 0
 // to 7. The fixed form at eight places or more is FixedForm128's.
 func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w, n := eightDigitsASCII(c), eightDigitsCount(c)
+	return shortForm128(frac, c, false)
+}
+
+// DPDShortForm128 is ShortForm128 for the parts DPDShortParts128 gives.
+func DPDShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
+	return shortForm128(frac, c, true)
+}
+
+// shortForm128 is ShortForm128, and DPDShortForm128 when isDPD.
+func shortForm128(frac uint, c uint64, isDPD bool) (head, tail uint64, total uint) {
+	var w uint64
+	var n uint
+	if NativeDPD && isDPD {
+		w, n = eightBCDASCII(uint32(c)), eightBCDCount(uint32(c))
+	} else {
+		w, n = eightDigitsASCII(c), eightDigitsCount(c)
+	}
 	shown := max(n, frac+1)
 	dot := (frac + 7) >> 3
 	total = shown + dot
@@ -259,15 +307,19 @@ func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 // 10^8, as eightQuads packs them: zeros on the left, the last digit in the
 // top byte. eightDigitsCount gives the count of its significant digits.
 //
-// The two are the digit generator of the binary coefficient, for UBD and
-// BID; PutShort128, ShortForm128 and FixedForm128 lay out what they give,
-// whatever the encoding. They are two functions so that FixedForm128,
-// which needs no count, stays within the inlining budget.
+// The two are the digit generator of the short values for a binary
+// coefficient (UBD and BID); eightBCDASCII and eightBCDCount are the one
+// for BCD, which a target that stores decimal128 as DPD (NativeDPD) has
+// from DFP Decode DPD To BCD. PutShort128, ShortForm128 and FixedForm128,
+// and their DPD forms, lay out what either gives. The layout picks the
+// generator by NativeDPD, a constant, and isDPD, so that elsewhere the BCD
+// one is not compiled; one generator holding both forms would be costed
+// with both, over the inlining budget on ppc64le. The digits and the count
+// are two functions so that FixedForm128, which needs no count, stays
+// within the budget too.
 //
 // eightASCII and eightQuads convert a binary value; eightDigitsASCII is
-// the generator, whose input is the coefficient as the encoding gives it,
-// and which uses whichever conversion that encoding needs. It is the
-// inverse of the parser's eightDigitsValue.
+// the generator. It is the inverse of the parser's eightDigitsValue.
 func eightDigitsASCII(c uint64) uint64 {
 	return eightQuads(c)
 }
@@ -280,6 +332,53 @@ func eightDigitsASCII(c uint64) uint64 {
 // depends on it, and the addresses must not wait for the digits.
 func eightDigitsCount(c uint64) uint {
 	return uint(cDigits64(c | 1))
+}
+
+// eightBCDCount is eightDigitsCount for eight BCD digits: the nibbles up to
+// the highest nonzero one, and one for zero.
+func eightBCDCount(c uint32) uint {
+	return uint(bits.Len32(c|1)+3) / 4
+}
+
+// DPDShortParts128 returns the parts of x, given as its DPD encoding
+// without the zero mask (decimal.DPD128bits), that DPDPutShort128,
+// DPDShortForm128 and DPDFixedForm128 take, and true, for an x that
+// IsShort128 accepts, or with fixed, IsShortFixed128: the sign, 0 or 1;
+// the places after the point; and the coefficient, eight BCD digits in the
+// low 32 bits where decimal128 is stored as DPD (NativeDPD), from DFP
+// Decode DPD To BCD, and binary elsewhere, where only its tests call it.
+// For any other x it returns false, and the caller formats it another way.
+// The exponent comes from DFP Extract Biased Exponent, which also tells
+// an infinity or a NaN.
+func DPDShortParts128(x Uint128, fixed bool) (sign, frac uint, c uint64, ok bool) {
+	be := dpdBiasedExp128(x)
+	exp := be - Bias128
+	minExp := shortMinExp
+	if fixed {
+		minExp = fixedMinExp
+	}
+	if be < 0 || exp < minExp || exp > 0 || !DPDUnderTenDigits128(x) {
+		return 0, 0, 0, false
+	}
+	sign, frac = uint(x.Hi>>63), uint(-exp)
+	if !NativeDPD {
+		u := UBDFromDPD128(x)
+		c = u.Lo
+	} else {
+		_, c = dpdBCD128(x)
+	}
+	// Eight digits, and in the canonical form a magnitude below
+	// 10^canonicalMaxExp: seven digits at -1, six at 0 (shortLimit).
+	n := 8
+	if !fixed {
+		n = min(8, -exp+6)
+	}
+	if NativeDPD {
+		ok = c>>(4*n) == 0
+	} else {
+		ok = c < pow10tab64[n]
+	}
+	return sign, frac, c, ok
 }
 
 // putFour stores w little-endian in buf[i:i+4]; the caller bounds i so that

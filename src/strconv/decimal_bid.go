@@ -53,8 +53,17 @@ func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
 		// given, which it writes exactly the bytes of the result in, and
 		// no copy. Every other value takes appendDecimal's other paths,
 		// with the words decoded and the short test made once.
-		if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'f') {
-			if x := dpdWords(d); !bid.DPDUnderTenDigits128(x) {
+		if bid.NativeDPD && prec < 0 {
+			// Where decimal128 is stored as DPD, the short and the long
+			// values are formatted from the BCD of its declets, with no
+			// conversion to UBD.
+			if x := dpdWords(d); bid.DPDUnderTenDigits128(x) {
+				if fmt != 'e' && fmt != 'E' {
+					if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
+						return shortString(sign, frac, c, true)
+					}
+				}
+			} else if fmt == 'g' || fmt == 'f' {
 				if n := putDPDLong((*[bid.LongLen128]byte)(buf[:]), x, fmt); n > 0 {
 					return string(buf[:n])
 				}
@@ -63,7 +72,7 @@ func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
 		x := decimalWords(d)
 		if prec < 0 && fmt != 'e' && fmt != 'E' && (isShortDecimal(x) || fmt == 'f' && isShortFixedDecimal(x)) {
 			sign, frac := shortParts(x)
-			return shortString(sign, frac, x.Lo)
+			return shortString(sign, frac, x.Lo, false)
 		}
 		return string(appendDecimalRest(buf[:0], x, fmt, prec))
 	}
@@ -80,8 +89,27 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 	// so both widths have the same digits and the same rounding.
 	_ = bitSize
 
-	if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'f') {
-		if x := dpdWords(d); !bid.DPDUnderTenDigits128(x) {
+	if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'G' || fmt == 'f') {
+		// Where decimal128 is stored as DPD, the short and the long values
+		// are formatted from the BCD of its declets, with no conversion to
+		// UBD: the short values as below, the long ones as appendDecimalRest
+		// does.
+		if x := dpdWords(d); bid.DPDUnderTenDigits128(x) {
+			if i := len(dst); cap(dst)-i >= bid.ShortLen128 {
+				if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
+					out := (*[bid.ShortLen128]byte)(dst[i : i+bid.ShortLen128])
+					if frac >= 8 {
+						head, tail, total := bid.DPDFixedForm128(frac, c)
+						p := unsafe.Pointer(out)
+						*(*byte)(p) = '-'
+						put8(p, sign, head)
+						put8(p, sign+total-8, tail)
+						return dst[:i+int(sign+total)]
+					}
+					return dst[:i+bid.DPDPutShort128(out, sign, frac, c)]
+				}
+			}
+		} else if fmt != 'G' {
 			if i := len(dst); cap(dst)-i >= bid.LongLen128 {
 				if n := putDPDLong((*[bid.LongLen128]byte)(dst[i:i+bid.LongLen128]), x, fmt); n > 0 {
 					return dst[:i+n]
@@ -667,12 +695,20 @@ func appendExp(dst []byte, digits []byte, exp int, format byte, prec int) []byte
 // PutShort128's stores, made here into the string's own bytes, each
 // through a pointer to its own bytes, all of which lie inside the form.
 // A form of fewer than four bytes stores its words to a scratch buffer, by
-// a selected address, as PutShort128 does.
-func shortString(sign, frac uint, c uint64) string {
+// a selected address, as PutShort128 does. When isDPD, which only a target
+// that stores decimal128 as DPD passes, c is BCD, as
+// bid.DPDShortParts128 gives it, and the DPD forms lay it out.
+func shortString(sign, frac uint, c uint64, isDPD bool) string {
 	if frac >= 8 {
 		// The fixed form below one at 8 to 13 places, ten to fifteen
 		// bytes: the whole head and the whole tail, overlapping.
-		head, tail, total := bid.FixedForm128(frac, c)
+		var head, tail uint64
+		var total uint
+		if bid.NativeDPD && isDPD {
+			head, tail, total = bid.DPDFixedForm128(frac, c)
+		} else {
+			head, tail, total = bid.FixedForm128(frac, c)
+		}
 		n := sign + total
 		b := bytealg.MakeNoZero(int(n))
 		p := unsafe.Pointer(unsafe.SliceData(b))
@@ -681,11 +717,21 @@ func shortString(sign, frac uint, c uint64) string {
 		put8(p, n-8, tail)
 		return unsafe.String((*byte)(p), n)
 	}
-	head, tail, total := bid.ShortForm128(frac, c)
+	var head, tail uint64
+	var total uint
+	if bid.NativeDPD && isDPD {
+		head, tail, total = bid.DPDShortForm128(frac, c)
+	} else {
+		head, tail, total = bid.ShortForm128(frac, c)
+	}
 	n := sign + total
 	if n <= 2 {
 		// One or two characters: an integer, 0 to 99 or -0 to -9, which
-		// is c. A slice of a constant, with no allocation.
+		// is c. A slice of a constant, with no allocation. Two BCD digits
+		// are c's value once the tens are weighted.
+		if bid.NativeDPD && isDPD {
+			c = c>>4*10 + c&15
+		}
 		switch {
 		case n == 1:
 			return digitStrings[c : c+1]

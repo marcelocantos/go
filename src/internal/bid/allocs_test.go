@@ -673,6 +673,26 @@ func allocCases() map[string]func() {
 			h, t, n := bid.ShortForm128(frac, x.Lo)
 			asInt = int(h^t) + int(n)
 		}),
+		"DPDShortParts128": each(all128, func(x bid.Uint128) {
+			_, _, _, asBool = bid.DPDShortParts128(bid.DPDFromBID128(x), true)
+		}),
+		"DPDPutShort128": each(shorts, func(x bid.Uint128) {
+			sign, frac, c, _ := bid.DPDShortParts128(bid.DPDFromBID128(x), false)
+			asInt = bid.DPDPutShort128(&short128, sign, frac, c)
+		}),
+		"DPDShortForm128": each(shorts, func(x bid.Uint128) {
+			_, frac, c, _ := bid.DPDShortParts128(bid.DPDFromBID128(x), false)
+			h, t, n := bid.DPDShortForm128(frac, c)
+			asInt = int(h^t) + int(n)
+		}),
+		"DPDFixedForm128": func() {
+			for frac := uint(8); frac <= 13; frac++ {
+				// 0x1234: the digits 1234 in BCD, where DPDFixedForm128
+				// takes BCD, and a binary coefficient below 10^8 elsewhere.
+				h, t, n := bid.DPDFixedForm128(frac, 0x1234)
+				asInt = int(h^t) + int(n)
+			}
+		},
 		"IsLong128": each(all128, func(x bid.Uint128) { asBool = bid.IsLong128(x) }),
 		"PutLong128": each(longs, func(x bid.Uint128) {
 			sign, exp, c := bid.LongParts128(x)

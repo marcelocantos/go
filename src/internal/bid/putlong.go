@@ -189,8 +189,8 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed, isD
 			n = (bits.Len64(bl) + 3) / 4
 		} else {
 			putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[top&127])<<48)
-			putLane(&d, 8, eightBCDASCII(bh>>32))
-			putLane(&d, 16, eightBCDASCII(bh))
+			putLane(&d, 8, eightBCDASCII(uint32(bh>>32)))
+			putLane(&d, 16, eightBCDASCII(uint32(bh)))
 			switch {
 			case lead != 0:
 				n = 34
@@ -200,8 +200,8 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed, isD
 				n = 16 + (bits.Len64(bh)+3)/4
 			}
 		}
-		putLane(&d, 24, eightBCDASCII(bl>>32))
-		last = eightBCDASCII(bl)
+		putLane(&d, 24, eightBCDASCII(uint32(bl>>32)))
+		last = eightBCDASCII(uint32(bl))
 		putLane(&d, 32, last)
 	} else {
 		const (
@@ -338,15 +338,14 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed, isD
 	return int(sign + s1)
 }
 
-// eightBCDASCII returns the eight BCD digits in the low 32 bits of v, the
-// first in the top nibble, as eightQuads packs eight digits: the first
-// digit in the low byte. Each step moves the high half of every group to
+// eightBCDASCII returns the eight BCD digits of v, the first in the top
+// nibble, as eightQuads packs eight digits: the first digit in the low
+// byte. Each step moves the high half of every group to
 // the low half of a group twice as wide and the low half to its high half,
 // which spreads the nibbles to bytes in the order of the characters; '0'
 // in every byte then makes them characters.
-func eightBCDASCII(v uint64) uint64 {
-	v &= 1<<32 - 1
-	x := v>>16 | v&0xFFFF<<32
+func eightBCDASCII(v uint32) uint64 {
+	x := uint64(v>>16) | uint64(v&0xFFFF)<<32
 	x = x>>8&0x0000_00FF_0000_00FF | x&0x0000_00FF_0000_00FF<<16
 	x = x>>4&0x000F_000F_000F_000F | x&0x000F_000F_000F_000F<<8
 	return x | 0x3030_3030_3030_3030

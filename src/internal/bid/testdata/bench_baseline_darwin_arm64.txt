@@ -30,7 +30,10 @@
 # added. On darwin/arm64 they convert the DPD encoding to UBD and format
 # that; the BCD path they exist for is ppc64le's. A third,
 # DPDUnderTenDigits/128/mixed, was added the same way at 17:51 EST, load
-# average 3.47 2.78 2.66.
+# average 3.47 2.78 2.66. Four more, DPDShortParts, DPDShortForm,
+# DPDFixedForm and DPDPutShort (128/short), the short values from DPD,
+# were added the same way on 2026-12-08 at 18:09 EST, load average
+# 2.92 2.69 2.69.
 #
 # Rows are Op/Width/Class. Width 64 and 128 are the decimal kernel; float64 is
 # the reference row, where the language has a counterpart. Every row includes
@@ -2010,6 +2013,38 @@ BenchmarkKernel/PutShort/128/short-12                        	26034366	         
 BenchmarkKernel/PutShort/128/short-12                        	24742267	         4.841 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutShort/128/short-12                        	26201588	         4.825 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutShort/128/short-12                        	25215820	         4.849 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	18175048	         5.855 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	23387253	         5.456 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22847350	         5.481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	23110998	         5.481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22087581	         5.475 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	23452574	         5.500 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22106910	         5.507 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22235946	         5.527 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13360671	         8.974 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	14279410	         8.999 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13602484	         8.996 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	14259825	         8.997 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13580742	         8.991 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13076940	         9.043 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13259485	         9.101 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13582342	         9.102 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	17459834	         6.706 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18042285	         6.774 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	17823548	         6.965 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18118904	         6.960 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18267620	         6.730 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18815043	         6.733 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18050430	         6.717 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	17935321	         6.746 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11233587	        10.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11331444	        10.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11730586	        10.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11464374	        10.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11298592	        10.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11353333	        10.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11464556	        10.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11483665	        10.53 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/short-12                          	22176021	         5.661 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/short-12                          	21983895	         5.653 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/short-12                          	21665048	         5.707 ns/op	       0 B/op	       0 allocs/op

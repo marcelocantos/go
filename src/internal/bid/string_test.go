@@ -191,6 +191,10 @@ func TestShort128(t *testing.T) {
 		if wantFixed {
 			checkShortFixed(t, x, v)
 		}
+		if bid.IsCanonical128(x) {
+			checkDPDShort(t, x, want, false)
+			checkDPDShort(t, x, wantFixed, true)
+		}
 		general := string(bid.Append128(nil, x))
 		if ref := f.formatGo(x); general != ref {
 			t.Fatalf("Append128(nil, %s) = %q, reference %q", hex128(x), general, ref)
@@ -527,6 +531,49 @@ func TestParseEightDigits(t *testing.T) {
 // IsShortFixed128 accepts, against the fixed form built from its digits:
 // plain notation with all of them and as many places as the exponent
 // gives, and no byte written after it.
+// checkDPDShort checks DPDShortParts128 on the DPD encoding of the
+// canonical BID x: it accepts x exactly when IsShort128, or with fixed
+// IsShortFixed128, does (short), with the same sign and places, and the
+// DPD forms lay out its coefficient as PutShort128, ShortForm128 and
+// FixedForm128 lay out x's.
+func checkDPDShort(t *testing.T, x bits, short, fixed bool) {
+	t.Helper()
+	dx := bid.DPDFromBID128(x)
+	sign, frac, c, ok := bid.DPDShortParts128(dx, fixed)
+	if ok != short {
+		t.Fatalf("DPDShortParts128(%s, fixed %t) ok = %t, want %t", hex128(dx), fixed, ok, short)
+	}
+	if !ok {
+		return
+	}
+	wsign, wfrac := bid.ShortParts128(x)
+	if sign != wsign || frac != wfrac {
+		t.Fatalf("DPDShortParts128(%s, fixed %t) = sign %d, places %d, want %d, %d", hex128(dx), fixed, sign, frac, wsign, wfrac)
+	}
+	if frac >= 8 {
+		h, tl, n := bid.DPDFixedForm128(frac, c)
+		wh, wt, wn := bid.FixedForm128(frac, x.Lo)
+		if h != wh || tl != wt || n != wn {
+			t.Fatalf("DPDFixedForm128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, n, wh, wt, wn)
+		}
+		return
+	}
+	var got, want [bid.ShortLen128]byte
+	for i := range got {
+		got[i], want[i] = '#', '#'
+	}
+	n := bid.DPDPutShort128(&got, sign, frac, c)
+	wn := bid.PutShort128(&want, sign, frac, x.Lo)
+	if n != wn || got != want {
+		t.Fatalf("DPDPutShort128(%s) = %q (n = %d), want %q (n = %d)", hex128(dx), got, n, want, wn)
+	}
+	h, tl, total := bid.DPDShortForm128(frac, c)
+	wh, wt, wtotal := bid.ShortForm128(frac, x.Lo)
+	if h != wh || tl != wt || total != wtotal {
+		t.Fatalf("DPDShortForm128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, total, wh, wt, wtotal)
+	}
+}
+
 func checkShortFixed(t *testing.T, x bits, v value) {
 	t.Helper()
 	digits := v.coeff.String()

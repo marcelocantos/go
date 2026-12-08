@@ -258,8 +258,7 @@ func TestEightQuads(t *testing.T) {
 			t.Fatalf("eightQuads(%d) = %#016x, want %#016x", v, got, want)
 		}
 	}
-	// eightBCDASCII on the BCD of each value, with bits above the low 32
-	// that it must ignore.
+	// eightBCDASCII on the BCD of each value.
 	bcd := func(v uint64) uint64 {
 		var b uint64
 		for i := 0; i < 8; i++ {
@@ -269,12 +268,12 @@ func TestEightQuads(t *testing.T) {
 		return b
 	}
 	for v := uint64(0); v < 100_000_000; v += step {
-		if got, want := bid.EightBCDASCII(0x9876_5432<<32|bcd(v)), bid.EightQuads(v); got != want {
+		if got, want := bid.EightBCDASCII(uint32(bcd(v))), bid.EightQuads(v); got != want {
 			t.Fatalf("eightBCDASCII(BCD of %d) = %#016x, want %#016x", v, got, want)
 		}
 	}
 	for _, v := range []uint64{0, 9, 10, 12_345_678, 87_654_321, 99_999_999} {
-		if got, want := bid.EightBCDASCII(bcd(v)), bid.EightQuads(v); got != want {
+		if got, want := bid.EightBCDASCII(uint32(bcd(v))), bid.EightQuads(v); got != want {
 			t.Fatalf("eightBCDASCII(BCD of %d) = %#016x, want %#016x", v, got, want)
 		}
 	}
