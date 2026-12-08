@@ -541,6 +541,12 @@ var vecTargets = map[string]impl{
 // setting.
 var vecTargetName string
 
+// vecReporter is a target with more to say after the run, such as how
+// many vectors it ran in each rounding direction.
+type vecReporter interface {
+	report() string
+}
+
 // vecDescriber is a target whose name alone does not say what ran.
 // describe returns the full name, or an error when it cannot tell.
 type vecDescriber interface {
@@ -618,6 +624,9 @@ func TestPublishedVectors(t *testing.T) {
 		total.merge(runCairoDir(t, im, cairo))
 	}
 	t.Logf("TOTAL (%s)\n%s", vecTargetName, total.summary("all files"))
+	if r, ok := im.(vecReporter); ok {
+		t.Logf("%s", r.report())
+	}
 	if len(total.failByOp) != 0 {
 		ops := make([]string, 0, len(total.failByOp))
 		for op := range total.failByOp {
