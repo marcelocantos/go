@@ -18,7 +18,7 @@ import (
 // clause 5.10, each with a name for messages.
 func totalOrdered128() ([]decimal128, []string) {
 	neg := func(x decimal128) decimal128 { return decimal.Copysign(x, -1) }
-	q := func(x, e decimal128) decimal128 { return decimal.Quantize(x, e, decimal.RoundTiesToEven) }
+	q := func(x, e decimal128) decimal128 { return decimal.RoundTiesToEven.Quantize(x, e) }
 	snan := func(p decimal128) decimal128 { return decimal.SignalingNaNWithPayload(p) }
 	qnan := func(p decimal128) decimal128 { return decimal.NaNWithPayload(p) }
 	inf := decimal.Inf[decimal128](1)
@@ -138,7 +138,7 @@ func TestTotalCompareMag128(t *testing.T) {
 	if runtime.GOARCH == "ppc64le" {
 		t.Skip("decimal128 is not stored as UBD on ppc64le")
 	}
-	q := func(x, e decimal128) decimal128 { return decimal.Quantize(x, e, decimal.RoundTiesToEven) }
+	q := func(x, e decimal128) decimal128 { return decimal.RoundTiesToEven.Quantize(x, e) }
 	snan2 := decimal.SignalingNaNWithPayload(decimal128(2))
 	negNaN1 := decimal.Copysign(decimal.NaNWithPayload(decimal128(1)), -1)
 	inf := decimal.Inf[decimal128](-1)

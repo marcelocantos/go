@@ -160,7 +160,7 @@ func widthTable() []*dwidth {
 			return u64(decimal.BID64bits(decimal.FMA[decimal64](decimal.BID64frombits(x.Lo), decimal.BID64frombits(y.Lo), decimal.BID64frombits(z.Lo))))
 		},
 		quant: func(x, y bid.Uint128) bid.Uint128 {
-			return u64(decimal.BID64bits(decimal.Quantize[decimal64](decimal.BID64frombits(x.Lo), decimal.BID64frombits(y.Lo), decimal.RoundTiesToEven)))
+			return u64(decimal.BID64bits(decimal.RoundTiesToEven.Quantize[decimal64](decimal.BID64frombits(x.Lo), decimal.BID64frombits(y.Lo))))
 		},
 		same: func(x, y bid.Uint128) bool {
 			return decimal.SameQuantum[decimal64](decimal.BID64frombits(x.Lo), decimal.BID64frombits(y.Lo))
@@ -235,7 +235,7 @@ func widthTable() []*dwidth {
 		rem: func(x, y bid.Uint128) bid.Uint128 { return b(decimal.Remainder[decimal128](d(x), d(y))) },
 		fma: func(x, y, z bid.Uint128) bid.Uint128 { return b(decimal.FMA[decimal128](d(x), d(y), d(z))) },
 		quant: func(x, y bid.Uint128) bid.Uint128 {
-			return b(decimal.Quantize[decimal128](d(x), d(y), decimal.RoundTiesToEven))
+			return b(decimal.RoundTiesToEven.Quantize[decimal128](d(x), d(y)))
 		},
 		same:   func(x, y bid.Uint128) bool { return decimal.SameQuantum[decimal128](d(x), d(y)) },
 		kmod:   bid.Mod128,

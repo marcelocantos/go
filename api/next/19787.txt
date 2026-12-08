@@ -51,9 +51,7 @@ pkg math/decimal, func Mod[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, func NaNWithPayload[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func NaN[$0 Decimal]() $0 #19787
 pkg math/decimal, func Payload[$0 Decimal]($0) $0 #19787
-pkg math/decimal, func Quantize[$0 Decimal]($0, $0, RoundingDirection) $0 #19787
 pkg math/decimal, func Quantum[$0 Decimal]($0) $0 #19787
-pkg math/decimal, func QuoQuantize[$0 Decimal]($0, $0, $0, RoundingDirection) $0 #19787
 pkg math/decimal, func Reduce[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func Remainder[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, func RoundToEven[$0 Decimal]($0) $0 #19787

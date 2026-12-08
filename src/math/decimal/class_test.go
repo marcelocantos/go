@@ -38,7 +38,7 @@ func TestClass128(t *testing.T) {
 		{9e-6144, decimal.ClassPositiveSubnormal},
 		{9.99999999999999999999999999999999e-6144, decimal.ClassPositiveSubnormal},
 		{1e-6143, decimal.ClassPositiveNormal},
-		{decimal.Quantize(decimal128(1e-6143), decimal.SmallestNonzeroDecimal128, decimal.RoundTiesToEven), decimal.ClassPositiveNormal},
+		{decimal.RoundTiesToEven.Quantize(decimal128(1e-6143), decimal.SmallestNonzeroDecimal128), decimal.ClassPositiveNormal},
 		{1, decimal.ClassPositiveNormal},
 		{decimal.MaxDecimal128, decimal.ClassPositiveNormal},
 		{decimal.Inf[decimal128](1), decimal.ClassPositiveInfinity},

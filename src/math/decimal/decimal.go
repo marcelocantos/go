@@ -13,9 +13,9 @@
 //
 // For fixed-scale arithmetic, such as money in cents, it adds what IEEE 754
 // leaves out: the [RoundAwayFromZero] and [Round05Up] rounding directions,
-// division rounded once to a quantum ([QuoQuantize]), and taking a value
-// apart into its coefficient and exponent and putting it back together
-// ([Decompose] and [Compose]).
+// division rounded once to a quantum ([RoundingDirection.QuoQuantize]), and
+// taking a value apart into its coefficient and exponent and putting it back
+// together ([Decompose] and [Compose]).
 //
 // It also provides the square root, the powers, the exponential and the
 // logarithms. Those are correctly rounded: each returns the value of its
@@ -122,16 +122,49 @@ func (rd RoundingDirection) FMA[D Decimal](x, y, z D) D {
 	return impl.FMADir[D](x, y, z, impl.RoundingDirection(rd))
 }
 
-// Quantize returns x rounded in direction rd to the quantum of y. It is
-// [Quantize](x, y, rd): RoundTiesToAway.Quantize(x, 0.01) rounds half a
-// cent up in magnitude.
+// Quantize returns x rounded in direction rd to the quantum of y: the result
+// has the exponent of y and, of the values with that exponent, the one rd
+// selects for x. RoundTiesToEven.Quantize(x, 0.01) rounds x to the cent, and
+// RoundTiesToAway.Quantize(x, 0.01) rounds half a cent up in magnitude.
+//
+// Special cases are:
+//
+//	rd.Quantize(NaN, y) = NaN
+//	rd.Quantize(x, NaN) = NaN
+//	rd.Quantize(±Inf, ±Inf) = ±Inf, with the sign of x
+//	rd.Quantize(±Inf, y) = NaN, for finite y
+//	rd.Quantize(x, ±Inf) = NaN, for finite x
+//	rd.Quantize(x, y) = NaN, if the result does not fit the format
 func (rd RoundingDirection) Quantize[D Decimal](x, y D) D {
 	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(rd))
 }
 
-// QuoQuantize returns x / y rounded once, in direction rd, to the quantum
-// of q. It is [QuoQuantize](x, y, q, rd): with q = 1, RoundTowardZero's
-// QuoQuantize is integer division.
+// QuoQuantize returns x / y rounded once, in direction rd, to the quantum of
+// q: the result has the exponent of q and, of the values with that exponent,
+// the one rd selects for the exact quotient. RoundTiesToAway.QuoQuantize(x,
+// 12, 0.01) divides by twelve and rounds half a cent up in magnitude.
+//
+// It differs from rd.Quantize(x/y, q) by rounding once. The operator rounds
+// the quotient to the precision of D first, and that rounding can move it
+// onto the half the second rounding decides: in decimal64,
+// 2.009999999999999 / 2 is 1.0049999999999995, which the operator rounds to
+// 1.005000000000000 and RoundTiesToAway.Quantize then rounds half up to 1.01,
+// while RoundTiesToAway.QuoQuantize rounds the exact quotient to 1.00. With
+// q = 1 and RoundTowardZero it is integer division: 17 divided by 5 is 3.
+//
+// The sign and coefficient of q are ignored. Special cases are those of
+// dividing and then quantizing:
+//
+//	rd.QuoQuantize(x, y, q) = NaN, if the result does not fit the format
+//	rd.QuoQuantize(±Inf, ±Inf, q) = NaN
+//	rd.QuoQuantize(0, 0, q) = NaN
+//	rd.QuoQuantize(x, 0, q) = NaN, for finite x != 0 and finite q
+//	rd.QuoQuantize(x, 0, ±Inf) = ±Inf, for finite x != 0
+//	rd.QuoQuantize(±Inf, y, ±Inf) = ±Inf, for finite y
+//	rd.QuoQuantize(±Inf, y, q) = NaN, for finite y and finite q
+//	rd.QuoQuantize(x, ±Inf, q) = ±0 with the exponent of q, for finite x and finite q
+//	rd.QuoQuantize(x, y, ±Inf) = NaN, for a finite quotient
+//	rd.QuoQuantize(x, y, q) = NaN, if x, y or q is a NaN
 func (rd RoundingDirection) QuoQuantize[D Decimal](x, y, q D) D {
 	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(rd))
 }
@@ -383,54 +416,6 @@ func Remainder[D Decimal](x, y D) D { return impl.Remainder[D](x, y) }
 // FMA returns x * y + z, computed with only one rounding.
 func FMA[D Decimal](x, y, z D) D { return impl.FMA[D](x, y, z) }
 
-// Quantize returns x rounded in direction rd to the quantum of y: the result
-// has the exponent of y and, of the values with that exponent, the one rd
-// selects for x. Quantize(x, 0.01, RoundTiesToEven) rounds x to the cent,
-// and Quantize(x, 0.01, RoundTiesToAway) rounds half a cent up in magnitude.
-//
-// Special cases are:
-//
-//	Quantize(NaN, y, rd) = NaN
-//	Quantize(x, NaN, rd) = NaN
-//	Quantize(±Inf, ±Inf, rd) = ±Inf, with the sign of x
-//	Quantize(±Inf, y, rd) = NaN, for finite y
-//	Quantize(x, ±Inf, rd) = NaN, for finite x
-//	Quantize(x, y, rd) = NaN, if the result does not fit the format
-func Quantize[D Decimal](x, y D, rd RoundingDirection) D {
-	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(rd))
-}
-
-// QuoQuantize returns x / y rounded once, in direction rd, to the quantum of
-// q: the result has the exponent of q and, of the values with that exponent,
-// the one rd selects for the exact quotient. QuoQuantize(x, 12, 0.01,
-// RoundTiesToAway) divides by twelve and rounds half a cent up in magnitude.
-//
-// It differs from Quantize(x/y, q, rd) by rounding once. The operator
-// rounds the quotient to the precision of D first, and that rounding can
-// move it onto the half the second rounding decides: in decimal64,
-// 2.009999999999999 / 2 is 1.0049999999999995, which the operator rounds to
-// 1.005000000000000 and Quantize then rounds half up to 1.01, while
-// QuoQuantize rounds the exact quotient to 1.00. With q = 1 and
-// RoundTowardZero it is integer division: QuoQuantize(17, 5, 1,
-// RoundTowardZero) is 3.
-//
-// The sign and coefficient of q are ignored. Special cases are those of
-// dividing and then quantizing:
-//
-//	QuoQuantize(x, y, q, rd) = NaN, if the result does not fit the format
-//	QuoQuantize(±Inf, ±Inf, q, rd) = NaN
-//	QuoQuantize(0, 0, q, rd) = NaN
-//	QuoQuantize(x, 0, q, rd) = NaN, for finite x != 0 and finite q
-//	QuoQuantize(x, 0, ±Inf, rd) = ±Inf, for finite x != 0
-//	QuoQuantize(±Inf, y, ±Inf, rd) = ±Inf, for finite y
-//	QuoQuantize(±Inf, y, q, rd) = NaN, for finite y and finite q
-//	QuoQuantize(x, ±Inf, q, rd) = ±0 with the exponent of q, for finite x and finite q
-//	QuoQuantize(x, y, ±Inf, rd) = NaN, for a finite quotient
-//	QuoQuantize(x, y, q, rd) = NaN, if x, y or q is a NaN
-func QuoQuantize[D Decimal](x, y, q D, rd RoundingDirection) D {
-	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(rd))
-}
-
 // Decompose returns the sign, coefficient and exponent of a finite x, so
 // that x = (-1)^neg × (hi × 2^64 + lo) × 10^exp, and ok true. The
 // coefficient has at most 16 digits for a decimal64, whose hi is always
@@ -461,7 +446,7 @@ func SameQuantum[D Decimal](x, y D) bool { return impl.SameQuantum[D](x, y) }
 // (the quantum operation of IEEE 754-2019 clause 5.3.2): 1 × 10^e, where e is
 // the exponent of x, as a positive value of type D with exponent e.
 // Quantum(1.50) is 0.01, Quantum(-5E+3) is 1E+3 and Quantum(0.00) is 0.01.
-// Quantize(x, Quantum(y)) is Quantize(x, y) for every finite y.
+// rd.Quantize(x, Quantum(y)) is rd.Quantize(x, y) for every finite y.
 //
 // Special cases are:
 //
