@@ -185,14 +185,16 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 		ae := (uint(e) ^ -neg) + neg
 		if ae < 100 {
 			// Two digits, which is every exponent a coefficient
-			// meets unless its value is far from one: a pair.
-			putFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(pairTab[ae&127])<<16)
+			// meets unless its value is far from one: the last two
+			// characters of its quadTab entry.
+			putFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|quadTab[ae]&^0xFFFF)
 			return int(sign + s1 + 4)
 		}
-		k := 3 + (999-ae)>>intSign // its digits, three or four
-		eh := ae * 5243 >> 19      // ae / 100: ae is below 43699
-		sfx := uint64('e') | uint64('+'+2*neg)<<8 |
-			(uint64(pairTab[eh&127])|uint64(pairTab[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
+		// Three digits or four, at most 6176: its quadTab entry, less
+		// the leading zero of three. The bounds check stands and is
+		// never taken.
+		k := 3 + (999-ae)>>intSign
+		sfx := uint64('e') | uint64('+'+2*neg)<<8 | uint64(quadTab[ae])>>(8*(4-k)&63)<<16
 		putFourAt(b, s1, uint32(sfx))
 		putTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
 		return int(sign + s1 + 2 + k)
@@ -231,10 +233,10 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 
 // pairTab[p] is the two characters of p, below 100, the tens in the low
 // byte: a pair as putEightAt stores it, for the two leading digits of a
-// long coefficient and for an exponent. The entries from 100 are never
-// read; they make an index of seven bits a proof. It is a literal, not
-// computed, so that it is data in the binary: the runtime prints with it
-// before any package is initialized. TestPairTab recomputes it.
+// long coefficient; an exponent reads quadTab. The entries from 100 are
+// never read; they make an index of seven bits a proof. It is a literal,
+// not computed, so that it is data in the binary: the runtime prints with
+// it before any package is initialized. TestPairTab recomputes it.
 var pairTab = [128]uint16{
 	0x3030, 0x3130, 0x3230, 0x3330, 0x3430, 0x3530, 0x3630, 0x3730, 0x3830, 0x3930,
 	0x3031, 0x3131, 0x3231, 0x3331, 0x3431, 0x3531, 0x3631, 0x3731, 0x3831, 0x3931,
