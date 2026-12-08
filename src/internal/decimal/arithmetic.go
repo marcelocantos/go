@@ -533,28 +533,28 @@ func AddDir[D Decimal](x, y D, rd RoundingDirection) D {
 	if is64(x) {
 		return D(BID64frombits(bid.Add64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
 	}
-	return D(fromUBD(bid.UBDAddRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+	return D(fromUBD(bid.UBDAddDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
 }
 
 func SubDir[D Decimal](x, y D, rd RoundingDirection) D {
 	if is64(x) {
 		return D(BID64frombits(bid.Sub64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
 	}
-	return D(fromUBD(bid.UBDSubRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+	return D(fromUBD(bid.UBDSubDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
 }
 
 func MulDir[D Decimal](x, y D, rd RoundingDirection) D {
 	if is64(x) {
 		return D(BID64frombits(bid.Mul64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
 	}
-	return D(fromUBD(bid.UBDMulRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+	return D(fromUBD(bid.UBDMulDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
 }
 
 func QuoDir[D Decimal](x, y D, rd RoundingDirection) D {
 	if is64(x) {
 		return D(BID64frombits(bid.Div64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
 	}
-	return D(fromUBD(bid.UBDDivRnd128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+	return D(fromUBD(bid.UBDDivDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
 }
 
 // FMADir is FMA rounded once in direction rd.
