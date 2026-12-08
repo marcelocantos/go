@@ -176,13 +176,7 @@ var shortLimit = [1 - shortMinExp]uint64{shortCoeff, shortCoeff, shortCoeff, 10_
 // value; they bound each store for the compiler, which then needs no
 // check. See "Digit conversion" in the package documentation.
 func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
-	w := eightQuads(c)
-	// Significant digits, one for a zero coefficient: c|1 has the digit
-	// count of c, because an even c is not one below a power of ten. The
-	// count comes from the coefficient, not from the zero bytes of w,
-	// which would cost nothing more to read: every store address below
-	// depends on it, and the addresses must not wait for the digits.
-	n := uint(cDigits64(c | 1))
+	w, n := eightDigitsASCII(c), eightDigitsCount(c)
 	// Digits shown: the significant ones, and zeros up to the units place
 	// when the point is to the left of them (0.05, 0.00).
 	shown := max(n, frac+1)
@@ -229,7 +223,7 @@ func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
 // digit unless the sign is set), the head at sign and the tail at
 // sign+total-8, which overlap and cover every such length.
 func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w := eightQuads(c)
+	w := eightDigitsASCII(c)
 	lead := (frac - 6) & 7 // "0." and the zeros, 2 to 7 bytes
 	head = 0x3030_3030_3030_2E30&(1<<(8*lead)-1) | w<<(8*lead)
 	return head, w, frac + 2
@@ -247,8 +241,7 @@ func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 // inside the form. Those stores cover a total of up to nine: frac from 0
 // to 7. The fixed form at eight places or more is FixedForm128's.
 func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w := eightQuads(c)
-	n := uint(cDigits64(c | 1))
+	w, n := eightDigitsASCII(c), eightDigitsCount(c)
 	shown := max(n, frac+1)
 	dot := (frac + 7) >> 3
 	total = shown + dot
@@ -260,6 +253,33 @@ func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 	lm := ^uint64(0) >> ((64 - 8*before) & 63)
 	head = hw&lm | hw&^lm<<8 | pt<<(8*before&63)
 	return head, tail, total
+}
+
+// eightDigitsASCII returns the eight digits of the coefficient c, below
+// 10^8, as eightQuads packs them: zeros on the left, the last digit in the
+// top byte. eightDigitsCount gives the count of its significant digits.
+//
+// The two are the digit generator of the binary coefficient, for UBD and
+// BID; PutShort128, ShortForm128 and FixedForm128 lay out what they give,
+// whatever the encoding. They are two functions so that FixedForm128,
+// which needs no count, stays within the inlining budget.
+//
+// eightASCII and eightQuads convert a binary value; eightDigitsASCII is
+// the generator, whose input is the coefficient as the encoding gives it,
+// and which uses whichever conversion that encoding needs. It is the
+// inverse of the parser's eightDigitsValue.
+func eightDigitsASCII(c uint64) uint64 {
+	return eightQuads(c)
+}
+
+// eightDigitsCount returns the count of the significant digits of the
+// coefficient c, below 10^8, one for a zero coefficient: c|1 has the digit
+// count of c, because an even c is not one below a power of ten. The count
+// comes from the coefficient, not from the zero bytes of eightDigitsASCII,
+// which would cost nothing more to read: every store address of the layout
+// depends on it, and the addresses must not wait for the digits.
+func eightDigitsCount(c uint64) uint {
+	return uint(cDigits64(c | 1))
 }
 
 // putFour stores w little-endian in buf[i:i+4]; the caller bounds i so that

@@ -94,7 +94,23 @@ func PutLongFixed128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
 }
 
 // putLong128 is PutLong128, and PutLongFixed128 when fixed.
+//
+// It is in two parts. The first, allDigitsASCII, generates the digits of
+// the coefficient from its encoding, here a binary coefficient (UBD and
+// BID): it writes them to d as five lanes of eight characters, as
+// eightQuads packs them, the coefficient right-aligned in the forty with
+// zeros on its left, and sets n, the count of its digits; last, the lane
+// d[32:40], which the layout reads from the register; and wide, whether
+// the coefficient has more than sixteen digits, so that the three lanes
+// before the last two hold digits (a coefficient of sixteen digits or
+// fewer writes the last two lanes alone, and the layout reads no other).
+// The second lays out what the first gives, whatever the encoding.
+//
+// The generator is written in place, not called: on arm64 a call to it
+// cost the long values 2 to 10% (amount11, eleven digits, 9.6%), and
+// taking wide from n rather than from the coefficient 1.3% more.
 func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool) int {
+	// allDigitsASCII: the digits of the binary coefficient c.
 	const (
 		e8  = 100_000_000
 		e16 = e8 * e8
@@ -149,6 +165,7 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 	last := eightQuads(l - l1*e8)
 	putLane(&d, 32, last)
 
+	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
 	e := exp + n - 1  // the exponent of the leading digit
 	if fixed && (e < canonicalMinExp || exp > 0) {
