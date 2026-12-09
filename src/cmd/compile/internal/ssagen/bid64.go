@@ -66,8 +66,8 @@ func (s *state) bidKernelOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Va
 			fn = bidKernelSub64
 			break
 		}
-		// x - y is x + (-y), except that a NaN y keeps its sign (see
-		// ubdKernelOp).
+		// x - y is x + (-y), except that a NaN y keeps its sign (as
+		// internal/bid's ubdSubTTE128 has it).
 		fn = bidKernelAdd64
 		nanMask := s.constInt64(u64, int64(bid.NaN64))
 		nan := s.newValue2(ssaop.OpEq64, boolT, s.newValue2(ssaop.OpAnd64, u64, yn, nanMask), nanMask)
@@ -101,7 +101,7 @@ func (s *state) bidKernelOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Va
 // more than 53 bits, a cancellation to zero, a second form or a special)
 // goes to the kernel with the original operands.
 func (s *state) bidAddSub64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	result := ssaMarker("bidadd64") // one per lowering; see ubdAddNarrow
+	result := ssaMarker("bidadd64") // one per lowering; see ssaMarker
 	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
 	zero := s.constInt64(u64, 0)
 	m := s.constInt64(u64, int64(1<<bid.CoeffBits64-1))
@@ -187,7 +187,7 @@ func (s *state) bidAddSub64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 // the signs. The header arithmetic is on native encodings, so it removes
 // the storage XOR first and restores it after.
 func (s *state) bidMul64(rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	result := ssaMarker("bidmul64") // one per lowering; see ubdAddNarrow
+	result := ssaMarker("bidmul64") // one per lowering; see ssaMarker
 	u64, boolT := types.Types[types.TUINT64], types.Types[types.TBOOL]
 	zero := s.constInt64(u64, 0)
 	storage := s.constInt64(u64, int64(ir.DecimalZero64()))

@@ -59,6 +59,54 @@ func simdReg(r int16) int16 {
 	return r
 }
 
+// isDecimal128 reports whether t is a decimal128, held whole in a pair
+// register Pn = F2n:F2n+1 (types.Decimal128Whole).
+func isDecimal128(t *types.Type) bool {
+	return t.IsDecimal() && t.Size() == 16
+}
+
+// decimal128Spill emits the spill (store) or restore of a decimal128 in
+// the pair even:odd to or from the stack slot of slot, the StoreReg: the
+// low word (odd) at +0 and the high word (even) at +8, so the slot holds
+// the decimal128's memory layout.
+func decimal128Spill(s *ssagen.State, store bool, slot *ssa.Value, even, odd int16) {
+	for _, w := range [...]struct {
+		off int64
+		r   int16
+	}{{0, odd}, {8, even}} {
+		p := s.Prog(ppc64.AFMOVD)
+		reg := obj.Addr{Type: obj.TYPE_REG, Reg: w.r}
+		if store {
+			p.From = reg
+			ssagen.AddrAuto(&p.To, slot)
+			p.To.Offset += w.off
+		} else {
+			ssagen.AddrAuto(&p.From, slot)
+			p.From.Offset += w.off
+			p.To = reg
+		}
+	}
+}
+
+// fmr emits FMR from to to, unless they are the same register.
+func fmr(s *ssagen.State, from, to int16) {
+	if from == to {
+		return
+	}
+	p := s.Prog(ppc64.AFMOVD)
+	p.From = obj.Addr{Type: obj.TYPE_REG, Reg: from}
+	p.To = obj.Addr{Type: obj.TYPE_REG, Reg: to}
+}
+
+// xxlxor emits XXLXOR on the VSRs of registers a, b and t (an FPR n is
+// doubleword 0 of VSR n).
+func xxlxor(s *ssagen.State, a, b, t int16) {
+	p := s.Prog(ppc64.AXXLXOR)
+	p.From = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(a)}
+	p.Reg = simdReg(b)
+	p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(t)}
+}
+
 // loadByType returns the load instruction of the given type.
 func loadByType(t *types.Type) obj.As {
 	if t.IsSIMD() {
@@ -136,6 +184,14 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 	case ssaop.OpCopy:
 		t := v.Type
 		if t.IsMemory() {
+			return
+		}
+		if isDecimal128(t) {
+			// Two different pair registers never overlap.
+			xe, xo := v.Args[0].PairRegs()
+			ye, yo := v.PairRegs()
+			fmr(s, xe, ye)
+			fmr(s, xo, yo)
 			return
 		}
 		x := v.Args[0].Reg()
@@ -491,6 +547,11 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		// input is already rounded
 
 	case ssaop.OpLoadReg:
+		if isDecimal128(v.Type) {
+			even, odd := v.PairRegs()
+			decimal128Spill(s, false, v.Args[0], even, odd)
+			break
+		}
 		loadOp := loadByType(v.Type)
 		p := s.Prog(loadOp)
 		ssagen.AddrAuto(&p.From, v.Args[0])
@@ -501,6 +562,11 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		}
 
 	case ssaop.OpStoreReg:
+		if isDecimal128(v.Type) {
+			even, odd := v.Args[0].PairRegs()
+			decimal128Spill(s, true, v, even, odd)
+			break
+		}
 		storeOp := storeByType(v.Type)
 		p := s.Prog(storeOp)
 		p.From.Type = obj.TYPE_REG
@@ -865,9 +931,11 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		p.AddRestSourceConst(1)
 		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: v.Reg()}
 
-	case ssaop.OpPPC64LoweredDADDQ, ssaop.OpPPC64LoweredDSUBQ, ssaop.OpPPC64LoweredDMULQ, ssaop.OpPPC64LoweredDDIVQ,
-		ssaop.OpPPC64LoweredDCMPUQ, ssaop.OpPPC64LoweredDCTQPQ, ssaop.OpPPC64LoweredDCFFIXQ,
-		ssaop.OpPPC64LoweredDRDPQ, ssaop.OpPPC64LoweredDCTFIXQ:
+	case ssaop.OpPPC64DADDQ, ssaop.OpPPC64DSUBQ, ssaop.OpPPC64DMULQ, ssaop.OpPPC64DDIVQ,
+		ssaop.OpPPC64DCMPUQ, ssaop.OpPPC64DCTQPQ, ssaop.OpPPC64DCFFIXQ, ssaop.OpPPC64DRDPQ,
+		ssaop.OpPPC64DCTFIXQ, ssaop.OpPPC64DRINTNQ, ssaop.OpPPC64DQUAQ, ssaop.OpPPC64DQUAQDRN,
+		ssaop.OpPPC64DQUAQVarDRN, ssaop.OpPPC64DTSTDCQ, ssaop.OpPPC64DTSTEXQ, ssaop.OpPPC64DXEXQ,
+		ssaop.OpPPC64DIEXQ, ssaop.OpPPC64DRRNDQ, ssaop.OpPPC64DDEDPDQ:
 		dfp128(s, v)
 
 	case ssaop.OpPPC64FCMPU, ssaop.OpPPC64DCMPU, ssaop.OpPPC64CMP, ssaop.OpPPC64CMPW, ssaop.OpPPC64CMPU, ssaop.OpPPC64CMPWU:
@@ -1082,6 +1150,99 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		p.From.Type = obj.TYPE_REG
 		p.From.Reg = int16(ppc64.REG_CR0LT + v.AuxInt)
 
+	case ssaop.OpPPC64XXLXORF:
+		// XXLXOR on the VSRs of the FPRs (FPR n is doubleword 0 of VSR n).
+		p := s.Prog(ppc64.AXXLXOR)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Args[0].Reg())}
+		p.Reg = simdReg(v.Args[1].Reg())
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: simdReg(v.Reg())}
+	case ssaop.OpPPC64PairMake:
+		// even = hi, odd = lo. The inputs may sit in the result's pair.
+		hi, lo := v.Args[0].Reg(), v.Args[1].Reg()
+		even, odd := v.PairRegs()
+		switch {
+		case lo == even && hi == odd:
+			// Swapped in place: exchange with three XORs.
+			xxlxor(s, even, odd, even)
+			xxlxor(s, even, odd, odd)
+			xxlxor(s, even, odd, even)
+		case lo == even:
+			fmr(s, lo, odd)
+			fmr(s, hi, even)
+		default:
+			fmr(s, hi, even)
+			fmr(s, lo, odd)
+		}
+	case ssaop.OpPPC64PairWord:
+		even, odd := v.Args[0].PairRegs()
+		src := even
+		if v.AuxInt8() == 1 {
+			src = odd
+		}
+		fmr(s, src, v.Reg())
+	case ssaop.OpPPC64PairMFVSRD:
+		even, odd := v.Args[0].PairRegs()
+		src := even
+		if v.AuxInt8() == 1 {
+			src = odd
+		}
+		p := s.Prog(ppc64.AMFVSRD)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: src}
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: v.Reg()}
+	case ssaop.OpPPC64PairMTVSRD:
+		even, odd := v.PairRegs()
+		for i, r := range [...]int16{even, odd} {
+			p := s.Prog(ppc64.AMTVSRD)
+			p.From = obj.Addr{Type: obj.TYPE_REG, Reg: v.Args[i].Reg()}
+			p.To = obj.Addr{Type: obj.TYPE_REG, Reg: r}
+		}
+	case ssaop.OpPPC64PairZero:
+		even, odd := v.PairRegs()
+		xxlxor(s, even, even, even)
+		xxlxor(s, odd, odd, odd)
+	case ssaop.OpPPC64PairXORWord:
+		even, odd := v.Args[0].PairRegs()
+		src := even
+		if v.AuxInt8() == 1 {
+			src = odd
+		}
+		xxlxor(s, src, v.Args[1].Reg(), v.Reg())
+	case ssaop.OpPPC64PairNEGHi:
+		ie, io := v.Args[0].PairRegs()
+		oe, oo := v.PairRegs()
+		p := s.Prog(ppc64.AFNEG)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: ie}
+		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: oe}
+		fmr(s, io, oo)
+	case ssaop.OpPPC64PairLoad:
+		// The memory layout: the low word at +0, the high word at +8.
+		even, odd := v.PairRegs()
+		for _, w := range [...]struct {
+			off int64
+			r   int16
+		}{{0, odd}, {8, even}} {
+			p := s.Prog(ppc64.AFMOVD)
+			p.From.Type = obj.TYPE_MEM
+			p.From.Reg = v.Args[0].Reg()
+			ssagen.AddAux(&p.From, v)
+			p.From.Offset += w.off
+			p.To = obj.Addr{Type: obj.TYPE_REG, Reg: w.r}
+		}
+	case ssaop.OpPPC64PairStoreHi, ssaop.OpPPC64PairStoreLo:
+		even, odd := v.Args[1].PairRegs()
+		src := even
+		if v.Op == ssaop.OpPPC64PairStoreLo {
+			src = odd
+		}
+		p := s.Prog(ppc64.AFMOVD)
+		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: src}
+		p.To = obj.Addr{Type: obj.TYPE_MEM, Reg: v.Args[0].Reg()}
+		ssagen.AddAux(&p.To, v)
+	case ssaop.OpPPC64PairXORHi:
+		ie, io := v.Args[0].PairRegs()
+		oe, oo := v.PairRegs()
+		xxlxor(s, ie, v.Args[1].Reg(), oe)
+		fmr(s, io, oo)
 	case ssaop.OpPPC64Zero128:
 		// The output may be allocated to the F0-F31 bank; XXLXOR is a VSX
 		// instruction and needs a VSX operand there (see simdReg).
@@ -2195,81 +2356,101 @@ func spillArgReg(pp *objw.Progs, p *obj.Prog, f *ssa.Func, t *types.Type, reg in
 }
 
 // dfp128 generates a decimal128 operation on POWER's decimal floating-point
-// unit. Its operands arrive in GPRs, high word first, because the register
-// allocator cannot allocate FPR pairs; they move into the fixed pairs F0:F1
-// and F2:F3, which the op clobbers, and the result moves back. A pair holds
-// the high word in the even register.
+// unit. Each decimal128 operand and result is in a pair register, which the
+// instruction names by its even FPR; a decimal64, an integer or an exponent
+// is in an FPR.
 func dfp128(s *ssagen.State, v *ssa.Value) {
-	mtvsrd := func(r, f int16) {
-		p := s.Prog(ppc64.AMTVSRD)
-		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: r}
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f}
+	pair := func(a *ssa.Value) int16 {
+		even, _ := a.PairRegs()
+		return even
 	}
-	mfvsrd := func(f, r int16) {
-		p := s.Prog(ppc64.AMFVSRD)
-		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f}
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: r}
-	}
-	op := func(as obj.As, from, reg, to int16) {
-		p := s.Prog(as)
-		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: from}
-		p.Reg = reg
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: to}
-	}
-	const f0, f1, f2, f3 = ppc64.REG_F0, ppc64.REG_F1, ppc64.REG_F2, ppc64.REG_F3
+	reg := func(r int16) obj.Addr { return obj.Addr{Type: obj.TYPE_REG, Reg: r} }
 	switch v.Op {
-	case ssaop.OpPPC64LoweredDADDQ, ssaop.OpPPC64LoweredDSUBQ, ssaop.OpPPC64LoweredDMULQ, ssaop.OpPPC64LoweredDDIVQ:
-		for i, f := range []int16{f0, f1, f2, f3} {
-			mtvsrd(v.Args[i].Reg(), f)
+	case ssaop.OpPPC64DADDQ, ssaop.OpPPC64DSUBQ, ssaop.OpPPC64DMULQ, ssaop.OpPPC64DDIVQ:
+		// FRT = FRA op FRB: arg0 op arg1.
+		p := s.Prog(v.Op.Asm())
+		p.From = reg(pair(v.Args[1]))
+		p.Reg = pair(v.Args[0])
+		p.To = reg(pair(v))
+	case ssaop.OpPPC64DCMPUQ, ssaop.OpPPC64DTSTEXQ:
+		// CR0 = compare FRA, FRB.
+		p := s.Prog(v.Op.Asm())
+		p.From = reg(pair(v.Args[0]))
+		p.To = reg(pair(v.Args[1]))
+	case ssaop.OpPPC64DTSTDCQ:
+		// CR0 = DTSTDCQ FRA, DCM.
+		p := s.Prog(v.Op.Asm())
+		p.From = reg(pair(v.Args[0]))
+		p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: v.AuxInt & 63}
+	case ssaop.OpPPC64DCTQPQ, ssaop.OpPPC64DCFFIXQ:
+		p := s.Prog(v.Op.Asm())
+		p.From = reg(v.Args[0].Reg())
+		p.To = reg(pair(v))
+	case ssaop.OpPPC64DRDPQ, ssaop.OpPPC64DDEDPDQ:
+		p := s.Prog(v.Op.Asm())
+		if v.Op == ssaop.OpPPC64DDEDPDQ {
+			// DDEDPDQ $0 (unsigned, the rightmost 32 digits), FRB.
+			p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
+			p.Reg = pair(v.Args[0])
+		} else {
+			p.From = reg(pair(v.Args[0]))
 		}
-		as := map[ssaop.Op]obj.As{
-			ssaop.OpPPC64LoweredDADDQ: ppc64.ADADDQ,
-			ssaop.OpPPC64LoweredDSUBQ: ppc64.ADSUBQ,
-			ssaop.OpPPC64LoweredDMULQ: ppc64.ADMULQ,
-			ssaop.OpPPC64LoweredDDIVQ: ppc64.ADDIVQ,
-		}[v.Op]
-		op(as, f2, f0, f0) // F0:F1 = F0:F1 op F2:F3
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
-	case ssaop.OpPPC64LoweredDCMPUQ:
-		for i, f := range []int16{f0, f1, f2, f3} {
-			mtvsrd(v.Args[i].Reg(), f)
+		p.To = reg(pair(v))
+	case ssaop.OpPPC64DCTFIXQ, ssaop.OpPPC64DXEXQ:
+		p := s.Prog(v.Op.Asm())
+		p.From = reg(pair(v.Args[0]))
+		p.To = reg(v.Reg())
+	case ssaop.OpPPC64DRINTNQ:
+		// FRT = DRINTNQ R, FRB, RMC.
+		p := s.Prog(ppc64.ADRINTNQ)
+		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: v.AuxInt >> 2 & 1}
+		p.Reg = pair(v.Args[0])
+		p.AddRestSourceConst(v.AuxInt & 3)
+		p.To = reg(pair(v))
+	case ssaop.OpPPC64DIEXQ:
+		// FRT = DIEXQ FRA (the biased exponent, arg0), FRB (arg1).
+		p := s.Prog(ppc64.ADIEXQ)
+		p.From = reg(pair(v.Args[1]))
+		p.Reg = v.Args[0].Reg()
+		p.To = reg(pair(v))
+	case ssaop.OpPPC64DRRNDQ:
+		// FRT = DRRNDQ FRA (the reference significance, arg0), FRB (arg1), RMC.
+		p := s.Prog(ppc64.ADRRNDQ)
+		p.From = reg(v.Args[0].Reg())
+		p.Reg = pair(v.Args[1])
+		p.AddRestSourceConst(v.AuxInt & 3)
+		p.To = reg(pair(v))
+	case ssaop.OpPPC64DQUAQ, ssaop.OpPPC64DQUAQDRN, ssaop.OpPPC64DQUAQVarDRN:
+		// FRT = DQUAQ FRA (the exponent's source), FRB (the value), RMC.
+		// With DRN, RMC is 0b11 and FPSCR[DRN] is set before and cleared
+		// after: DRN is FPSCR field 7 of the upper word (W=1), whose
+		// reserved bit 28 is written 0.
+		mtfsfi := func(u int64) {
+			p := s.Prog(ppc64.AMTFSFI)
+			p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: u}
+			p.AddRestSourceConst(1) // W
+			p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: 7}
 		}
-		p := s.Prog(ppc64.ADCMPUQ) // CR0 = compare F0:F1, F2:F3
-		p.From = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f2}
-	case ssaop.OpPPC64LoweredDCTQPQ, ssaop.OpPPC64LoweredDCFFIXQ:
-		mtvsrd(v.Args[0].Reg(), f2)
-		as := ppc64.ADCTQPQ
-		if v.Op == ssaop.OpPPC64LoweredDCFFIXQ {
-			as = ppc64.ADCFFIXQ
+		args, rmc := v.Args, v.AuxInt&3
+		switch v.Op {
+		case ssaop.OpPPC64DQUAQDRN:
+			mtfsfi(v.AuxInt & 7)
+			rmc = 3
+		case ssaop.OpPPC64DQUAQVarDRN:
+			p := s.Prog(ppc64.AMTFSF)
+			p.From = reg(args[0].Reg())
+			p.AddRestSourceArgs([]obj.Addr{{Type: obj.TYPE_CONST, Offset: 0}, {Type: obj.TYPE_CONST, Offset: 1}}) // L, W
+			p.To = obj.Addr{Type: obj.TYPE_CONST, Offset: 1}                                                      // FLM: field 7
+			args, rmc = args[1:], 3
 		}
-		op(as, f2, 0, f0)
-		mfvsrd(f0, v.Reg0())
-		mfvsrd(f1, v.Reg1())
-	case ssaop.OpPPC64LoweredDRDPQ:
-		// DRDPQ rounds to decimal64 but leaves the result in a pair. The
-		// ISA's own emulation history disagrees on which half holds it:
-		// GCC (trunctddd2 reads the even register) and QEMU before 2019
-		// put it in the even register and zero the odd one, and QEMU
-		// since then does the reverse. The other half is zero either way,
-		// so the OR of the two halves is the result under both.
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f1)
-		op(ppc64.ADRDPQ, f0, 0, f2)
-		mfvsrd(f2, v.Reg())
-		mfvsrd(f3, ppc64.REGTMP)
-		op(ppc64.AOR, ppc64.REGTMP, v.Reg(), v.Reg())
-	case ssaop.OpPPC64LoweredDCTFIXQ:
-		mtvsrd(v.Args[0].Reg(), f0)
-		mtvsrd(v.Args[1].Reg(), f1)
-		p := s.Prog(ppc64.ADRINTNQ) // toward zero, as DTRUNC
-		p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
-		p.Reg = f0
-		p.AddRestSourceConst(1)
-		p.To = obj.Addr{Type: obj.TYPE_REG, Reg: f0}
-		op(ppc64.ADCTFIXQ, f0, 0, f2)
-		mfvsrd(f2, v.Reg())
+		p := s.Prog(ppc64.ADQUAQ)
+		p.From = reg(pair(args[1]))
+		p.Reg = pair(args[0])
+		p.AddRestSourceConst(rmc)
+		p.To = reg(pair(v))
+		if v.Op != ssaop.OpPPC64DQUAQ {
+			mtfsfi(0)
+		}
 	default:
 		v.Fatalf("dfp128: unexpected op %v", v.Op)
 	}

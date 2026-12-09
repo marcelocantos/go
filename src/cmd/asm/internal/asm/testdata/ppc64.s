@@ -799,6 +799,14 @@ TEXT asmtest(SB),DUPOK|NOSPLIT,$0
 	DCMPU F1, F2, CR0               // DCMPU F1,CR0,F2  // ec011504
 	DCMPUQ F2, F4                   // fc022504
 	DCMPUQ F2,F4, CR0               // DCMPUQ F2,CR0,F4 // fc022504
+	DTSTDC F1, $16                  // ec014184
+	DTSTDC F1, $16, CR3             // DTSTDC F1,CR3,$16 // ed814184
+	DTSTDCQ F2, $32                 // fc028184
+	DTSTDCQ F2, $8, CR1             // DTSTDCQ F2,CR1,$8 // fc822184
+	DTSTEX F1, F3                   // ec011944
+	DTSTEX F1, F3, CR2              // DTSTEX F1,CR2,F3 // ed011944
+	DTSTEXQ F0, F2                  // fc001144
+	DTSTEXQ F0, F2, CR0             // DTSTEXQ F0,CR0,F2 // fc001144
 	DCTDP F1, F2                    // ec400a04
 	DCTQPQ F1, F2                   // fc400a04
 	DRSP F1, F2                     // ec400e04
@@ -1075,6 +1083,10 @@ TEXT asmtest(SB),DUPOK|NOSPLIT,$0
 	MTVSRWS R4, VS32                // 7c040327
 	MTVSRWZ R4, VS63                // 7fe401e7
 	MTFSB0 $2                       // fc40008c
+	MTFSF F0, $0, $1, $1            // fc03058e
+	MTFSF F0, $0, $0, $255          // fdfe058e
+	MTFSFI $0, $1, $7               // ff81010c
+	MTFSFI $5, $0, $7               // ff80510c
 	MTFSB0CC $2                     // fc40008d
 	MTFSB1 $2                       // fc40004c
 	MTFSB1CC $2                     // fc40004d

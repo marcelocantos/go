@@ -51,12 +51,13 @@ func UnpackDigits64(buf *[Precision64]byte, x coef64) (kind Kind, neg bool, n, e
 }
 
 // append64 is Append64, and with sci set AppendSci64: it appends Go's
-// canonical form of x to dst, or the to-scientific-string form. A NaN of
-// any kind is "NaN"; an infinity is "+Inf" or "-Inf", or "Infinity" with
-// its sign; a finite value is its coefficient digits, rendered into a
-// local buffer, and its exponent, which appendDecimal or appendSciDecimal
-// places. Unpack64 reads a non-canonical encoding as the zero it denotes, so
-// every bit pattern has a form.
+// canonical form of x to dst, or the to-scientific-string form. A NaN is
+// "NaN" in Go's form, and in the to-scientific-string form its sign, "NaN"
+// or "sNaN" and its payload (see appendNaN64); an infinity is "+Inf" or
+// "-Inf", or "Infinity" with its sign; a finite value is its coefficient
+// digits, rendered into a local buffer, and its exponent, which
+// appendDecimal or appendSciDecimal places. Unpack64 reads a non-canonical
+// encoding as the zero it denotes, so every bit pattern has a form.
 func append64(dst []byte, x coef64, sci bool) []byte {
 	neg, c, exp, xok := unpackFirst64(x)
 	kind := KindFinite
@@ -65,6 +66,9 @@ func append64(dst []byte, x coef64, sci bool) []byte {
 	}
 	switch kind {
 	case KindNaN:
+		if sci {
+			return appendNaN64(dst, x)
+		}
 		return append(dst, "NaN"...)
 	case KindInf:
 		switch {
@@ -170,7 +174,7 @@ func parse64(s string, mode RoundingDirection) (coef64, Status) {
 	case scanSyntax:
 		return cNaN64(), Syntax
 	case scanNaN:
-		return cNaN64(), Exact
+		return nanText64(n), Exact
 	case scanInf:
 		return cInf64(n.neg), Exact
 	}
@@ -179,4 +183,42 @@ func parse64(s string, mode RoundingDirection) (coef64, Status) {
 		class = classBelowHalf
 	}
 	return round64(n.neg, cWide64(n.mant), n.exp, class, mode, MinExp64)
+}
+
+// nanText64 is the NaN that scanDecimal read: its sign, its signaling bit and its
+// payload. A payload of Precision64 digits or more is too large for the format
+// and reads as zero, as a non-canonical payload in an encoding does (IEEE
+// 754-2019 clause 3.5.2); the sign and the signaling bit are kept.
+func nanText64(n numeral) coef64 {
+	var p coef64
+	if n.exp < Precision64 {
+		p = cCoef64(n.mant)
+	}
+	x := cNaNPayload64(p, n.signaling)
+	if n.neg {
+		x = Neg64(x)
+	}
+	return x
+}
+
+// appendNaN64 appends the to-scientific-string form of the NaN x: "-" when
+// its sign is negative, "sNaN" when it is signaling and "NaN" otherwise, and
+// its payload in decimal digits without leading zeros when the payload is
+// not zero. A non-canonical payload is zero (see cPayload64). Parse reads the
+// form back to x, made canonical.
+func appendNaN64(dst []byte, x coef64) []byte {
+	if Signbit64(x) {
+		dst = append(dst, '-')
+	}
+	if IsSignaling64(x) {
+		dst = append(dst, 's')
+	}
+	dst = append(dst, "NaN"...)
+	if p := cPayload64(x); !cIsZero64(p) {
+		var buf [digitBufLen]byte
+		hi, lo := cSplit64(p)
+		n := writeDigits(buf[:], hi, lo)
+		dst = append(dst, buf[len(buf)-n:]...)
+	}
+	return dst
 }

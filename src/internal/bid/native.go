@@ -44,3 +44,12 @@ func FromNative128(x Uint128) Uint128 { return BIDFromUBD128(x) }
 
 // ToNative128 is ToNative64 for decimal128.
 func ToNative128(x Uint128) Uint128 { return UBDFromBID128(x) }
+
+// UBDFromNative128 returns the UBD encoding of the native decimal128
+// encoding x, and NativeFromUBD128 the native encoding of the well-formed
+// UBD x: the identity where decimal128 is stored as UBD, and on a DPD
+// target the direct conversions of dpd.go, with no BID between.
+func UBDFromNative128(x Uint128) Uint128 { return x }
+
+// NativeFromUBD128 is the inverse of UBDFromNative128.
+func NativeFromUBD128(x Uint128) Uint128 { return x }

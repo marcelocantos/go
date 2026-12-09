@@ -16,8 +16,14 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpPPC64ANDconst(v)
 	case ssaop.OpPPC64CMPconst:
 		return rewriteValue_OpPPC64CMPconst(v)
+	case ssaop.OpPPC64FMOVDstore:
+		return rewriteValue_OpPPC64FMOVDstore(v)
 	case ssaop.OpPPC64ISEL:
 		return rewriteValue_OpPPC64ISEL(v)
+	case ssaop.OpPPC64MFVSRD:
+		return rewriteValue_OpPPC64MFVSRD(v)
+	case ssaop.OpPPC64PairMake:
+		return rewriteValue_OpPPC64PairMake(v)
 	case ssaop.OpPPC64RLDICL:
 		return rewriteValue_OpPPC64RLDICL(v)
 	case ssaop.OpPPC64RLDICLCC:
@@ -602,6 +608,46 @@ func rewriteValue_OpPPC64CMPconst(v *ssa.Value) bool {
 	}
 	return false
 }
+func rewriteValue_OpPPC64FMOVDstore(v *ssa.Value) bool {
+	v_2 := v.Args[2]
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (FMOVDstore [off] {sym} ptr (PairWord [0] x) mem)
+	// result: (PairStoreHi [off] {sym} ptr x mem)
+	for {
+		off := ssa.AuxIntToInt32(v.AuxInt)
+		sym := ssa.AuxToSym(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpPPC64PairWord || ssa.AuxIntToInt8(v_1.AuxInt) != 0 {
+			break
+		}
+		x := v_1.Args[0]
+		mem := v_2
+		v.Reset(ssaop.OpPPC64PairStoreHi)
+		v.AuxInt = ssa.Int32ToAuxInt(off)
+		v.Aux = ssa.SymToAux(sym)
+		v.AddArg3(ptr, x, mem)
+		return true
+	}
+	// match: (FMOVDstore [off] {sym} ptr (PairWord [1] x) mem)
+	// result: (PairStoreLo [off] {sym} ptr x mem)
+	for {
+		off := ssa.AuxIntToInt32(v.AuxInt)
+		sym := ssa.AuxToSym(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpPPC64PairWord || ssa.AuxIntToInt8(v_1.AuxInt) != 1 {
+			break
+		}
+		x := v_1.Args[0]
+		mem := v_2
+		v.Reset(ssaop.OpPPC64PairStoreLo)
+		v.AuxInt = ssa.Int32ToAuxInt(off)
+		v.Aux = ssa.SymToAux(sym)
+		v.AddArg3(ptr, x, mem)
+		return true
+	}
+	return false
+}
 func rewriteValue_OpPPC64ISEL(v *ssa.Value) bool {
 	v_2 := v.Args[2]
 	v_1 := v.Args[1]
@@ -632,6 +678,43 @@ func rewriteValue_OpPPC64ISEL(v *ssa.Value) bool {
 		v.Reset(ssaop.OpPPC64ISELZ)
 		v.AuxInt = ssa.Int32ToAuxInt(a ^ 0x4)
 		v.AddArg2(y, z)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpPPC64MFVSRD(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (MFVSRD (PairWord [i] x))
+	// result: (PairMFVSRD [i] x)
+	for {
+		if v_0.Op != ssaop.OpPPC64PairWord {
+			break
+		}
+		i := ssa.AuxIntToInt8(v_0.AuxInt)
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpPPC64PairMFVSRD)
+		v.AuxInt = ssa.Int8ToAuxInt(i)
+		v.AddArg(x)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpPPC64PairMake(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (PairMake (MTVSRD hi) (MTVSRD lo))
+	// result: (PairMTVSRD hi lo)
+	for {
+		if v_0.Op != ssaop.OpPPC64MTVSRD {
+			break
+		}
+		hi := v_0.Args[0]
+		if v_1.Op != ssaop.OpPPC64MTVSRD {
+			break
+		}
+		lo := v_1.Args[0]
+		v.Reset(ssaop.OpPPC64PairMTVSRD)
+		v.AddArg2(hi, lo)
 		return true
 	}
 	return false

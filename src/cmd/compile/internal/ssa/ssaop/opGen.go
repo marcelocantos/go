@@ -5967,6 +5967,18 @@ const (
 	OpPPC64FRSP
 	OpPPC64MFVSRD
 	OpPPC64MTVSRD
+	OpPPC64XXLXORF
+	OpPPC64PairMake
+	OpPPC64PairWord
+	OpPPC64PairMFVSRD
+	OpPPC64PairMTVSRD
+	OpPPC64PairZero
+	OpPPC64PairXORWord
+	OpPPC64PairNEGHi
+	OpPPC64PairLoad
+	OpPPC64PairXORHi
+	OpPPC64PairStoreHi
+	OpPPC64PairStoreLo
 	OpPPC64AND
 	OpPPC64ANDN
 	OpPPC64ANDNCC
@@ -6062,15 +6074,25 @@ const (
 	OpPPC64DCFFIX
 	OpPPC64DCTFIX
 	OpPPC64DTRUNC
-	OpPPC64LoweredDADDQ
-	OpPPC64LoweredDSUBQ
-	OpPPC64LoweredDMULQ
-	OpPPC64LoweredDDIVQ
-	OpPPC64LoweredDCMPUQ
-	OpPPC64LoweredDCTQPQ
-	OpPPC64LoweredDCFFIXQ
-	OpPPC64LoweredDRDPQ
-	OpPPC64LoweredDCTFIXQ
+	OpPPC64DADDQ
+	OpPPC64DSUBQ
+	OpPPC64DMULQ
+	OpPPC64DDIVQ
+	OpPPC64DCMPUQ
+	OpPPC64DCTQPQ
+	OpPPC64DCFFIXQ
+	OpPPC64DRDPQ
+	OpPPC64DCTFIXQ
+	OpPPC64DRINTNQ
+	OpPPC64DQUAQ
+	OpPPC64DQUAQDRN
+	OpPPC64DQUAQVarDRN
+	OpPPC64DTSTDCQ
+	OpPPC64DTSTEXQ
+	OpPPC64DXEXQ
+	OpPPC64DIEXQ
+	OpPPC64DRRNDQ
+	OpPPC64DDEDPDQ
 	OpPPC64CMP
 	OpPPC64CMPU
 	OpPPC64CMPW
@@ -7064,6 +7086,25 @@ const (
 	OpNeg64F
 	OpNeg64D
 	OpNeg128D
+	OpAdd128D
+	OpSub128D
+	OpMul128D
+	OpDiv128D
+	OpMin128D
+	OpMax128D
+	OpCvt64Dto128D
+	OpCvt128Dto64D
+	OpCvtInt64to128D
+	OpCvtUint64to128D
+	OpCvt128DtoInt64
+	OpCvt128DtoUint64
+	OpCvt32Fto128D
+	OpCvt64Fto128D
+	OpCvt128Dto32F
+	OpCvt128Dto64F
+	OpEq128D
+	OpLess128D
+	OpLeq128D
 	OpCom8
 	OpCom16
 	OpCom32
@@ -7232,6 +7273,8 @@ const (
 	OpDPDEq64
 	OpDPDLess64
 	OpDPDLeq64
+	OpDPDNative128
+	OpDPDMemory128
 	OpDPDAdd128
 	OpDPDSub128
 	OpDPDMul128
@@ -7241,10 +7284,28 @@ const (
 	OpDPDLeq128
 	OpDPDWiden
 	OpDPDNarrow
-	OpDPDFromInt64
 	OpDPDFromInt64To128
-	OpDPDToInt64
 	OpDPDToInt64From128
+	OpDPDRoundToIntegral128
+	OpDPDQuantize128
+	OpDPDQuantizeDRN128
+	OpDPDQuantizeVarDRN128
+	OpDPDTestDataClass128
+	OpDPDSameQuantum128
+	OpDPDTestSign128
+	OpDPDExpLess128
+	OpDPDInsertExp128
+	OpDPDExtractExp128
+	OpDPDInsertBiasedExp128
+	OpDPDLogb128
+	OpDPDDecodeBCD128
+	OpDPDFromInt64
+	OpDPDToInt64
+	OpDecimalBitsToFloat
+	OpDecimalFloatToBits
+	OpDPDAbsWord
+	OpDPDNegWord
+	OpDPDCopysignWord
 	OpStringMake
 	OpStringPtr
 	OpStringLen
@@ -99994,6 +100055,172 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:   "XXLXORF",
+		ArgLen: 2,
+		asm:    ppc64.AXXLXOR,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+				{1, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+		},
+	},
+	{
+		Name:    "PairMake",
+		ArgLen:  2,
+		EarlyOk: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+				{1, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:    "PairWord",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		EarlyOk: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+		},
+	},
+	{
+		Name:    "PairMFVSRD",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		EarlyOk: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
+		Name:    "PairMTVSRD",
+		ArgLen:  2,
+		EarlyOk: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:              "PairZero",
+		ArgLen:            0,
+		Rematerializeable: true,
+		EarlyOk:           true,
+		Reg: RegInfo{
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:    "PairXORWord",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		EarlyOk: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}},      // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+		},
+	},
+	{
+		Name:         "PairNEGHi",
+		ArgLen:       1,
+		ResultInArg0: true,
+		EarlyOk:      true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:           "PairLoad",
+		AuxType:        AuxTypeSymOff,
+		ArgLen:         2,
+		FaultOnNilArg0: true,
+		symEffect:      SymRead,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 1073733630, V2: 0}}, // SP SB R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:         "PairXORHi",
+		ArgLen:       2,
+		ResultInArg0: true,
+		EarlyOk:      true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}},      // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:           "PairStoreHi",
+		AuxType:        AuxTypeSymOff,
+		ArgLen:         3,
+		FaultOnNilArg0: true,
+		symEffect:      SymWrite,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 1073733630, V2: 0}},      // SP SB R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
+		Name:           "PairStoreLo",
+		AuxType:        AuxTypeSymOff,
+		ArgLen:         3,
+		FaultOnNilArg0: true,
+		symEffect:      SymWrite,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 1073733630, V2: 0}},      // SP SB R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+			},
+		},
+	},
+	{
 		Name:        "AND",
 		ArgLen:      2,
 		Commutative: true,
@@ -101386,139 +101613,257 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
-		Name:   "LoweredDADDQ",
-		ArgLen: 4,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-		},
-	},
-	{
-		Name:   "LoweredDSUBQ",
-		ArgLen: 4,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-		},
-	},
-	{
-		Name:   "LoweredDMULQ",
-		ArgLen: 4,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-		},
-	},
-	{
-		Name:   "LoweredDDIVQ",
-		ArgLen: 4,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-		},
-	},
-	{
-		Name:   "LoweredDCMPUQ",
-		ArgLen: 4,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{2, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{3, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-		},
-	},
-	{
-		Name:   "LoweredDCTQPQ",
-		ArgLen: 1,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-		},
-	},
-	{
-		Name:   "LoweredDCFFIXQ",
-		ArgLen: 1,
-		Reg: RegInfo{
-			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
-			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-			},
-		},
-	},
-	{
-		Name:   "LoweredDRDPQ",
+		Name:   "DADDQ",
 		ArgLen: 2,
+		asm:    ppc64.ADADDQ,
 		Reg: RegInfo{
 			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
 			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
 			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
 			},
 		},
 	},
 	{
-		Name:   "LoweredDCTFIXQ",
+		Name:   "DSUBQ",
 		ArgLen: 2,
+		asm:    ppc64.ADSUBQ,
 		Reg: RegInfo{
 			Inputs: []InputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
-				{1, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
 			},
-			Clobbers: RegMask{V1: 64424509440, V2: 0}, // F0 F1 F2 F3
 			Outputs: []OutputInfo{
-				{0, RegMask{V1: 1073733624, V2: 0}}, // R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DMULQ",
+		ArgLen: 2,
+		asm:    ppc64.ADMULQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DDIVQ",
+		ArgLen: 2,
+		asm:    ppc64.ADDIVQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DCMPUQ",
+		ArgLen: 2,
+		asm:    ppc64.ADCMPUQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DCTQPQ",
+		ArgLen: 1,
+		asm:    ppc64.ADCTQPQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DCFFIXQ",
+		ArgLen: 1,
+		asm:    ppc64.ADCFFIXQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DRDPQ",
+		ArgLen: 1,
+		asm:    ppc64.ADRDPQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DCTFIXQ",
+		ArgLen: 1,
+		asm:    ppc64.ADCTFIXQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+		},
+	},
+	{
+		Name:    "DRINTNQ",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		asm:     ppc64.ADRINTNQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:    "DQUAQ",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		asm:     ppc64.ADQUAQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:        "DQUAQDRN",
+		AuxType:     AuxTypeInt8,
+		ArgLen:      2,
+		unsafePoint: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:        "DQUAQVarDRN",
+		ArgLen:      3,
+		unsafePoint: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}},      // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{2, RegMask{V1: 0, V2: 562941363486720}},      // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:    "DTSTDCQ",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		asm:     ppc64.ADTSTDCQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DTSTEXQ",
+		ArgLen: 2,
+		asm:    ppc64.ADTSTEXQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{1, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DXEXQ",
+		ArgLen: 1,
+		asm:    ppc64.ADXEXQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+		},
+	},
+	{
+		Name:   "DIEXQ",
+		ArgLen: 2,
+		asm:    ppc64.ADIEXQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}},      // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:    "DRRNDQ",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		asm:     ppc64.ADRRNDQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 0, V2: 562941363486720}},      // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+				{0, RegMask{V1: 18446744069414584320, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 F25 F26 F27 F28 F29 F30 F31
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
+		Name:   "DDEDPDQ",
+		ArgLen: 1,
+		asm:    ppc64.ADDEDPDQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
 			},
 		},
 	},
@@ -114491,6 +114836,102 @@ var OpcodeTable = [...]OpInfo{
 		Generic: true,
 	},
 	{
+		Name:    "Add128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Sub128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Mul128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Div128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Min128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Max128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt64Dto128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128Dto64D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "CvtInt64to128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "CvtUint64to128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128DtoInt64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128DtoUint64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt32Fto128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt64Fto128D",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128Dto32F",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "Cvt128Dto64F",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:        "Eq128D",
+		ArgLen:      2,
+		Commutative: true,
+		Generic:     true,
+	},
+	{
+		Name:    "Less128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "Leq128D",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
 		Name:    "Com8",
 		ArgLen:  1,
 		EarlyOk: true,
@@ -115458,38 +115899,48 @@ var OpcodeTable = [...]OpInfo{
 		Generic: true,
 	},
 	{
+		Name:    "DPDNative128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDMemory128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
 		Name:    "DPDAdd128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDSub128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDMul128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDDiv128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDEq128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDLess128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
 		Name:    "DPDLeq128",
-		ArgLen:  4,
+		ArgLen:  2,
 		Generic: true,
 	},
 	{
@@ -115499,11 +115950,6 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "DPDNarrow",
-		ArgLen:  2,
-		Generic: true,
-	},
-	{
-		Name:    "DPDFromInt64",
 		ArgLen:  1,
 		Generic: true,
 	},
@@ -115513,12 +115959,112 @@ var OpcodeTable = [...]OpInfo{
 		Generic: true,
 	},
 	{
+		Name:    "DPDToInt64From128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDRoundToIntegral128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantize128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantizeDRN128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDQuantizeVarDRN128",
+		ArgLen:  3,
+		Generic: true,
+	},
+	{
+		Name:    "DPDTestDataClass128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDSameQuantum128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDTestSign128",
+		AuxType: AuxTypeInt8,
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDExpLess128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDInsertExp128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDExtractExp128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDInsertBiasedExp128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDLogb128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDDecodeBCD128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDFromInt64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
 		Name:    "DPDToInt64",
 		ArgLen:  1,
 		Generic: true,
 	},
 	{
-		Name:    "DPDToInt64From128",
+		Name:    "DecimalBitsToFloat",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DecimalFloatToBits",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDAbsWord",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDNegWord",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDCopysignWord",
 		ArgLen:  2,
 		Generic: true,
 	},

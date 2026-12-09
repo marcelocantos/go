@@ -326,8 +326,9 @@ func UBDNarrow128(x UBD128, mode RoundingDirection) uint64 { return ubdNarrow128
 //     ubdQuantizeTTE128, ubdQuantizeRnd128                Quantize128
 //     ubdRoundToIntegralTTE128, ubdRoundToIntegralRnd128  RoundToIntegral128
 //     ubdCompare128                                       Compare128 (c and ok as they are)
-//     ubdEqual128, ubdLess128, ubdLessEqual128,           Compare128: ok and c == 0, c < 0,
-//     ubdGreater128, ubdGreaterEqual128                   c <= 0, c > 0, c >= 0
+//     ubdEqual128, ubdLess128, ubdLessEqual128            Compare128: ok and c == 0, c < 0,
+//                                                         c <= 0 (x > y and x >= y swap
+//                                                         the operands)
 //     ubdMin128, ubdMax128                                Min128, Max128
 //     ubdInt64From128, ubdUint64From128                   Int64From128, Uint64From128
 //                                                         with RoundTowardZero, the result alone
@@ -628,20 +629,4 @@ func ubdLessEqual128(x, y UBD128) bool {
 	}
 	c, ok := ubdQuietCmp128(x, y)
 	return ok && c <= 0
-}
-
-func ubdGreater128(x, y UBD128) bool {
-	if (x.Hi|y.Hi)&UBDCoeffMaskHi == 0 {
-		return ubdCmpWord(x, y) > 0
-	}
-	c, ok := ubdQuietCmp128(x, y)
-	return ok && c > 0
-}
-
-func ubdGreaterEqual128(x, y UBD128) bool {
-	if (x.Hi|y.Hi)&UBDCoeffMaskHi == 0 {
-		return ubdCmpWord(x, y) >= 0
-	}
-	c, ok := ubdQuietCmp128(x, y)
-	return ok && c >= 0
 }

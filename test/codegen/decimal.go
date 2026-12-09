@@ -87,6 +87,15 @@ func Mul128(x, y decimal128) decimal128 {
 	return x * y
 }
 
+func Div128(x, y decimal128) decimal128 {
+	// ppc64le:"DDIVQ" -"CALL"
+	// UBD: the kernel's ties-to-even entry at every level, nothing inline.
+	// arm64:"CALL internal/bid.ubdDivTTE128" -"CALL runtime.ddiv128"
+	// amd64:"CALL internal/bid.ubdDivTTE128" -"CALL runtime.ddiv128"
+	// riscv64:"JAL X1, runtime.ddiv128"
+	return x / y
+}
+
 func Eq128(x, y decimal128) bool {
 	// ppc64le:"DCMPUQ" -"CALL"
 	// UBD (the default, ubdLevel 2): operands of one qExp and one sign and
@@ -109,9 +118,9 @@ func Less128(x, y decimal128) bool {
 }
 
 func Greater128(x, y decimal128) bool {
-	// UBD: its own entry, with the operands where they are.
-	// arm64:"ORR R[0-9]+<<15" -"SBCS" "CALL internal/bid.ubdGreater128" -"ubdLess128"
-	// amd64:"SHLQ [$]15" -"SBBQ" "CALL internal/bid.ubdGreater128" -"ubdLess128"
+	// UBD: y < x, the less-than entry with the operands swapped.
+	// arm64:"ORR R[0-9]+<<15" -"SBCS" "CALL internal/bid.ubdLess128" -"ubdGreater128"
+	// amd64:"SHLQ [$]15" -"SBBQ" "CALL internal/bid.ubdLess128" -"ubdGreater128"
 	return x > y
 }
 
@@ -234,9 +243,31 @@ func Min64(x, y decimal64) decimal64 {
 	return min(x, y)
 }
 
+func Min128(x, y decimal128) decimal128 {
+	// ppc64le:"DCMPUQ" -"CALL"
+	// UBD (level 2): the kernel's entry, nothing inline.
+	// arm64:"CALL internal/bid.ubdMin128" -"CALL runtime.dmin128"
+	// amd64:"CALL internal/bid.ubdMin128" -"CALL runtime.dmin128"
+	// riscv64:"JAL X1, runtime.dmin128"
+	return min(x, y)
+}
+
+func Max128(x, y decimal128) decimal128 {
+	// ppc64le:"DCMPUQ" -"CALL"
+	// arm64:"CALL internal/bid.ubdMax128" -"CALL runtime.dmax128"
+	// amd64:"CALL internal/bid.ubdMax128" -"CALL runtime.dmax128"
+	// riscv64:"JAL X1, runtime.dmax128"
+	return max(x, y)
+}
+
 func Neg64(x decimal64) decimal64 {
-	// ppc64le:"XOR" -"CALL" -"DADD"
+	// ppc64le:"FNEG" -"CALL" -"DADD"
 	return -x
+}
+
+func Abs64(x decimal64) decimal64 {
+	// ppc64le:"FABS" -"CALL"
+	return decimal.Abs(x)
 }
 
 func ToFloat(x decimal64) float64 {
@@ -291,4 +322,260 @@ func TruncThroughDispatch128(x decimal128) decimal128 {
 	// arm64:"CALL internal/bid.ubdRoundToIntegralRnd128" -"UDIV" -"CALL .*integralDispatch128"
 	// amd64:"CALL internal/bid.ubdRoundToIntegralRnd128" -"DIVQ" -"CALL .*integralDispatch128"
 	return integralDispatch128(x, decimal.RoundTowardZero)
+}
+
+// On linux/ppc64le, decimal128 integral rounding is one DRINTNQ, and
+// Quantize is one DQUAQ (with a constant y, no NaN test): in a direction
+// its RMC encodes, with that RMC, and in any other or a variable one, with
+// RMC 3 between setting FPSCR[DRN] and clearing it.
+func Trunc128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]1, F[0-9]*[02468]" -"CALL"
+	return decimal.Trunc(x)
+}
+
+func Floor128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]1, F[0-9]*[02468], [$]1, F[0-9]*[02468]" -"CALL"
+	return decimal.Floor(x)
+}
+
+func Ceil128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]1, F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"CALL"
+	return decimal.Ceil(x)
+}
+
+func Round128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]2, F[0-9]*[02468]" -"CALL"
+	return decimal.Round(x)
+}
+
+func RoundToEven128(x decimal128) decimal128 {
+	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"CALL"
+	return decimal.RoundToEven(x)
+}
+
+func QuantizeCents128(x decimal128) decimal128 {
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]2, F[0-9]*[02468]" -"CALL" -"BNE"
+	return decimal.Quantize(x, 0.01, decimal.RoundTiesToAway)
+}
+
+func QuantizeTowardZero128(x, y decimal128) decimal128 {
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]1, F[0-9]*[02468]" "CALL internal/decimal.quantize128"
+	return decimal.Quantize(x, y, decimal.RoundTowardZero)
+}
+
+func QuantizeCeiling128(x decimal128) decimal128 {
+	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	return decimal.Quantize(x, 0.01, decimal.RoundTowardPositive)
+}
+
+func Quantize05Up128(x decimal128) decimal128 {
+	// ppc64le:"MTFSFI [$]7, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" -"CALL"
+	return decimal.Quantize(x, 0.01, decimal.Round05Up)
+}
+
+func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal128 {
+	// ppc64le:"MTFSF F[0-9]+, [$]0, [$]1, [$]1" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	return decimal.Quantize(x, 0.01, d)
+}
+
+// A constant direction that reaches Quantize through an inlined function,
+// read after a branch, is not yet a constant when the call is lowered; it
+// folds into the instruction's own RMC afterwards, with no FPSCR write.
+func quantizeChecked(x, y decimal128, d decimal.RoundingDirection) decimal128 {
+	if y != y {
+		return y
+	}
+	return decimal.Quantize(x, y, d)
+}
+
+func QuantizeInlinedDirection128(x, y decimal128) decimal128 {
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"MTFSF"
+	return quantizeChecked(x, y, decimal.RoundTiesToEven)
+}
+
+func QuantizeInlinedCeiling128(x, y decimal128) decimal128 {
+	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" -"MTFSF F"
+	return quantizeChecked(x, y, decimal.RoundTowardPositive)
+}
+
+// On linux/ppc64le the sign operations on a decimal128 are the
+// Floating-Point Move instructions on its high word.
+func Abs128(x decimal128) decimal128 {
+	// ppc64le:"FABS" -"CALL"
+	return decimal.Abs(x)
+}
+
+func Neg128(x decimal128) decimal128 {
+	// ppc64le:"FNEG" -"CALL"
+	return -x
+}
+
+func Copysign128(x, y decimal128) decimal128 {
+	// ppc64le:"FCPSGN" -"CALL"
+	return decimal.Copysign(x, y)
+}
+
+// POWER has no unsigned Convert To Fixed before ISA 3.1: the conversion to
+// uint64 is two signed ones, of the value truncated and of it less 2^63.
+func ToUint64From128(x decimal128) uint64 {
+	// ppc64le:"DRINTNQ" "DSUBQ" "DCTFIXQ" -"CALL"
+	return uint64(x)
+}
+
+func ToUint64(x decimal64) uint64 {
+	// ppc64le:"DCTQPQ" "DSUBQ" "DCTFIXQ" -"CALL"
+	return uint64(x)
+}
+
+// From an integer, UBD is inline: the magnitude is the low word.
+func FromInt128(x int64) decimal128 {
+	// ppc64le:"DCFFIXQ" -"CALL"
+	// arm64:-"CALL"
+	// amd64:-"CALL"
+	// riscv64:"JAL X1, runtime.di64tod128"
+	return decimal128(x)
+}
+
+func FromUint128(x uint64) decimal128 {
+	// ppc64le:"DCFFIXQ" "DADDQ" -"CALL"
+	// arm64:-"CALL"
+	// amd64:-"CALL"
+	// riscv64:"JAL X1, runtime.du64tod128"
+	return decimal128(x)
+}
+
+func FromUint64To64(x uint64) decimal64 {
+	// ppc64le:"DCFFIXQ" "DADDQ" "DRDPQ" -"CALL"
+	return decimal64(x)
+}
+
+func ToInt128(x decimal128) int64 {
+	// ppc64le:"DCTFIXQ" -"CALL"
+	// arm64:"CALL internal/bid.ubdInt64From128"
+	// amd64:"CALL internal/bid.ubdInt64From128"
+	// riscv64:"JAL X1, runtime.dd128toi64"
+	return int64(x)
+}
+
+func WidenCall(x decimal64) decimal128 {
+	// arm64:"CALL internal/bid.ubdWiden128"
+	// amd64:"CALL internal/bid.ubdWiden128"
+	// riscv64:"JAL X1, runtime.dd64tod128"
+	return decimal128(x)
+}
+
+func NarrowCall(x decimal128) decimal64 {
+	// arm64:"CALL internal/bid.ubdNarrowTTE128"
+	// amd64:"CALL internal/bid.ubdNarrowTTE128"
+	// riscv64:"JAL X1, runtime.dd128tod64"
+	return decimal64(x)
+}
+
+func FromFloat128(x float64) decimal128 {
+	// No instruction converts between the radices: a runtime call.
+	// ppc64le:"CALL runtime.df64tod128"
+	// arm64:"CALL runtime.df64tod128"
+	// amd64:"CALL runtime.df64tod128"
+	return decimal128(x)
+}
+
+func ToFloat128(x decimal128) float64 {
+	// ppc64le:"CALL runtime.dd128tof64"
+	// arm64:"CALL runtime.dd128tof64"
+	// amd64:"CALL runtime.dd128tof64"
+	return float64(x)
+}
+
+// On linux/ppc64le a decimal128 is one value in an FPR pair register
+// (F2n:F2n+1), on which the decimal instructions work whole: a loop's
+// running sum stays in one pair, starting from two XXLXOR, each element
+// loaded straight into a pair (the low word at +0 into the odd FPR, the
+// high word at +8 into the even one), with no moves in the loop.
+func Sum128(a []decimal128) decimal128 {
+	var s decimal128
+	for i := range a { // ppc64le:"XXLXOR VS([0-9]*[02468]), VS[0-9]+, VS[0-9]+" "XXLXOR VS([0-9]*[13579]), VS[0-9]+, VS[0-9]+"
+		// ppc64le:"DADDQ" "FMOVD [(]R[0-9]+[)], F[0-9]*[13579]" "FMOVD 8[(]R[0-9]+[)], F[0-9]*[02468]" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
+		s += a[i]
+	}
+	return s
+}
+
+// A chain of decimal128 operations has no moves between its
+// instructions: each operand is loaded into a pair, changed to the
+// native encoding there, and the result of each instruction is the next
+// one's operand in place.
+func Chain128(p *[5]decimal128) decimal128 {
+	// ppc64le:"DADDQ" "DMULQ" "DDIVQ" "DSUBQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL"
+	r := (p[0]+p[1])*p[2]/p[3] - p[4]
+	return r
+}
+
+// A loop-invariant operand is changed to the native encoding once,
+// before the loop.
+func MulAdd128(a []decimal128, pm *decimal128) decimal128 {
+	var s decimal128
+	m := *pm
+	for i := range a {
+		// ppc64le:"DMULQ" "DADDQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"CALL"
+		s = s*m + a[i]
+	}
+	return s
+}
+
+//go:noinline
+func nop128() {}
+
+// A decimal128 live across a call spills as its two words, the low word
+// from the odd FPR at the slot's offset 0 and the high word from the
+// even FPR at 8: the slot has the memory layout.
+func Spill128(a []decimal128) decimal128 {
+	var s decimal128
+	for _, v := range a { // ppc64le:"FMOVD F[0-9]*[13579], command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\)" -"STXVD2X"
+		nop128()
+		// ppc64le:"DADDQ" "FMOVD command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\), F[0-9]*[13579]" -"LXVD2X"
+		s += v
+	}
+	return s
+}
+
+// A word of a decimal128 in a pair moves to a GPR straight from its FPR.
+func Bits128(a []decimal128) (uint64, uint64) {
+	var s decimal128
+	for i := range a {
+		s += a[i]
+	}
+	// ppc64le:"MFVSRD F[0-9]*[02468], R[0-9]+" "MFVSRD F[0-9]*[13579], R[0-9]+" -"FMOVD F[0-9]+, F[0-9]+"
+	return decimal.DPD128bits(s)
+}
+
+// A decimal128 parameter or result is one value in the pair register of
+// its two ABI registers, as item 10 assigns them (F2:F3 = P1 first), so
+// there is no move at entry or return.
+func ArgAdd128(x, y decimal128) decimal128 {
+	// ppc64le:"DADDQ F4, F2, F2" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	return x + y
+}
+
+// A decimal128 after a float64 starts at an even FPR, skipping one:
+// a in F1, x in P1 (F2:F3), b in F4, F5 unused, y in P3 (F6:F7); the
+// results are P1, then F4.
+func Mixed128(a float64, x decimal128, b float64, y decimal128) (decimal128, float64) {
+	// ppc64le:"DADDQ F6, F2, F2" "FADD F4, F1, F4" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	return x + y, a + b
+}
+
+// Each word of a decimal128 in a pair is stored straight from its FPR.
+func Store128(p *decimal128, x, y decimal128) {
+	// ppc64le:"FMOVD F[0-9]*[13579], [(]R3[)]" "FMOVD F[0-9]*[02468], 8[(]R3[)]" -"FMOVD F[0-9]+, F[0-9]+"
+	*p = x + y
+}
+
+//go:noinline
+func id128(x decimal128) decimal128 { return x }
+
+// A call takes its decimal128 argument and gives its result in P1, with no
+// moves around it.
+func Call128(p *decimal128) decimal128 {
+	// ppc64le:"CALL command-line-arguments.id128" "DMULQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	return id128(*p) * *p
 }

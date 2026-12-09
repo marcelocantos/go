@@ -8,8 +8,18 @@ package ssabase
 // They are numbered densely from 0 (for each architecture).
 type Register struct {
 	Num    int32 // dense numbering
-	ObjNum int16 // register number from cmd/internal/obj/$ARCH
+	ObjNum int16 // register number from cmd/internal/obj/$ARCH; -1 for a pair register
+	Pair   bool  // an allocator-only register naming two machine registers (see RegPair)
 	Name   string
+}
+
+// A RegPair describes an allocator-only pair register, such as ppc64's
+// Pn, which stands for the machine registers F2n (Even) and F2n+1 (Odd).
+// The allocator treats Reg as one register that shares storage with Even
+// and Odd. Reg has no obj register number; code generation uses those of
+// Even and Odd. All three are dense register numbers.
+type RegPair struct {
+	Reg, Even, Odd int8
 }
 
 func (r *Register) String() string {

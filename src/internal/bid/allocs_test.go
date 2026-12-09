@@ -492,6 +492,40 @@ func allocCases() map[string]func() {
 		"FromNative64":      each(all64, func(x uint64) { asU64 = bid.FromNative64(x) }),
 		"ToNative128":       each(all128, func(x bid.Uint128) { asU128 = bid.ToNative128(x) }),
 		"FromNative128":     each(all128, func(x bid.Uint128) { asU128 = bid.FromNative128(x) }),
+		"UBDFromDPD128":     each(all128, func(x bid.Uint128) { asU128 = bid.UBDFromDPD128(x) }),
+		"UBDFromNative128":  each(all128, func(x bid.Uint128) { asU128 = bid.UBDFromNative128(x) }),
+		// The conversions from UBD take a well-formed UBD (UBDWellFormed128).
+		"DPDFromUBD128":    each(all128, func(x bid.Uint128) { asU128 = bid.DPDFromUBD128(bid.UBDFromBID128(x)) }),
+		"NativeFromUBD128": each(all128, func(x bid.Uint128) { asU128 = bid.NativeFromUBD128(bid.UBDFromBID128(x)) }),
+
+		// dpd_class.go, on canonical DPD encodings.
+		"DPDIsFinite128":        each(all128, func(x bid.Uint128) { asBool = bid.DPDIsFinite128(bid.DPDFromBID128(x)) }),
+		"DPDIsNaN128":           each(all128, func(x bid.Uint128) { asBool = bid.DPDIsNaN128(bid.DPDFromBID128(x)) }),
+		"DPDIsSignaling128":     each(all128, func(x bid.Uint128) { asBool = bid.DPDIsSignaling128(bid.DPDFromBID128(x)) }),
+		"DPDIsZero128":          each(all128, func(x bid.Uint128) { asBool = bid.DPDIsZero128(bid.DPDFromBID128(x)) }),
+		"DPDIsSubnormal128":     each(all128, func(x bid.Uint128) { asBool = bid.DPDIsSubnormal128(bid.DPDFromBID128(x)) }),
+		"DPDIsNormal128":        each(all128, func(x bid.Uint128) { asBool = bid.DPDIsNormal128(bid.DPDFromBID128(x)) }),
+		"DPDClass128":           each(all128, func(x bid.Uint128) { asInt = bid.DPDClass128(bid.DPDFromBID128(x)) }),
+		"DPDIsInf128":           each(all128, func(x bid.Uint128) { asBool = bid.DPDIsInf128(bid.DPDFromBID128(x)) }),
+		"DPDSignbit128":         each(all128, func(x bid.Uint128) { asBool = bid.DPDSignbit128(bid.DPDFromBID128(x)) }),
+		"DPDTotalCompare128":    each(all128, func(x bid.Uint128) { d := bid.DPDFromBID128(x); asInt = bid.DPDTotalCompare128(d, d) }),
+		"DPDTotalOrder128":      each(all128, func(x bid.Uint128) { d := bid.DPDFromBID128(x); asBool = bid.DPDTotalOrder128(d, d) }),
+		"DPDTotalCompareMag128": each(all128, func(x bid.Uint128) { d := bid.DPDFromBID128(x); asInt = bid.DPDTotalCompareMag128(d, d) }),
+		"DPDTotalOrderMag128":   each(all128, func(x bid.Uint128) { d := bid.DPDFromBID128(x); asBool = bid.DPDTotalOrderMag128(d, d) }),
+		"DPDSameQuantum128":     each(all128, func(x bid.Uint128) { d := bid.DPDFromBID128(x); asBool = bid.DPDSameQuantum128(d, d) }),
+		"DPDQuantum128":         each(all128, func(x bid.Uint128) { asU128 = bid.DPDQuantum128(bid.DPDFromBID128(x)) }),
+		"DPDPayload128":         each(all128, func(x bid.Uint128) { asU128 = bid.DPDPayload128(bid.DPDFromBID128(x)) }),
+		"DPDNaNWithPayload128":  each(all128, func(x bid.Uint128) { asU128 = bid.DPDNaNWithPayload128(bid.DPDFromBID128(x), x.Lo&1 != 0) }),
+		"DPDIsNonzeroFinite128": each(all128, func(x bid.Uint128) { asBool = bid.DPDIsNonzeroFinite128(bid.DPDFromBID128(x)) }),
+		"DPDLogb128": each(all128, func(x bid.Uint128) {
+			if d := bid.DPDFromBID128(x); bid.DPDIsNonzeroFinite128(d) {
+				asInt = bid.DPDLogb128(d)
+			}
+		}),
+		"DPDScaleB128":    each(all128, func(x bid.Uint128) { asU128, asBool = bid.DPDScaleB128(bid.DPDFromBID128(x), int(x.Lo%64)-32) }),
+		"DPDReduce128":    each(all128, func(x bid.Uint128) { asU128, asBool = bid.DPDReduce128(bid.DPDFromBID128(x)) }),
+		"DPDAbsWord":      each(all128, func(x bid.Uint128) { asU64 = bid.DPDAbsWord(bid.DPDFromBID128(x).Hi) }),
+		"DPDCopysignWord": each(all128, func(x bid.Uint128) { asU64 = bid.DPDCopysignWord(bid.DPDFromBID128(x).Hi, x.Lo) }),
 
 		// encoding.go.
 		"Unpack64": each(all64, func(x uint64) {
@@ -639,6 +673,26 @@ func allocCases() map[string]func() {
 			h, t, n := bid.ShortForm128(frac, x.Lo)
 			asInt = int(h^t) + int(n)
 		}),
+		"DPDShortParts128": each(all128, func(x bid.Uint128) {
+			_, _, _, asBool = bid.DPDShortParts128(bid.DPDFromBID128(x), true)
+		}),
+		"DPDPutShort128": each(shorts, func(x bid.Uint128) {
+			sign, frac, c, _ := bid.DPDShortParts128(bid.DPDFromBID128(x), false)
+			asInt = bid.DPDPutShort128(&short128, sign, frac, c)
+		}),
+		"DPDShortForm128": each(shorts, func(x bid.Uint128) {
+			_, frac, c, _ := bid.DPDShortParts128(bid.DPDFromBID128(x), false)
+			h, t, n := bid.DPDShortForm128(frac, c)
+			asInt = int(h^t) + int(n)
+		}),
+		"DPDFixedForm128": func() {
+			for frac := uint(8); frac <= 13; frac++ {
+				// 0x1234: the digits 1234 in BCD, where DPDFixedForm128
+				// takes BCD, and a binary coefficient below 10^8 elsewhere.
+				h, t, n := bid.DPDFixedForm128(frac, 0x1234)
+				asInt = int(h^t) + int(n)
+			}
+		},
 		"IsLong128": each(all128, func(x bid.Uint128) { asBool = bid.IsLong128(x) }),
 		"PutLong128": each(longs, func(x bid.Uint128) {
 			sign, exp, c := bid.LongParts128(x)
@@ -647,6 +701,15 @@ func allocCases() map[string]func() {
 		"PutLongFixed128": each(longs, func(x bid.Uint128) {
 			sign, exp, c := bid.LongParts128(x)
 			asInt = bid.PutLongFixed128(&long128, sign, exp, c)
+		}),
+		"DPDUnderTenDigits128": each(all128, func(x bid.Uint128) {
+			asBool = bid.DPDUnderTenDigits128(bid.DPDFromBID128(x))
+		}),
+		"DPDPutLong128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDPutLong128(&long128, bid.DPDFromBID128(x))
+		}),
+		"DPDPutLongFixed128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDPutLongFixed128(&long128, bid.DPDFromBID128(x))
 		}),
 		"UnpackDigits64": each(all64, func(x uint64) {
 			asKind, asBool, asInt, _ = bid.UnpackDigits64(&digs64, x)

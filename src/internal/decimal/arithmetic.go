@@ -82,13 +82,6 @@ func is64[D Decimal](x D) bool { return unsafe.Sizeof(x) == 8 }
 // generic function here inlines into its caller, and what is left there is
 // the concrete function's body, if that inlines too, or one call to it.
 
-func b128(x decimal128) bid.Uint128 {
-	hi, lo := BID128bits(x)
-	return bid.Uint128{Hi: hi, Lo: lo}
-}
-
-func d128(b bid.Uint128) decimal128 { return BID128frombits(b.Hi, b.Lo) }
-
 // The sign and the class of a value are in the same bits of one word of
 // its encoding, whichever of the two IEEE encodings the target stores and
 // whichever the width: the sign in the top bit, and four bits below it all
@@ -97,6 +90,9 @@ func d128(b bid.Uint128) decimal128 { return BID128frombits(b.Hi, b.Lo) }
 // Copysign) work on that word where it lies, in the generic function
 // itself, which calls nothing and so inlines into its caller whole: they
 // are an instruction or two there, where a concrete function was a call.
+// On a DPD target Abs and Copysign set the bit with the Floating-Point
+// Move instructions (internal/bid's DPDAbsWord and DPDCopysignWord), and
+// the predicates of a decimal128 are DFP tests.
 
 // signWord returns the word of x that holds its sign and class, as stored:
 // the last eight bytes of the value, which are the value itself for a
@@ -134,6 +130,9 @@ func NaN[D Decimal]() D {
 
 func nan64() decimal64 { return BID64frombits(bid.NaN64) }
 func nan128() decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.Uint128{Hi: bid.NaN128Hi})
+	}
 	return fromUBD(bid.UBD128{Hi: bid.UBDNaNHi}) // the canonical quiet NaN
 }
 
@@ -155,6 +154,13 @@ func inf64(sign int) decimal64 {
 }
 
 func inf128(sign int) decimal128 {
+	if bid.NativeDPD {
+		hi := bid.Inf128Hi
+		if sign < 0 {
+			hi |= bid.SignMask128Hi
+		}
+		return fromDPD(bid.Uint128{Hi: hi})
+	}
 	hi := bid.UBDInfHi
 	if sign < 0 {
 		hi |= bid.UBDSignHi
@@ -167,6 +173,9 @@ func IsNaN[D Decimal](x D) bool {
 	if bid.NativeUBD128 && !is64(x) {
 		return *signWord(&x)>>59 == bid.UBDNaNTag
 	}
+	if bid.NativeDPD && !is64(x) {
+		return isNaN128(decimal128(x)) // DFP Test Data Class on ppc64le
+	}
 	return (*signWord(&x)^classZero)&classMask == classMask
 }
 
@@ -175,6 +184,9 @@ func IsNaN[D Decimal](x D) bool {
 // If sign < 0, IsInf reports whether x is negative infinity.
 // If sign == 0, IsInf reports whether x is either infinity.
 func IsInf[D Decimal](x D, sign int) bool {
+	if bid.NativeDPD && !is64(x) {
+		return isInf128(decimal128(x), sign) // DFP Test Data Class on ppc64le
+	}
 	t := *signWord(&x)
 	if bid.NativeUBD128 && !is64(x) {
 		return t>>59 == bid.UBDInfTag && (sign == 0 || (sign > 0) != (t&bid.UBDSignHi != 0))
@@ -199,6 +211,9 @@ func Payload[D Decimal](x D) D {
 
 func payload64(x decimal64) decimal64 { return BID64frombits(bid.Payload64(BID64bits(x))) }
 func payload128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDPayload128(dpdWords(x)))
+	}
 	return fromUBD(bid.UBDPayload128(ubdWords(x)))
 }
 
@@ -221,6 +236,9 @@ func naNWithPayload64(x decimal64) decimal64 {
 	return BID64frombits(bid.NaNWithPayload64(BID64bits(x)))
 }
 func naNWithPayload128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDNaNWithPayload128(dpdWords(x), false))
+	}
 	return fromUBD(bid.UBDNaNWithPayload128(ubdWords(x), false))
 }
 
@@ -238,11 +256,29 @@ func signalingNaNWithPayload64(x decimal64) decimal64 {
 	return BID64frombits(bid.SignalingNaNWithPayload64(BID64bits(x)))
 }
 func signalingNaNWithPayload128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDNaNWithPayload128(dpdWords(x), true))
+	}
 	return fromUBD(bid.UBDNaNWithPayload128(ubdWords(x), true))
 }
 
 // Signbit reports whether x is negative or negative zero.
-func Signbit[D Decimal](x D) bool { return *signWord(&x)&signMask(x) != 0 }
+func Signbit[D Decimal](x D) bool {
+	if bid.NativeDPD && !is64(x) {
+		return signbit128(decimal128(x)) // DFP Test Data Class on ppc64le
+	}
+	return *signWord(&x)&signMask(x) != 0
+}
+
+// isInf128 and signbit128 are IsInf and Signbit of a decimal128 stored as
+// DPD, where the DFP test instructions give both (bid.DPDIsInf128,
+// bid.DPDSignbit128).
+func isInf128(x decimal128, sign int) bool {
+	w := dpdWords(x)
+	return bid.DPDIsInf128(w) && (sign == 0 || (sign > 0) != bid.DPDSignbit128(w))
+}
+
+func signbit128(x decimal128) bool { return bid.DPDSignbit128(dpdWords(x)) }
 
 // signMask returns the sign bit of D's stored sign word.
 func signMask[D Decimal](x D) uint64 {
@@ -259,6 +295,11 @@ func signMask[D Decimal](x D) uint64 {
 //	Abs(±Inf) = +Inf
 //	Abs(NaN) = NaN
 func Abs[D Decimal](x D) D {
+	if bid.NativeDPD {
+		p := signWord(&x)
+		*p = bid.DPDAbsWord(*p) // Floating Absolute Value
+		return x
+	}
 	*signWord(&x) &^= signMask(x)
 	return x
 }
@@ -266,6 +307,11 @@ func Abs[D Decimal](x D) D {
 // Copysign returns a value with the magnitude and quantum of f and the sign
 // of sign.
 func Copysign[D Decimal](f, sign D) D {
+	if bid.NativeDPD {
+		p := signWord(&f)
+		*p = bid.DPDCopysignWord(*p, *signWord(&sign)) // Floating Copy Sign
+		return f
+	}
 	p, m := signWord(&f), signMask(f)
 	*p = *p&^m | *signWord(&sign)&m
 	return f
@@ -411,6 +457,9 @@ func SameQuantum[D Decimal](x, y D) bool {
 
 func sameQuantum64(x, y decimal64) bool { return bid.SameQuantum64(BID64bits(x), BID64bits(y)) }
 func sameQuantum128(x, y decimal128) bool {
+	if bid.NativeDPD {
+		return bid.DPDSameQuantum128(dpdWords(x), dpdWords(y))
+	}
 	return bid.UBDSameQuantum128(ubdWords(x), ubdWords(y))
 }
 
@@ -433,6 +482,9 @@ func Quantum[D Decimal](x D) D {
 
 func quantum64(x decimal64) decimal64 { return BID64frombits(bid.Quantum64(BID64bits(x))) }
 func quantum128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		return fromDPD(bid.DPDQuantum128(dpdWords(x)))
+	}
 	return fromUBD(bid.UBDQuantum128(ubdWords(x)))
 }
 
@@ -448,6 +500,12 @@ func Reduce[D Decimal](x D) D {
 
 func reduce64(x decimal64) decimal64 { return BID64frombits(bid.Reduce64(BID64bits(x))) }
 func reduce128(x decimal128) decimal128 {
+	if bid.NativeDPD {
+		// DFP instructions; see bid.DPDReduce128.
+		if r, ok := bid.DPDReduce128(dpdWords(x)); ok {
+			return fromDPD(r)
+		}
+	}
 	return fromUBD(bid.UBDReduce128(ubdWords(x)))
 }
 

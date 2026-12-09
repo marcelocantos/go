@@ -584,7 +584,7 @@ func (v *Value) ResultReg() int16 {
 	if reg == nil {
 		v.Fatalf("nil reg0 for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // Reg returns the register assigned to v, in cmd/internal/obj/$ARCH numbering.
@@ -593,7 +593,7 @@ func (v *Value) Reg() int16 {
 	if reg == nil {
 		v.Fatalf("nil register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // Reg0 returns the register assigned to the first output of v, in cmd/internal/obj/$ARCH numbering.
@@ -602,7 +602,7 @@ func (v *Value) Reg0() int16 {
 	if reg == nil {
 		v.Fatalf("nil first register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // Reg1 returns the register assigned to the second output of v, in cmd/internal/obj/$ARCH numbering.
@@ -611,7 +611,7 @@ func (v *Value) Reg1() int16 {
 	if reg == nil {
 		v.Fatalf("nil second register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.(*ssabase.Register).ObjNum
+	return v.objNum(reg.(*ssabase.Register))
 }
 
 // RegTmp returns the temporary register assigned to v, in cmd/internal/obj/$ARCH numbering.
@@ -620,7 +620,36 @@ func (v *Value) RegTmp() int16 {
 	if reg == nil {
 		v.Fatalf("nil tmp register for value: %s\n%s\n", v.LongString(), v.Block.Func)
 	}
-	return reg.ObjNum
+	return v.objNum(reg)
+}
+
+// PairRegs returns the two machine registers of the pair register
+// assigned to v (such as ppc64's Pn = F2n:F2n+1), in cmd/internal/obj/$ARCH
+// numbering: even is the register that names the pair (the high word of
+// a decimal128), odd its partner.
+func (v *Value) PairRegs() (even, odd int16) {
+	reg, _ := v.Block.Func.RegAlloc[v.ID].(*ssabase.Register)
+	if reg == nil || !reg.Pair {
+		v.Fatalf("not in a pair register: %s", v.LongString())
+	}
+	c := v.Block.Func.Config
+	for _, p := range c.RegPairs {
+		if int32(p.Reg) == reg.Num {
+			return c.Registers[p.Even].ObjNum, c.Registers[p.Odd].ObjNum
+		}
+	}
+	v.Fatalf("pair register %s not in Config.RegPairs", reg)
+	return 0, 0
+}
+
+// objNum returns r's register number in cmd/internal/obj/$ARCH numbering.
+// A pair register (Register.Pair) has none: code that handles a value in
+// one must name the two halves from Config.RegPairs.
+func (v *Value) objNum(r *ssabase.Register) int16 {
+	if r.Pair {
+		v.Fatalf("pair register %s has no single machine register: %s", r, v.LongString())
+	}
+	return r.ObjNum
 }
 
 func (v *Value) RegName() string {

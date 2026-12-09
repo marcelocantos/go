@@ -1118,9 +1118,29 @@ func TestNextafter(t *testing.T) {
 	}{
 		{250, 2}, {0.025, -2}, {1, 0}, {9.99, 0}, {-1e100, 100}, {tiny, -6176},
 		{0, -1 << 31}, {inf, 1<<31 - 1}, {-inf, 1<<31 - 1}, {nan, 1<<31 - 1},
+		{-tiny * 123, -6174}, {decimal.MaxDecimal128, 6144}, {-decimal.MaxDecimal128, 6144},
+		{1234567890123456789012345678901234, 33}, {0.1, -1}, {negZero, -1 << 31},
 	} {
 		if got := decimal.Ilogb(tt.x); got != tt.want {
 			t.Errorf("Ilogb(%v) = %d, want %d", tt.x, got, tt.want)
+		}
+	}
+	// Coefficients of every length at exponents across the range, and
+	// Ldexp, which moves them there, against its definition.
+	c := decimal128(0)
+	for k := 1; k <= 34; k++ {
+		c = c*10 + decimal128(k%9+1) // k digits
+		for e := -6176; e <= 6111; e += 61 {
+			x := decimal.Ldexp(c, e)
+			if decimal.Quantum(x) != decimal.Ldexp(decimal128(1), e) || decimal.Ldexp(x, -e) != c {
+				t.Fatalf("Ldexp(%v, %d) = %v", c, e, x)
+			}
+			if got := decimal.Ilogb(-x); got != e+k-1 {
+				t.Fatalf("Ilogb(%v) = %d, want %d", -x, got, e+k-1)
+			}
+			if got := decimal.Logb(x); got != decimal128(e+k-1) || decimal.Quantum(got) != 1 {
+				t.Fatalf("Logb(%v) = %v, want %d", x, got, e+k-1)
+			}
 		}
 	}
 }

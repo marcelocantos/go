@@ -99,6 +99,12 @@
 // decimal128 ops
 (Decimal128Lo (Decimal128Make lo _)) => lo
 (Decimal128Hi (Decimal128Make _ hi)) => hi
+// The memory-form XOR of a DPD decimal128 (DPDNative128, DPDMemory128,
+// which stay whole where types.Decimal128Whole) changes only the high
+// word, XORed with DPDZero128Hi: on words it is an Xor64, which folds.
+(Decimal128Lo (DPD(Native|Memory)128 x)) => (Decimal128Lo x)
+(Decimal128Hi (DPD(Native|Memory)128 x)) => (Xor64 (Decimal128Hi <typ.UInt64> x) (Const64 <typ.UInt64> [0x2208000000000000]))
+(DPD(Native|Memory)128 (Decimal128Make lo hi)) => (Decimal128Make lo (Xor64 <typ.UInt64> hi (Const64 <typ.UInt64> [0x2208000000000000])))
 
 (Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 =>
   (Decimal128Make
@@ -107,11 +113,14 @@
       (OffPtr <typ.UInt64Ptr> [8] ptr)
       mem)
     )
-(Store {t} dst (Decimal128Make lo hi) mem) && t.Size() == 16 =>
+// Any decimal128, not only a Decimal128Make: where the value stays whole
+// (types.Decimal128Whole), a word read back through memory must still
+// forward from these stores.
+(Store {t} dst x mem) && t.IsDecimal() && t.Size() == 16 =>
   (Store {typ.UInt64}
     (OffPtr <typ.UInt64Ptr> [8] dst)
-    hi
-    (Store {typ.UInt64} dst lo mem))
+    (Decimal128Hi <typ.UInt64> x)
+    (Store {typ.UInt64} dst (Decimal128Lo <typ.UInt64> x) mem))
 
 (Decimal128Lo x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 => @x.Block (Load <typ.UInt64> ptr mem)
 (Decimal128Hi x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 => @x.Block (Load <typ.UInt64>

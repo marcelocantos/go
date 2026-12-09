@@ -333,8 +333,8 @@ func TestUBDKernel(t *testing.T) {
 			if c != wc || ok != wok {
 				fail("ubdCompare128(%#x, %#x) = %d, %v; want %d, %v", x, y, c, ok, wc, wok)
 			}
-			if got, want := bid.UBDPredicates128(x, y), [5]bool{wok && wc == 0, wok && wc < 0, wok && wc <= 0, wok && wc > 0, wok && wc >= 0}; got != want {
-				fail("predicate entries (==, <, <=, >, >=) on %#x, %#x = %v, want %v", x, y, got, want)
+			if got, want := bid.UBDPredicates128(x, y), [3]bool{wok && wc == 0, wok && wc < 0, wok && wc <= 0}; got != want {
+				fail("predicate entries (==, <, <=) on %#x, %#x = %v, want %v", x, y, got, want)
 			}
 			check("ubdMin128", x, y, bid.RoundTiesToEven, ubdWords(bid.UBDMin128(ubdValue(x), ubdValue(y))), bid.UBDFromBID128(bid.Min128(bx, by)))
 			check("ubdMax128", x, y, bid.RoundTiesToEven, ubdWords(bid.UBDMax128(ubdValue(x), ubdValue(y))), bid.UBDFromBID128(bid.Max128(bx, by)))

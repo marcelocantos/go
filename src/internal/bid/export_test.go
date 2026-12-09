@@ -33,6 +33,7 @@ var (
 	Div64Scale         = &div64Scale
 	EightASCII         = eightASCII
 	EightQuads         = eightQuads
+	EightBCDASCII      = eightBCDASCII
 	QuadTab            = &quadTab
 	PairTab            = pairTab
 	WriteDigits        = writeDigits
@@ -179,10 +180,10 @@ func UBDRoundToIntegralRnd128(x Uint128, m RoundingDirection) Uint128 {
 func UBDCompare128(x, y Uint128) (c int, ok bool) { return ubdCompare128(ubdIn(x), ubdIn(y)) }
 
 // UBDPredicates128 returns the predicate entries' results on x and y: ==,
-// <, <=, >, >=.
-func UBDPredicates128(x, y Uint128) [5]bool {
+// <, <=.
+func UBDPredicates128(x, y Uint128) [3]bool {
 	ux, uy := ubdIn(x), ubdIn(y)
-	return [5]bool{ubdEqual128(ux, uy), ubdLess128(ux, uy), ubdLessEqual128(ux, uy), ubdGreater128(ux, uy), ubdGreaterEqual128(ux, uy)}
+	return [3]bool{ubdEqual128(ux, uy), ubdLess128(ux, uy), ubdLessEqual128(ux, uy)}
 }
 
 // Recip10tab64 and Recip10tab128 return entry k of the reciprocal tables.
@@ -252,7 +253,7 @@ func ParseLong64(s string, mode RoundingDirection) (uint64, Status) {
 	case scanSyntax:
 		return cNaN64(), Syntax
 	case scanNaN:
-		return cNaN64(), Exact
+		return nanText64(n), Exact
 	case scanInf:
 		return cInf64(n.neg), Exact
 	}
@@ -269,7 +270,7 @@ func ParseLong128(s string, mode RoundingDirection) (Uint128, Status) {
 	case scanSyntax:
 		return Uint128{Hi: NaN128Hi}, Syntax
 	case scanNaN:
-		return Uint128{Hi: NaN128Hi}, Exact
+		return fromUBD(ubdNaNText(n)), Exact
 	case scanInf:
 		return fromUBD(ubdInf(n.neg)), Exact
 	}

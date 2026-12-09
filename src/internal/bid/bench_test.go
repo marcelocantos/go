@@ -648,6 +648,54 @@ func benchRowList() benchRows {
 	rs.add("ToNative", "128", "mixed", "ToNative128", func(b *testing.B) { loop1(b, mixed.x128, bid.ToNative128) })
 	rs.add("FromNative", "64", "mixed", "FromNative64", func(b *testing.B) { loop1(b, mixed.x64, bid.FromNative64) })
 	rs.add("FromNative", "128", "mixed", "FromNative128", func(b *testing.B) { loop1(b, mixed.x128, bid.FromNative128) })
+	dpd128 := make([]bid.Uint128, len(mixed.x128))
+	ubd128 := make([]bid.Uint128, len(mixed.x128))
+	for i, x := range mixed.x128 {
+		dpd128[i], ubd128[i] = bid.DPDFromBID128(x), bid.UBDFromBID128(x)
+	}
+	var dpdNonzero128 []bid.Uint128 // the finite non-zero operands, for DPDLogb128
+	for _, x := range dpd128 {
+		if bid.DPDIsNonzeroFinite128(x) {
+			dpdNonzero128 = append(dpdNonzero128, x)
+		}
+	}
+	rs.add("UBDFromDPD", "128", "mixed", "UBDFromDPD128", func(b *testing.B) { loop1(b, dpd128, bid.UBDFromDPD128) })
+	rs.add("DPDFromUBD", "128", "mixed", "DPDFromUBD128", func(b *testing.B) { loop1(b, ubd128, bid.DPDFromUBD128) })
+	rs.add("UBDFromNative", "128", "mixed", "UBDFromNative128", func(b *testing.B) { loop1(b, dpd128, bid.UBDFromNative128) })
+	rs.add("NativeFromUBD", "128", "mixed", "NativeFromUBD128", func(b *testing.B) { loop1(b, ubd128, bid.NativeFromUBD128) })
+	rs.add("DPDIsFinite", "128", "mixed", "DPDIsFinite128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsFinite128) })
+	rs.add("DPDIsNaN", "128", "mixed", "DPDIsNaN128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsNaN128) })
+	rs.add("DPDIsSignaling", "128", "mixed", "DPDIsSignaling128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsSignaling128) })
+	rs.add("DPDIsZero", "128", "mixed", "DPDIsZero128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsZero128) })
+	rs.add("DPDIsSubnormal", "128", "mixed", "DPDIsSubnormal128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsSubnormal128) })
+	rs.add("DPDIsNormal", "128", "mixed", "DPDIsNormal128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsNormal128) })
+	rs.add("DPDClass", "128", "mixed", "DPDClass128", func(b *testing.B) { loop1(b, dpd128, bid.DPDClass128) })
+	rs.add("DPDIsInf", "128", "mixed", "DPDIsInf128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsInf128) })
+	rs.add("DPDSignbit", "128", "mixed", "DPDSignbit128", func(b *testing.B) { loop1(b, dpd128, bid.DPDSignbit128) })
+	rs.add("DPDTotalCompare", "128", "mixed", "DPDTotalCompare128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDTotalCompare128) })
+	rs.add("DPDTotalOrder", "128", "mixed", "DPDTotalOrder128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDTotalOrder128) })
+	rs.add("DPDTotalCompareMag", "128", "mixed", "DPDTotalCompareMag128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDTotalCompareMag128) })
+	rs.add("DPDTotalOrderMag", "128", "mixed", "DPDTotalOrderMag128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDTotalOrderMag128) })
+	rs.add("DPDQuantum", "128", "mixed", "DPDQuantum128", func(b *testing.B) { loop1(b, dpd128, bid.DPDQuantum128) })
+	rs.add("DPDIsNonzeroFinite", "128", "mixed", "DPDIsNonzeroFinite128", func(b *testing.B) { loop1(b, dpd128, bid.DPDIsNonzeroFinite128) })
+	rs.add("DPDLogb", "128", "mixed", "DPDLogb128", func(b *testing.B) { loop1(b, dpdNonzero128, bid.DPDLogb128) })
+	rs.add("DPDAbsWord", "128", "mixed", "DPDAbsWord", func(b *testing.B) {
+		loop1(b, dpd128, func(x bid.Uint128) uint64 { return bid.DPDAbsWord(x.Hi) })
+	})
+	rs.add("DPDCopysignWord", "128", "mixed", "DPDCopysignWord", func(b *testing.B) {
+		loop2(b, dpd128, dpd128, func(x, y bid.Uint128) uint64 { return bid.DPDCopysignWord(x.Hi, y.Hi) })
+	})
+	rs.add("DPDReduce", "128", "mixed", "DPDReduce128", func(b *testing.B) {
+		loop1(b, dpd128, func(x bid.Uint128) bid.Uint128 { r, _ := bid.DPDReduce128(x); return r })
+	})
+	rs.add("DPDScaleB", "128", "mixed", "DPDScaleB128", func(b *testing.B) {
+		loop1(b, dpd128, func(x bid.Uint128) bid.Uint128 { r, _ := bid.DPDScaleB128(x, 3); return r })
+	})
+	rs.add("DPDPayload", "128", "mixed", "DPDPayload128", func(b *testing.B) { loop1(b, dpd128, bid.DPDPayload128) })
+	rs.add("DPDSameQuantum", "128", "mixed", "DPDSameQuantum128", func(b *testing.B) { loop2(b, dpd128, dpd128, bid.DPDSameQuantum128) })
+	rs.add("DPDNaNWithPayload", "128", "mixed", "DPDNaNWithPayload128", func(b *testing.B) {
+		loop1(b, dpd128, func(x bid.Uint128) bid.Uint128 { return bid.DPDNaNWithPayload128(x, false) })
+	})
 	rs.add("Widen", "64", "mixed", "Widen", func(b *testing.B) { loop1(b, mixed.x64, bid.Widen) })
 	rs.add("Widen", "float64", "mixed", "", func(b *testing.B) {
 		fs := make([]float32, len(mixed.xf))
@@ -851,6 +899,35 @@ func benchRowList() benchRows {
 	rs.add("PutShort", "128", "short", "PutShort128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int { sign, frac := bid.ShortParts128(x); return bid.PutShort128(&short, sign, frac, x.Lo) })
 	})
+	// The same values as DPD encodings, which a DPD target formats from
+	// the BCD of the declets.
+	dshorts := make([]bits, len(shorts))
+	for i, x := range shorts {
+		dshorts[i] = bid.DPDFromBID128(x)
+	}
+	rs.add("DPDShortParts", "128", "short", "DPDShortParts128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int { sign, frac, c, _ := bid.DPDShortParts128(x, false); return int(sign+frac) + int(c) })
+	})
+	rs.add("DPDShortForm", "128", "short", "DPDShortForm128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int {
+			_, frac, c, _ := bid.DPDShortParts128(x, false)
+			h, t, n := bid.DPDShortForm128(frac, c)
+			return int(h^t) + int(n)
+		})
+	})
+	rs.add("DPDFixedForm", "128", "short", "DPDFixedForm128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int {
+			_, _, c, _ := bid.DPDShortParts128(x, true)
+			h, t, n := bid.DPDFixedForm128(8+uint(x.Lo)%6, c)
+			return int(h^t) + int(n)
+		})
+	})
+	rs.add("DPDPutShort", "128", "short", "DPDPutShort128", func(b *testing.B) {
+		loop1(b, dshorts, func(x bits) int {
+			sign, frac, c, _ := bid.DPDShortParts128(x, false)
+			return bid.DPDPutShort128(&short, sign, frac, c)
+		})
+	})
 	rs.add("Append", "128", "short", "Append128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int { return len(bid.Append128(buf[:0], x)) })
 	})
@@ -870,6 +947,23 @@ func benchRowList() benchRows {
 	})
 	rs.add("PutLongFixed", "128", "long", "PutLongFixed128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int { sign, exp, c := bid.LongParts128(x); return bid.PutLongFixed128(&long, sign, exp, c) })
+	})
+	// The same values as DPD encodings, which a DPD target formats from
+	// the BCD of the declets.
+	dlongs := make([]bits, len(longs))
+	for i, x := range longs {
+		dlongs[i] = bid.DPDFromBID128(x)
+	}
+	dmixed := make([]bits, len(mixed.x128))
+	for i, x := range mixed.x128 {
+		dmixed[i] = bid.DPDFromBID128(x)
+	}
+	rs.add("DPDUnderTenDigits", "128", "mixed", "DPDUnderTenDigits128", func(b *testing.B) { loop1(b, dmixed, bid.DPDUnderTenDigits128) })
+	rs.add("DPDPutLong", "128", "long", "DPDPutLong128", func(b *testing.B) {
+		loop1(b, dlongs, func(x bits) int { return bid.DPDPutLong128(&long, x) })
+	})
+	rs.add("DPDPutLongFixed", "128", "long", "DPDPutLongFixed128", func(b *testing.B) {
+		loop1(b, dlongs, func(x bits) int { return bid.DPDPutLongFixed128(&long, x) })
 	})
 	rs.add("Append", "128", "long", "Append128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int { return len(bid.Append128(lbuf[:0], x)) })

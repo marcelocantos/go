@@ -182,9 +182,9 @@ func PopulateABIInRegArgOps(f *ssa.Func) {
 	if len(f.Entry.Values) != 0 {
 		pos = f.Entry.Values[0].Pos
 	}
-	synthesizeOpIntFloatArg := func(n *ir.Name, t *types.Type, reg abi.RegIndex, sl ssa.LocalSlot) *ssa.Value {
+	synthesizeOpIntFloatArg := func(n *ir.Name, t *types.Type, regs []abi.RegIndex, sl ssa.LocalSlot) *ssa.Value {
 		aux := &ssa.AuxNameOffset{Name: n, Offset: sl.Off}
-		op, auxInt := ssa.ArgOpAndRegisterFor(reg, f.ABISelf)
+		op, auxInt := ssa.ArgOpAndRegisterFor(regs[0], f.ABISelf)
 		v := f.NewValueNoBlock(op, t, pos)
 		v.AuxInt = auxInt
 		v.Aux = aux
@@ -192,7 +192,13 @@ func PopulateABIInRegArgOps(f *ssa.Func) {
 		v.Block = f.Entry
 		newValues = append(newValues, v)
 		addToNV(v, sl)
-		f.SetHome(v, &f.Config.Registers[abiRegIndexToRegister(reg)])
+		home := abiRegIndexToRegister(regs[0])
+		if abi.WholeInPair(t) {
+			// One value in the pair register of its two ABI registers
+			// (low word, high word), as expand_calls passes it.
+			home = int8(ssa.PairRegForAbiRegs(regs[0], regs[1], f.Config))
+		}
+		f.SetHome(v, &f.Config.Registers[home])
 		return v
 	}
 
@@ -225,8 +231,19 @@ func PopulateABIInRegArgOps(f *ssa.Func) {
 
 		// Param is spread across one or more registers. Walk through
 		// each piece to see whether we've seen an arg reg op for it.
+		// Walk the values that carry the param (abi.RegisterValueTypes):
+		// one per register, except that a value kept whole in a register
+		// pair spans two, at the offset of its first (low word) register.
 		types, offsets := inp.RegisterTypesAndOffsets()
-		for k, t := range types {
+		vtypes := inp.AppendRegisterValueTypes(nil)
+		for i, k := 0, 0; i < len(vtypes); i++ {
+			t := vtypes[i]
+			nregs := 1
+			if abi.WholeInPair(t) {
+				nregs = 2
+			} else if t != types[k] && t.Size() != types[k].Size() {
+				f.Fatalf("param %v: value type %v at register %d of type %v", n, t, k, types[k])
+			}
 			// Note: this recipe for creating a LocalSlot is designed
 			// to be compatible with the one used in expand_calls.go
 			// as opposed to decompose.go. The expand calls code just
@@ -246,9 +263,10 @@ func PopulateABIInRegArgOps(f *ssa.Func) {
 				// corresponds to an in-param that is not live, or
 				// a portion of an in-param that is not live/used.
 				// Add a new dummy OpArg{Int,Float}Reg for it.
-				synthesizeOpIntFloatArg(n, t, inp.Registers[k],
+				synthesizeOpIntFloatArg(n, t, inp.Registers[k:k+nregs],
 					pieceSlot)
 			}
+			k += nregs
 		}
 	}
 
@@ -365,6 +383,12 @@ func BuildFuncDebug(ctxt *obj.Link, f *ssa.Func, loggingLevel int, stackOffset f
 			continue
 		}
 		for _, value := range f.NamedValues[slot] {
+			if !sized(value.Type) || !sized(slot.Type) || value.Type.Size() != slot.Type.Size() {
+				// A stale name: a rewrite pass freed the named value without
+				// removing its name, and its ID was reused for a value of
+				// another kind or size, which does not hold this slot.
+				continue
+			}
 			state.ValueNames[value.ID] = append(state.ValueNames[value.ID], ssa.SlotID(i))
 		}
 	}
@@ -789,4 +813,10 @@ func BuildFuncDebugNoOptimized(ctxt *obj.Link, f *ssa.Func, loggingEnabled bool,
 
 		pidx++
 	}
+}
+
+// sized reports whether t is the type of a value that a slot can hold
+// (not a tuple, results, memory, flags or void).
+func sized(t *types.Type) bool {
+	return !t.IsTuple() && !t.IsResults() && !t.IsMemory() && !t.IsFlags() && !t.IsVoid()
 }

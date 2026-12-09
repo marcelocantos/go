@@ -331,13 +331,21 @@ func CalcSize(t *Type) {
 	case TDECIMAL64:
 		w = 8
 		t.align = uint8(RegSize)
-		t.intRegs = 1
+		if DecimalInFPRs() {
+			t.floatRegs = 1
+		} else {
+			t.intRegs = 1
+		}
 		t.setAlg(ADECIMAL64)
 
 	case TDECIMAL128:
 		w = 16
 		t.align = uint8(RegSize)
-		t.intRegs = 2
+		if DecimalInFPRs() {
+			t.floatRegs = 2
+		} else {
+			t.intRegs = 2
+		}
 		t.setAlg(ADECIMAL128)
 
 	case TPTR:
@@ -766,3 +774,19 @@ func PtrDataSize(t *Type) int64 {
 	}
 	return x
 }
+
+// DecimalInFPRs reports whether ABIInternal passes decimals in the
+// floating-point registers: on linux/ppc64le, whose decimal floating-point
+// instructions take their operands there, as the ELFv2 ABI does. A
+// decimal64 takes one FPR; a decimal128 takes an even/odd pair, its high
+// word in the even register, skipping an odd register to align (see
+// cmd/compile/internal/abi). The registers carry the bits of the value's
+// memory form, as the integer registers do elsewhere.
+func DecimalInFPRs() bool { return buildcfg.GOARCH == "ppc64le" }
+
+// Decimal128Whole reports whether a decimal128 stays one SSA value through
+// register allocation and code generation instead of being decomposed into
+// two uint64 words. On linux/ppc64le it is held in a pair register
+// Pn = F2n:F2n+1, its high word in F2n and its low word in F2n+1, as the
+// decimal instructions take it (see the Pair rules in PPC64.rules).
+func Decimal128Whole() bool { return buildcfg.GOARCH == "ppc64le" }

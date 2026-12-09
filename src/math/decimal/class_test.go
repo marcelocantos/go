@@ -8,7 +8,6 @@ package decimal_test
 
 import (
 	"math/decimal"
-	"runtime"
 	"testing"
 )
 
@@ -110,12 +109,30 @@ func TestIsSignaling(t *testing.T) {
 	}
 }
 
-// TestIsCanonical128 checks that a decimal128 stored as UBD is canonical
-// even when it is made from a non-canonical BID encoding, whose value is
-// zero (IEEE 754-2019 clause 3.5.2).
+// TestIsCanonical128 checks that a decimal128 is canonical even when it is
+// made from a non-canonical BID encoding, whose value is zero (IEEE 754-2019
+// clause 3.5.2), or from a non-canonical DPD encoding, which is stored as
+// the canonical encoding of its value.
 func TestIsCanonical128(t *testing.T) {
-	if runtime.GOARCH == "ppc64le" {
-		t.Skip("decimal128 is not stored as UBD on ppc64le")
+	for _, tt := range []struct {
+		hi, lo uint64
+		want   decimal128
+	}{
+		{0x2208000000000000, 0x3FF, 999},                    // redundant declet
+		{0x7800000000000123, 0, decimal.Inf[decimal128](1)}, // infinity, trailing bits
+		{0x7C02000000000000, 1, decimal.NaN[decimal128]()},  // NaN, reserved bit
+	} {
+		x := decimal.DPD128frombits(tt.hi, tt.lo)
+		if !decimal.IsCanonical(x) {
+			t.Errorf("IsCanonical(DPD128frombits(%#x, %#x)) = false", tt.hi, tt.lo)
+		}
+		h, l := decimal.DPD128bits(x)
+		if !decimal.IsCanonicalDPD128(h, l) {
+			t.Errorf("DPD128bits(DPD128frombits(%#x, %#x)) = %#x, %#x, not canonical", tt.hi, tt.lo, h, l)
+		}
+		if decimal.IsNaN(tt.want) != decimal.IsNaN(x) || !decimal.IsNaN(x) && x != tt.want {
+			t.Errorf("DPD128frombits(%#x, %#x) = %v, want %v", tt.hi, tt.lo, x, tt.want)
+		}
 	}
 	for _, b := range [][2]uint64{
 		{0x6000000000000000, 7},                  // second form

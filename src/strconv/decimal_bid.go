@@ -43,6 +43,11 @@ import (
 //
 //go:linkname formatDecimal
 func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
+	if prec >= 0 && fmt == 'f' {
+		if q, ok := quantizeFixed(d, prec); ok {
+			d, prec = q, -1
+		}
+	}
 	// The canonical form fits on the stack. Explicit fixed-point formats
 	// and large precisions may grow past this buffer through append.
 	var buf [bid.MaxLen128]byte
@@ -53,12 +58,31 @@ func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
 		// given, which it writes exactly the bytes of the result in, and
 		// no copy. Every other value takes appendDecimal's other paths,
 		// with the words decoded and the short test made once.
-		x := decimalWords(d)
-		if prec < 0 && fmt != 'e' && fmt != 'E' && (isShortDecimal(x) || fmt == 'f' && isShortFixedDecimal(x)) {
-			sign, frac := shortParts(x)
-			return shortString(sign, frac, x.Lo)
+		if prec >= 0 {
+			return string(appendRounded(buf[:0], d, fmt, prec))
 		}
-		return string(appendDecimalRest(buf[:0], x, fmt, prec))
+		if bid.NativeDPD {
+			// Where decimal128 is stored as DPD, the short and the long
+			// values are formatted from the BCD of its declets, with no
+			// conversion to UBD.
+			x := dpdWords(d)
+			if fmt != 'e' && fmt != 'E' && bid.DPDUnderTenDigits128(x) {
+				if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
+					return shortString(sign, frac, c, true)
+				}
+			}
+			if fmt == 'g' || fmt == 'f' {
+				if n := putDPDLong((*[bid.LongLen128]byte)(buf[:]), x, fmt); n > 0 {
+					return string(buf[:n])
+				}
+			}
+		}
+		x := decimalWords(d)
+		if fmt != 'e' && fmt != 'E' && (isShortDecimal(x) || fmt == 'f' && isShortFixedDecimal(x)) {
+			sign, frac := shortParts(x)
+			return shortString(sign, frac, x.Lo, false)
+		}
+		return string(appendDecimalRest(buf[:0], x, fmt))
 	}
 	return string(appendDecimal(buf[:0], d, fmt, prec, bitSize))
 }
@@ -72,6 +96,58 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 	// A decimal64 widens exactly, with the same coefficient and exponent,
 	// so both widths have the same digits and the same rounding.
 	_ = bitSize
+
+	if bid.NativeDPD && prec >= 0 {
+		// Where decimal128 is stored as DPD, a precision is laid out with
+		// no conversion to UBD, as formatDecimal does it: 'f' is the fixed
+		// form at full precision of the value quantized, which the BCD
+		// paths below lay out, and 'e' and 'g' round and take their digits
+		// in DPD (appendRounded). Elsewhere appendFixed128 does 'f' after
+		// the short path.
+		switch fmt {
+		case 'f':
+			if q, ok := quantizeFixed(d, prec); ok {
+				d, prec = q, -1
+			}
+		case 'e', 'E', 'g', 'G':
+			return appendRounded(dst, d, fmt, prec)
+		}
+	}
+	if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'G' || fmt == 'f') {
+		// Where decimal128 is stored as DPD, the short and the long values
+		// are formatted from the BCD of its declets, with no conversion to
+		// UBD: the short values as below, the long ones as appendDecimalRest
+		// does.
+		x := dpdWords(d)
+		if bid.DPDUnderTenDigits128(x) {
+			if i := len(dst); cap(dst)-i >= bid.ShortLen128 {
+				if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
+					out := (*[bid.ShortLen128]byte)(dst[i : i+bid.ShortLen128])
+					if frac >= 8 {
+						head, tail, total := bid.DPDFixedForm128(frac, c)
+						p := unsafe.Pointer(out)
+						*(*byte)(p) = '-'
+						put8(p, sign, head)
+						put8(p, sign+total-8, tail)
+						return dst[:i+int(sign+total)]
+					}
+					return dst[:i+bid.DPDPutShort128(out, sign, frac, c)]
+				}
+			}
+		}
+		if fmt != 'G' {
+			if i := len(dst); cap(dst)-i >= bid.LongLen128 {
+				if n := putDPDLong((*[bid.LongLen128]byte)(dst[i:i+bid.LongLen128]), x, fmt); n > 0 {
+					return dst[:i+n]
+				}
+			} else {
+				var buf [bid.LongLen128]byte
+				if n := putDPDLong(&buf, x, fmt); n > 0 {
+					return append(dst, buf[:n]...)
+				}
+			}
+		}
+	}
 
 	x := decimalWords(d)
 
@@ -116,12 +192,82 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 		}
 		return dst[:i+bid.PutShort128(out, sign, frac, x.Lo)]
 	}
-	return appendDecimalRest(dst, x, fmt, prec)
+	if prec >= 0 {
+		if fmt == 'f' {
+			return appendFixed128(dst, d, prec)
+		}
+		return appendRounded(dst, d, fmt, prec)
+	}
+	return appendDecimalRest(dst, x, fmt)
 }
 
-// appendDecimalRest is appendDecimal past its short path, for a format
-// of 'e', 'E', 'f', 'g' or 'G' and the words x.
-func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte, prec int) []byte {
+// appendShortDecimal is a copy of appendDecimal's short path, for the
+// words x of a short value with room for bid.ShortLen128 bytes in dst,
+// for appendFixed128. appendDecimal keeps its own inline: as a call it
+// costs the short path about 7% on arm64.
+func appendShortDecimal(dst []byte, x bid.Uint128) []byte {
+	i := len(dst)
+	sign, frac := shortParts(x)
+	out := (*[bid.ShortLen128]byte)(dst[i : i+bid.ShortLen128])
+	if frac >= 8 {
+		// The fixed form below one at 8 to 13 places (FixedForm128):
+		// '-' first, then the head and the tail, inside the result.
+		head, tail, total := bid.FixedForm128(frac, x.Lo)
+		p := unsafe.Pointer(out)
+		*(*byte)(p) = '-'
+		put8(p, sign, head)
+		put8(p, sign+total-8, tail)
+		return dst[:i+int(sign+total)]
+	}
+	return dst[:i+bid.PutShort128(out, sign, frac, x.Lo)]
+}
+
+// appendFixed128 is appendDecimal for 'f' at a precision of 0 or more, a
+// call of its own at the end of appendDecimal so that the full-precision
+// path, which nearly every call takes, neither tests for it nor keeps
+// anything across it. The value is quantized to 10^-prec, rounded ties to
+// even, and laid out at full precision, which has exactly prec places.
+func appendFixed128(dst []byte, d decimal128, prec int) []byte {
+	if q, ok := quantizeFixed(d, prec); ok {
+		x := decimalWords(q)
+		if (isShortDecimal(x) || isShortFixedDecimal(x)) && cap(dst)-len(dst) >= bid.ShortLen128 {
+			return appendShortDecimal(dst, x)
+		}
+		return appendDecimalRest(dst, x, 'f')
+	}
+	return appendRounded(dst, d, 'f', prec)
+}
+
+// quantizeFixed returns d quantized to 10^-prec, rounded ties to even, and
+// true. For a d that cannot have that quantum (an infinity, a NaN, or one
+// whose coefficient would need more than 34 digits for it) it returns
+// false: those need no rounding, only zeros after the digits, which the
+// general fixed form appends.
+func quantizeFixed(d decimal128, prec int) (decimal128, bool) {
+	if prec > -bid.MinExp128 {
+		return d, false // 10^-prec is not a decimal128; d has fewer places
+	}
+	q := decimal.Quantize(d, quantum(-prec))
+	return q, !decimal.IsNaN(q)
+}
+
+// quantum returns a decimal128 with the exponent exp, in [bid.MinExp128,
+// bid.MaxExp128], built in the native encoding: 1Eexp in UBD, and 0Eexp
+// in DPD, whose words are its biased exponent's two leading bits in the
+// combination field and the other twelve in the exponent continuation,
+// with a zero coefficient and so always canonical.
+func quantum(exp int) decimal128 {
+	if bid.NativeDPD {
+		e := uint64(exp + bid.Bias128)
+		return decimal.FromBits128((e>>12<<61|e&0xfff<<46)^bid.NativeZero128Hi, 0)
+	}
+	return decimal.UBD128frombits(uint64(exp)<<bid.UBDExpShift, 1)
+}
+
+// appendDecimalRest is appendDecimal past its short path at full
+// precision, for a format of 'e', 'E', 'f', 'g' or 'G' and the words x;
+// appendRounded lays out a precision of 0 or more.
+func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 	// A coefficient of nine digits or more, in the canonical form ('g')
 	// or the fixed form ('f') at full precision: the kernel converts the
 	// digits eight at a time and stores the whole form in place, exactly
@@ -130,7 +276,7 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte, prec int) []byte {
 	// writes nothing for any other value, which goes on below. It asks
 	// for the room of the longest form, which formatDecimal's buffer and
 	// fmt's have; with less it lays the form out in a buffer of its own.
-	if prec < 0 && (fmt == 'g' || fmt == 'f') && isLongDecimal(x) {
+	if (fmt == 'g' || fmt == 'f') && isLongDecimal(x) {
 		sign, exp, c := longParts(x)
 		if i := len(dst); cap(dst)-i >= bid.LongLen128 {
 			out := (*[bid.LongLen128]byte)(dst[i : i+bid.LongLen128])
@@ -163,73 +309,120 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte, prec int) []byte {
 		return append(dst, "+Inf"...)
 	}
 
-	if prec < 0 {
-		// Canonical output keeps all coefficient digits and the quantum. Keep
-		// its layout here so it needs neither a call nor the rounding state.
-		format := normalFormat(fmt)
-		digits := digs[len(digs)-n:]
+	// Canonical output keeps all coefficient digits and the quantum. Keep
+	// its layout here so it needs neither a call nor the rounding state.
+	format := normalFormat(fmt)
+	digits := digs[len(digs)-n:]
+	if n == 0 {
+		digits = []byte{'0'}
+	}
+	if neg {
+		dst = append(dst, '-')
+	}
+	switch format {
+	case 'e', 'E':
+		return appendExp(dst, digits, exp, format, -1)
+	case 'f':
 		if n == 0 {
-			digits = []byte{'0'}
-		}
-		if neg {
-			dst = append(dst, '-')
-		}
-		switch format {
-		case 'e', 'E':
-			return appendExp(dst, digits, exp, format, -1)
-		case 'f':
-			if n == 0 {
-				exp = min(exp, 0)
-			}
-			return appendFixed(dst, digits, exp, -1)
-		}
-		e := exp + len(digits) - 1
-		if e < canonicalMinExp || e >= canonicalMaxExp || exp > 0 {
-			ef := byte('e')
-			if format == 'G' {
-				ef = 'E'
-			}
-			return appendExp(dst, digits, exp, ef, -1)
-		}
-		if exp == 0 {
-			return append(dst, digits...)
-		}
-		// The canonical fixed form neither rounds nor pads when the point is
-		// inside the coefficient. Reserve the whole result once, then place
-		// the two digit spans without the general formatter's append checks.
-		point := len(digits) + exp
-		if point > 0 && cap(dst)-len(dst) >= len(digits)+1 {
-			start := len(dst)
-			dst = dst[:start+len(digits)+1]
-			// Small spans cost less to place directly than to dispatch two
-			// variable-size copies. The ARM64 length sweep crosses over at
-			// ten digits; retain bulk copying above the measured short range.
-			const directDigits = 9
-			if len(digits) <= directDigits {
-				for i := 0; i < point; i++ {
-					dst[start+i] = digits[i]
-				}
-				dst[start+point] = '.'
-				for i := point; i < len(digits); i++ {
-					dst[start+i+1] = digits[i]
-				}
-			} else {
-				copyDecimalDigits(dst[start:], digits[:point])
-				dst[start+point] = '.'
-				copyDecimalDigits(dst[start+point+1:], digits[point:])
-			}
-			return dst
+			exp = min(exp, 0)
 		}
 		return appendFixed(dst, digits, exp, -1)
 	}
+	e := exp + len(digits) - 1
+	if e < canonicalMinExp || e >= canonicalMaxExp || exp > 0 {
+		ef := byte('e')
+		if format == 'G' {
+			ef = 'E'
+		}
+		return appendExp(dst, digits, exp, ef, -1)
+	}
+	if exp == 0 {
+		return append(dst, digits...)
+	}
+	// The canonical fixed form neither rounds nor pads when the point is
+	// inside the coefficient. Reserve the whole result once, then place
+	// the two digit spans without the general formatter's append checks.
+	point := len(digits) + exp
+	if point > 0 && cap(dst)-len(dst) >= len(digits)+1 {
+		start := len(dst)
+		dst = dst[:start+len(digits)+1]
+		// Small spans cost less to place directly than to dispatch two
+		// variable-size copies. The ARM64 length sweep crosses over at
+		// ten digits; retain bulk copying above the measured short range.
+		const directDigits = 9
+		if len(digits) <= directDigits {
+			for i := 0; i < point; i++ {
+				dst[start+i] = digits[i]
+			}
+			dst[start+point] = '.'
+			for i := point; i < len(digits); i++ {
+				dst[start+i+1] = digits[i]
+			}
+		} else {
+			copyDecimalDigits(dst[start:], digits[:point])
+			dst[start+point] = '.'
+			copyDecimalDigits(dst[start+point+1:], digits[point:])
+		}
+		return dst
+	}
+	return appendFixed(dst, digits, exp, -1)
+}
+
+// appendRounded is appendDecimalRest at a precision of 0 or more: the
+// digits of d rounded to it and laid out. It takes the digits, and
+// quantizes, in the encoding decimal128 is stored in (decimalDigits).
+func appendRounded(dst []byte, d decimal128, fmt byte, prec int) []byte {
+	var digs [bid.Precision128]byte
+	kind, neg, n, exp := decimalDigits(&digs, d)
+	switch kind {
+	case bid.KindNaN:
+		return append(dst, "NaN"...)
+	case bid.KindInf:
+		if neg {
+			return append(dst, "-Inf"...)
+		}
+		return append(dst, "+Inf"...)
+	}
 	v := finite{neg: neg, n: n, exp: exp, digs: &digs}
 	if v.n > 0 {
-		v.round(x, normalFormat(fmt), prec)
+		v.round(d, normalFormat(fmt), prec)
 	}
 	if v.n == 0 {
 		return appendZero(dst, v.neg, fmt, prec)
 	}
 	return formatDigits(dst, v.neg, v.exp, v.digs[len(v.digs)-v.n:], normalFormat(fmt), prec)
+}
+
+// decimalDigits is unpackDigitsDecimal for d in the encoding it is stored
+// in: from the BCD of its declets where decimal128 is stored as DPD, with
+// no conversion to UBD.
+func decimalDigits(buf *[bid.Precision128]byte, d decimal128) (kind bid.Kind, neg bool, n, exp int) {
+	if bid.NativeDPD {
+		return bid.DPDUnpackDigits128(buf, dpdWords(d))
+	}
+	return bid.UBDUnpackDigits128(buf, ubdWords(decimalWords(d)))
+}
+
+// putDPDLong writes the form of x, the DPD encoding of a decimal128
+// (dpdWords), for fmt, 'g' or 'f', at full precision where decimal128 is
+// stored as DPD (bid.NativeDPD), with no conversion to UBD, and returns
+// its length: the long values of nine digits or more, as bid.DPDPutLong128
+// and bid.DPDPutLongFixed128 take them. For any other x it writes nothing
+// and returns 0, and the caller formats it from its UBD words. The callers
+// format the short values first, inline, most of what is formatted.
+func putDPDLong(out *[bid.LongLen128]byte, x bid.Uint128, fmt byte) int {
+	if fmt == 'g' {
+		return bid.DPDPutLong128(out, x)
+	}
+	return bid.DPDPutLongFixed128(out, x)
+}
+
+// dpdWords returns the DPD encoding of d, without the zero mask
+// (decimal.DPD128bits): where decimal128 is stored as DPD, its stored words
+// with the mask removed.
+func dpdWords(d decimal128) bid.Uint128 {
+	hi, lo := decimal.DPD128bits(d)
+	return bid.Uint128{Hi: hi, Lo: lo}
 }
 
 // decimalWords returns the UBD words of d, the encoding the kernel formats
@@ -370,9 +563,9 @@ type finite struct {
 // round rounds the value to the precision that format and prec call for:
 // prec+1 significant digits for 'e', prec significant digits for 'g' (one
 // if prec is zero) and prec places after the point for 'f'. It does nothing
-// if the value has no more digits than that. The rounding is the kernel's
-// Quantize to nearest even; x is the encoding of the value.
-func (v *finite) round(x bid.Uint128, format byte, prec int) {
+// if the value has no more digits than that. It quantizes the value d,
+// TiesToEven, to the exponent of the last digit kept.
+func (v *finite) round(d decimal128, format byte, prec int) {
 	var keep int // significant digits to keep, or -1 for none in particular
 	var exp int  // the exponent of the least significant digit kept
 	switch format {
@@ -396,12 +589,20 @@ func (v *finite) round(x bid.Uint128, format byte, prec int) {
 		return
 	}
 
-	// Quantize works on the encoding. The value has the exponent v.exp,
-	// which may put the quantum out of the format's range (the exponent of
-	// a decimal with 34 digits is 6111 at most; the quantum may be 6144),
-	// so quantize the coefficient alone, at exponent zero, and put the
-	// exponent back afterwards.
-	_, neg, coeff, _ := unpackDecimal(x)
+	// Round the value with Quantize to the exponent of the last digit kept
+	// (a hardware quantize where decimal128 has one) and take the digits
+	// of the result. A quantum above the largest exponent (the exponent of
+	// a decimal with 34 digits is 6111 at most; the quantum may be 6144)
+	// is not a decimal128: then quantize the coefficient alone, at
+	// exponent zero, and put the exponent back afterwards.
+	if exp <= bid.MaxExp128 {
+		r := decimal.Quantize(d, quantum(exp))
+		_, _, n, qexp := decimalDigits(v.digs, r)
+		v.n, v.exp = n, qexp
+		v.trimCarry(keep)
+		return
+	}
+	_, neg, coeff, _ := unpackDecimal(decimalWords(d))
 	// The sign and the coefficient at exponent zero, and the quantum's
 	// exponent, are UBD fields; nothing packs.
 	c := bid.UBD128{Lo: coeff.Lo, Hi: coeff.Hi}
@@ -414,9 +615,14 @@ func (v *finite) round(x bid.Uint128, format byte, prec int) {
 	_, _, n, qexp := unpackDigitsDecimal(v.digs, q)
 	v.n = n
 	v.exp += qexp
+	v.trimCarry(keep)
+}
+
+// trimCarry drops the extra zero a carry gives (9.99 to 10.0) when more
+// than keep significant digits are left, keeping the leading digits
+// right-aligned; keep is -1 for 'f', which keeps them all.
+func (v *finite) trimCarry(keep int) {
 	if keep > 0 && v.n > keep {
-		// A carry made 9.99 into 10.0. The extra digit is a zero.
-		// Keep the leading digits right-aligned after dropping that zero.
 		copy(v.digs[len(v.digs)-keep:], v.digs[len(v.digs)-v.n:len(v.digs)-v.n+keep])
 		v.exp += v.n - keep
 		v.n = keep
@@ -621,12 +827,20 @@ func appendExp(dst []byte, digits []byte, exp int, format byte, prec int) []byte
 // PutShort128's stores, made here into the string's own bytes, each
 // through a pointer to its own bytes, all of which lie inside the form.
 // A form of fewer than four bytes stores its words to a scratch buffer, by
-// a selected address, as PutShort128 does.
-func shortString(sign, frac uint, c uint64) string {
+// a selected address, as PutShort128 does. When isDPD, which only a target
+// that stores decimal128 as DPD passes, c is BCD, as
+// bid.DPDShortParts128 gives it, and the DPD forms lay it out.
+func shortString(sign, frac uint, c uint64, isDPD bool) string {
 	if frac >= 8 {
 		// The fixed form below one at 8 to 13 places, ten to fifteen
 		// bytes: the whole head and the whole tail, overlapping.
-		head, tail, total := bid.FixedForm128(frac, c)
+		var head, tail uint64
+		var total uint
+		if bid.NativeDPD && isDPD {
+			head, tail, total = bid.DPDFixedForm128(frac, c)
+		} else {
+			head, tail, total = bid.FixedForm128(frac, c)
+		}
 		n := sign + total
 		b := bytealg.MakeNoZero(int(n))
 		p := unsafe.Pointer(unsafe.SliceData(b))
@@ -635,11 +849,21 @@ func shortString(sign, frac uint, c uint64) string {
 		put8(p, n-8, tail)
 		return unsafe.String((*byte)(p), n)
 	}
-	head, tail, total := bid.ShortForm128(frac, c)
+	var head, tail uint64
+	var total uint
+	if bid.NativeDPD && isDPD {
+		head, tail, total = bid.DPDShortForm128(frac, c)
+	} else {
+		head, tail, total = bid.ShortForm128(frac, c)
+	}
 	n := sign + total
 	if n <= 2 {
 		// One or two characters: an integer, 0 to 99 or -0 to -9, which
-		// is c. A slice of a constant, with no allocation.
+		// is c. A slice of a constant, with no allocation. Two BCD digits
+		// are c's value once the tens are weighted.
+		if bid.NativeDPD && isDPD {
+			c = c>>4*10 + c&15
+		}
 		switch {
 		case n == 1:
 			return digitStrings[c : c+1]

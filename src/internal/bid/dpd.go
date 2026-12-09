@@ -218,6 +218,81 @@ func BIDFromDPD128(x Uint128) Uint128 {
 	return r
 }
 
+// UBDFromDPD128 returns the UBD encoding of the value the decimal128 DPD
+// encoding x reads as, as UBDFromBID128(BIDFromDPD128(x)) does, with no BID
+// between. Every DPD pattern has a value (see the top of this file): a
+// finite one's exponent is in range, since the combination field's two
+// leading exponent bits are never 11, and its coefficient below 10^34, so
+// the result is well-formed (UBDWellFormed128) with no test; a redundant
+// declet reads as its digits, and the reserved bits of an infinity or a
+// NaN are dropped.
+func UBDFromDPD128(x Uint128) Uint128 {
+	var sign uint64
+	if x.Hi&SignMask128Hi != 0 {
+		sign = UBDSignHi
+	}
+	comb := x.Hi >> dpdCombShift & 0x1F
+	if comb == 0x1E {
+		return Uint128{Hi: UBDInfHi | sign}
+	}
+	// The trailing field's 33 digits, as in BIDFromDPD128.
+	t := Uint128{Hi: x.Hi & dpdTrailingMask128Hi, Lo: x.Lo}
+	lo18 := dpdDecode9(t.Lo>>30)*1_000_000_000 + dpdDecode9(t.Lo)
+	hi15 := dpdDecode15(u128Shr(t, 60).Lo)
+	if comb == 0x1F {
+		// A payload below 10^33 < 2^110: its high word has 46 bits, the
+		// top two of which go in qExp (see ubdFromBIDAny).
+		ph, pl := bits.Mul64(hi15, pow10_18)
+		pl, c := bits.Add64(pl, lo18, 0)
+		ph += c
+		hi := UBDNaNHi
+		if x.Hi&SignalingBit128Hi != 0 {
+			hi = UBDSNaNHi
+		}
+		return Uint128{Hi: hi | sign | ph>>44<<UBDExpShift | ph&(1<<44-1), Lo: pl}
+	}
+	lead, top := dpdSplitComb(comb)
+	e := int64(top<<12|x.Hi>>dpdExpContShift128&dpdExpContMask128) - Bias128
+	ch, cl := bits.Mul64(lead*pow10_15+hi15, pow10_18)
+	cl, c := bits.Add64(cl, lo18, 0)
+	return Uint128{Hi: uint64(e)<<UBDExpShift | sign | ch + c, Lo: cl}
+}
+
+// DPDFromUBD128 returns the canonical decimal128 DPD encoding of the
+// well-formed UBD x (UBDWellFormed128), as DPDFromBID128(BIDFromUBD128(x))
+// does, with no BID between. What it returns for a malformed pattern is
+// unspecified.
+func DPDFromUBD128(x Uint128) Uint128 {
+	var head uint64 // the high word's bits above the trailing field
+	if x.Hi&UBDSignHi != 0 {
+		head = SignMask128Hi
+	}
+	var coeff Uint128
+	switch x.Hi >> 58 {
+	case UBDInfTag << 1:
+		return Uint128{Hi: head | Inf128Hi}
+	case UBDNaNTag << 1:
+		head |= NaN128Hi
+		coeff = Uint128{Hi: x.Hi>>UBDExpShift&3<<44 | x.Hi&(1<<44-1), Lo: x.Lo}
+	case UBDSNaNTag:
+		head |= SNaN128Hi
+		coeff = Uint128{Hi: x.Hi>>UBDExpShift&3<<44 | x.Hi&(1<<44-1), Lo: x.Lo}
+	default:
+		coeff = Uint128{Hi: x.Hi & UBDCoeffMaskHi, Lo: x.Lo}
+	}
+	// The leading digit and the 33 trailing ones, as in DPDFromBID128.
+	qw, rw := divPow10Recip128(coeff, 18)
+	q, r := qw.Lo, rw.Lo
+	lead := q / pow10_15
+	lo6 := dpdEncode9(r%1_000_000_000) | dpdEncode9(r/1_000_000_000)<<30
+	t := u128Or(u128Shl(Uint128{Lo: dpdEncode15(q % pow10_15)}, 60), Uint128{Lo: lo6})
+	if x.Hi>>60 != UBDSpecialTag {
+		biased := uint64(int64(x.Hi)>>UBDExpShift + Bias128)
+		head |= dpdComb(lead, biased>>12)<<dpdCombShift | (biased&dpdExpContMask128)<<dpdExpContShift128
+	}
+	return Uint128{Hi: head | t.Hi, Lo: t.Lo}
+}
+
 // IsCanonicalDPD128 reports whether x is a canonical DPD encoding of a
 // decimal128 (IEEE 754-2019 clause 3.5.2, for the decimal encoding of the
 // significand). The 17-bit combination field G is G0 at bit 62 to G16 at

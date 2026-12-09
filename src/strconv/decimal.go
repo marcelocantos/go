@@ -84,11 +84,12 @@ func narrowDecimal(d decimal128, bitSize int) decimal128 {
 //     [floating-point literals], underscores included;
 //   - "Inf" or "Infinity", which gives an infinity of that sign
 //     (clause 5.12.1);
-//   - "NaN", which gives a quiet NaN (clause 5.12.1). The standard does not
-//     interpret the sign of a NaN, and it is not kept: "-NaN" and "NaN" give
-//     the same NaN.
+//   - a NaN in the character form of clause 5.12.1: "NaN" or "sNaN" and
+//     an optional payload of decimal digits. Every NaN gives the quiet NaN
+//     with a positive sign and payload zero: the sign, the signaling bit and
+//     the payload are dropped, so "-sNaN42" and "NaN" give the same NaN.
 //
-// The words are matched ignoring case. "sNaN" is not accepted.
+// The words are matched ignoring case.
 //
 // A decimal numeral is converted as clause 5.12.2 requires: its value, sign
 // and quantum are kept unless rounding is necessary, and a result that must

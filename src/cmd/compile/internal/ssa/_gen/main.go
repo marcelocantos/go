@@ -78,6 +78,7 @@ type arch struct {
 	regnames           []string
 	ParamIntRegNames   string
 	ParamFloatRegNames string
+	regpairs           []regPair // allocator-only registers that name two machine registers
 	gpregmask          regMask
 	fpregmask          regMask
 	fp32regmask        regMask
@@ -89,6 +90,14 @@ type arch struct {
 	linkreg            int8
 	generic            bool
 	imports            []string
+}
+
+// A regPair is an allocator-only register (one of regnames) that stands
+// for two machine registers, such as ppc64's Pn = F2n:F2n+1. It has no
+// obj register number.
+type regPair struct {
+	name      string
+	even, odd string
 }
 
 type comparableOpData struct {
@@ -606,10 +615,20 @@ func genOp() {
 		}
 		fmt.Fprintf(w, "var registers%s = [...]ssabase.Register {\n", a.name)
 		num := map[string]int8{}
+		pairNames := map[string]bool{}
+		for _, p := range a.regpairs {
+			pairNames[p.name] = true
+		}
 		for i, r := range a.regnames {
 			num[r] = int8(i)
 			pkg := a.pkg[len("cmd/internal/obj/"):]
 			var objname string // name in cmd/internal/obj/$ARCH
+			switch {
+			case pairNames[r]:
+				// Not a machine register: no obj number.
+				fmt.Fprintf(w, "  {Num: %d, ObjNum: -1, Name: \"%s\", Pair: true},\n", i, r)
+				continue
+			}
 			switch r {
 			case "SB":
 				// SB isn't a real register.  cmd/internal/obj expects 0 in this case.
@@ -624,6 +643,10 @@ func genOp() {
 				objname = pkg + ".REG_" + r
 			}
 			fmt.Fprintf(w, "  {Num: %d, ObjNum: %s, Name: \"%s\"},\n", i, objname, r)
+		}
+		regNum := map[string]int8{} // num, before parameterRegisterList consumes it
+		for r, n := range num {
+			regNum[r] = n
 		}
 		parameterRegisterList := func(paramNamesString string) []int8 {
 			paramNamesString = strings.TrimSpace(paramNamesString)
@@ -651,6 +674,19 @@ func genOp() {
 		paramFloatRegs := parameterRegisterList(a.ParamFloatRegNames)
 
 		fmt.Fprintln(w, "}")
+		if len(a.regpairs) > 0 {
+			fmt.Fprintf(w, "var regPairs%s = []ssabase.RegPair{\n", a.name)
+			for _, p := range a.regpairs {
+				r, ok1 := regNum[p.name]
+				e, ok2 := regNum[p.even]
+				o, ok3 := regNum[p.odd]
+				if !ok1 || !ok2 || !ok3 {
+					log.Fatalf("bad register pair %v for architecture %s", p, a.name)
+				}
+				fmt.Fprintf(w, "  {Reg: %d, Even: %d, Odd: %d}, // %s = %s:%s\n", r, e, o, p.name, p.even, p.odd)
+			}
+			fmt.Fprintln(w, "}")
+		}
 		fmt.Fprintf(w, "var paramIntReg%s = %#v\n", a.name, paramIntRegs)
 		fmt.Fprintf(w, "var paramFloatReg%s = %#v\n", a.name, paramFloatRegs)
 		fmt.Fprintf(w, "var gpRegMask%s = %s{%s: %d, %s: %d}\n", a.name, splitOpPrefix+simpleTitle("regMask"), simpleTitle("v1"), a.gpregmask.v1, simpleTitle("v2"), a.gpregmask.v2)

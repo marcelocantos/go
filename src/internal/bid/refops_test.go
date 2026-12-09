@@ -14,6 +14,7 @@ import (
 	"internal/bid"
 	"math"
 	"math/big"
+	"regexp"
 	"strings"
 )
 
@@ -346,13 +347,18 @@ func (f *format) nanWithPayload(p bits, signaling bool) bits {
 	}
 	b := f.encode(value{kind: notANumber, coeff: n})
 	if signaling {
-		// encode produces only quiet NaNs; the signaling bit is the one
-		// below the NaN bit in the top word.
-		if f.width == 64 {
-			b.Lo |= 1 << 57
-		} else {
-			b.Hi |= 1 << 57
-		}
+		b = f.signal(b)
+	}
+	return b
+}
+
+// signal returns the quiet NaN b made signaling. encode produces only quiet
+// NaNs; the signaling bit is the one below the NaN bit in the top word.
+func (f *format) signal(b bits) bits {
+	if f.width == 64 {
+		b.Lo |= 1 << 57
+	} else {
+		b.Hi |= 1 << 57
 	}
 	return b
 }
@@ -740,20 +746,46 @@ func (f *format) toFloat(x bits, mode bid.RoundingDirection, b binary) uint64 {
 	return signBit | biased<<(b.prec-1) | mant&(1<<(b.prec-1)-1)
 }
 
+// refUnderscored matches the strings of Parse's grammar written with Go's
+// underscores: a numeral or a NaN word whose digit sequences (the integer
+// and fraction digits, the exponent digits and the payload) are each a run
+// of digits with single underscores between digits.
+var refUnderscored = regexp.MustCompile(`(?i)^[+-]?(` +
+	`(` + refDigits + `(\.(` + refDigits + `)?)?|\.` + refDigits + `)(e[+-]?` + refDigits + `)?` +
+	`|s?nan(` + refDigits + `)?)$`)
+
+const refDigits = `[0-9](_?[0-9])*`
+
 // parse is Parse64 and Parse128; see "Character conversions" and the
 // grammar documented at Parse64.
 func (f *format) parse(s string, mode bid.RoundingDirection) (bits, bid.Status) {
+	if strings.Contains(s, "_") {
+		// Go's underscores: in the grammar of refUnderscored, each digit
+		// sequence a run of digits with single underscores inside it.
+		if !refUnderscored.MatchString(s) {
+			return f.encode(nan), bid.Syntax
+		}
+		s = strings.ReplaceAll(s, "_", "")
+	}
 	neg := false
 	t := s
 	if t != "" && (t[0] == '+' || t[0] == '-') {
 		neg = t[0] == '-'
 		t = t[1:]
 	}
-	switch strings.ToLower(t) {
-	case "inf", "infinity":
+	if strings.EqualFold(t, "inf") || strings.EqualFold(t, "infinity") {
 		return f.encode(value{kind: infinite, neg: neg}), bid.Exact
-	case "nan", "snan":
-		return f.encode(nan), bid.Exact
+	}
+	if m := vecNaNText.FindStringSubmatch(s); m != nil {
+		// A NaN with its sign, signaling bit and payload; encode makes a
+		// payload of prec digits or more zero (IEEE 754-2019 clause 3.5.2).
+		payload := new(big.Int)
+		payload.SetString("0"+m[3], 10)
+		x := f.encode(value{kind: notANumber, neg: neg, coeff: payload})
+		if m[2] != "" {
+			x = f.signal(x)
+		}
+		return x, bid.Exact
 	}
 	i := 0
 	coeff := new(big.Int)
@@ -828,7 +860,19 @@ func (f *format) format(x bits) string {
 	a := f.decode(x)
 	switch a.kind {
 	case notANumber:
-		return "NaN"
+		// The sign, "sNaN" or "NaN", and a non-zero payload.
+		var sb strings.Builder
+		if a.neg {
+			sb.WriteByte('-')
+		}
+		if a.signaling {
+			sb.WriteByte('s')
+		}
+		sb.WriteString("NaN")
+		if a.coeff.Sign() > 0 {
+			sb.WriteString(a.coeff.String())
+		}
+		return sb.String()
 	case infinite:
 		if a.neg {
 			return "-Infinity"

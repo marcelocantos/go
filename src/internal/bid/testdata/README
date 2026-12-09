@@ -52,8 +52,7 @@ operands and results are typed by the operation's signature:
 
 - A decimal value is written in the character form of the contract
   (`1.50`, `-0E+5`, `1.234567890123456E+16`, `Infinity`, `-Infinity`,
-  `NaN`), extended by `-NaN`, `sNaN` and `-sNaN` for the NaN encodings
-  the character form does not distinguish. The spelling fixes the
+  `NaN`, `-NaN`, `sNaN`, `-sNaN`). The spelling fixes the
   quantum: `1.50` is coefficient 150 with exponent -2. A value may also
   be written as its bit pattern, `0x` followed by 16 hex digits for
   decimal64 or 32 for decimal128; that is how non-canonical encodings,
@@ -206,10 +205,10 @@ operation, and the test requires such a cell to have no vectors:
 | Float32From128 | 4 | 4 | 8 | 5 | 7 | 7 | - | 3 | 2 | 3 | 2 | - | 45 |
 | Append64 | 47 | - | - | - | - | 4 | - | 10 | 3 | 7 | 6 | - | 77 |
 | Append128 | 39 | - | - | - | - | 3 | - | 6 | 2 | 5 | 6 | - | 61 |
-| AppendSci64 | 24 | - | - | - | - | 4 | - | 10 | 3 | 7 | 6 | - | 54 |
-| AppendSci128 | 13 | - | - | - | - | 3 | - | 6 | 2 | 5 | 6 | - | 35 |
-| Parse64 | 28 | 13 | 15 | 9 | 19 | 25 | 12 | 12 | 8 | 9 | - | 67 | 217 |
-| Parse128 | 10 | 7 | 10 | 5 | 11 | 12 | 7 | 5 | 3 | 4 | - | 18 | 92 |
+| AppendSci64 | 24 | - | - | - | - | 4 | - | 10 | 3 | 8 | 6 | - | 55 |
+| AppendSci128 | 13 | - | - | - | - | 3 | - | 6 | 2 | 7 | 6 | - | 37 |
+| Parse64 | 28 | 13 | 15 | 9 | 19 | 25 | 12 | 12 | 8 | 17 | - | 88 | 246 |
+| Parse128 | 10 | 7 | 10 | 5 | 11 | 12 | 7 | 5 | 3 | 10 | - | 22 | 102 |
 | Unpack64 | 7 | - | - | - | - | 2 | - | 4 | 3 | 6 | 6 | - | 28 |
 | Unpack128 | 5 | - | - | - | - | 2 | - | 4 | 2 | 5 | 7 | - | 25 |
 | Pack64 | 8 | - | - | - | 7 | 2 | - | 5 | - | - | - | - | 22 |
@@ -242,5 +241,5 @@ operation, and the test requires such a cell to have no vectors:
 | NaNWithPayload128 | 8 | - | - | - | 3 | 1 | - | 2 | 1 | 2 | 2 | - | 19 |
 | SignalingNaNWithPayload64 | 5 | - | - | - | 2 | 1 | - | 2 | 2 | 3 | 2 | - | 17 |
 | SignalingNaNWithPayload128 | 3 | - | - | - | 1 | 1 | - | 1 | 1 | 1 | 2 | - | 10 |
-| Total | 850 | 445 | 450 | 216 | 342 | 464 | 133 | 534 | 351 | 520 | 333 | 85 | 4723 |
+| Total | 850 | 445 | 450 | 216 | 342 | 464 | 133 | 534 | 351 | 537 | 333 | 110 | 4765 |
 <!-- counts:end -->

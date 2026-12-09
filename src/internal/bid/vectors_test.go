@@ -1484,14 +1484,11 @@ func evalDecParse(im impl, f *format, v *decVector, apply bool) vecOutcome {
 	case err != nil:
 		return vecOutcome{got: err.Error()}
 	}
-	if m := vecNaNText.FindStringSubmatch(s); m != nil && m[3] != "" && st == bid.Syntax && x == f.encode(nan) {
-		return vecSkip(skipNaNPayloadSyntax)
-	}
 	if !apply && st&^bid.Syntax != 0 {
 		return vecSkip("operand: toSci operand not representable")
 	}
 	want := v.result
-	if why := textNaNDivergence(want, text); why != "" && st == bid.Exact {
+	if why := nanPayloadSizeDivergence(f, s, want, v.hasCond("conversion_syntax"), x, st); why != "" {
 		return vecSkip(why)
 	}
 	got := text
@@ -2750,11 +2747,7 @@ func (c *intelCall) fromString() vecOutcome {
 	}
 	out := intelCompare(c.f, got, wantBits)
 	if !out.pass {
-		reason := skipNaNParse
-		if st == bid.Syntax {
-			reason = skipNaNMalformed
-		}
-		if why := canonicalNaNDivergence(c.f, wantBits, got, reason); why != "" && (st == bid.Exact || st == bid.Syntax) {
+		if why := canonicalNaNDivergence(c.f, wantBits, got, skipNaNMalformed); why != "" && st == bid.Syntax {
 			return vecSkip(why)
 		}
 	}
@@ -3465,7 +3458,7 @@ n012 add Inf -Inf -> NaN Invalid_operation
 		"n001": "pass", "n002": "fail", "n003": "pass", "n004": "pass",
 		"n005": "fail", "n006": "pass", "n007": "pass",
 		"n008": skipGDAAbsNaN,
-		"n009": skipNaNPayloadSyntax,
+		"n009": "pass",
 		"n010": "pass",
 		"n011": "operand: not representable in the format",
 		"n012": "pass",
@@ -3710,7 +3703,7 @@ func TestIntelLineParser(t *testing.T) {
 		{"bid64_from_string 0 12345678901234565 1234567890123457e1 20", fail},
 		{"bid64_from_string 0 1.5 [31a000000000000f] 20", fail},
 		{"bid64_from_string 0 1.1P2 [7c00000000000000] 00", pass},
-		{"bid64_from_string 0 +SNAN [7e00000000000000] 00", "contract: Parse reads every NaN"},
+		{"bid64_from_string 0 +SNAN [7e00000000000000] 00", pass},
 		{"bid64_from_string 0 +INFINITY [7800000000000000] 00", pass},
 		{"bid64_from_string 0 1E-399 [0000000000000000] 30", pass},
 		{"bid64_from_string 0 1E+385 [7800000000000000] 28", pass},

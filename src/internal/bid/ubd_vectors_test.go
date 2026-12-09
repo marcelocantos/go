@@ -117,6 +117,16 @@ func (k ubdKernel) compare(f *format, x, y bits) (int, bool) {
 	return bid.UBDCompare128(ubdIn(x), ubdIn(y))
 }
 
+// parse is UBDParse128, the entry strconv calls where decimal128 is stored
+// as UBD.
+func (k ubdKernel) parse(f *format, s string, m bid.RoundingDirection) (bits, bid.Status) {
+	if w64(f) {
+		return k.kernel.parse(f, s, m)
+	}
+	x, st := bid.UBDParse128(s, m)
+	return ubdOut(bits{Hi: x.Hi, Lo: x.Lo}), st
+}
+
 // totalOrder is UBDTotalOrder128 on the UBD patterns, which orders NaNs as
 // IEEE 754-2019 clause 5.10 d) does (go-decimal-proposal#39), where the
 // kernel's TotalOrder128 orders them by sign alone.

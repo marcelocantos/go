@@ -27,3 +27,7 @@ func ToNative64(x uint64) uint64 { return DPDFromBID64(x) }
 func FromNative128(x Uint128) Uint128 { return BIDFromDPD128(x) }
 
 func ToNative128(x Uint128) Uint128 { return DPDFromBID128(x) }
+
+func UBDFromNative128(x Uint128) Uint128 { return UBDFromDPD128(x) }
+
+func NativeFromUBD128(x Uint128) Uint128 { return DPDFromUBD128(x) }

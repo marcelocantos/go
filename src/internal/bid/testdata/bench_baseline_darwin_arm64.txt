@@ -23,6 +23,18 @@
 # machine, reads every row under these figures: the ratchet logs such rows
 # and does not fail them, so it bounds that machine only loosely.
 #
+# Two rows were added on 2026-12-08 (17:37 EST) on the same machine with the
+# same flags, -test.bench 'BenchmarkKernel/DPDPutLong(Fixed)?/128/long$',
+# load average 2.32 2.35 2.54: DPDPutLong/128/long and
+# DPDPutLongFixed/128/long, which the branch formatting decimal128 from DPD
+# added. On darwin/arm64 they convert the DPD encoding to UBD and format
+# that; the BCD path they exist for is ppc64le's. A third,
+# DPDUnderTenDigits/128/mixed, was added the same way at 17:51 EST, load
+# average 3.47 2.78 2.66. Four more, DPDShortParts, DPDShortForm,
+# DPDFixedForm and DPDPutShort (128/short), the short values from DPD,
+# were added the same way on 2026-12-08 at 18:09 EST, load average
+# 2.92 2.69 2.69.
+#
 # Rows are Op/Width/Class. Width 64 and 128 are the decimal kernel; float64 is
 # the reference row, where the language has a counterpart. Every row includes
 # a loop floor of about 0.3 ns (the float64 add row is nearly all floor).
@@ -2001,6 +2013,38 @@ BenchmarkKernel/PutShort/128/short-12                        	26034366	         
 BenchmarkKernel/PutShort/128/short-12                        	24742267	         4.841 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutShort/128/short-12                        	26201588	         4.825 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutShort/128/short-12                        	25215820	         4.849 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	18175048	         5.855 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	23387253	         5.456 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22847350	         5.481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	23110998	         5.481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22087581	         5.475 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	23452574	         5.500 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22106910	         5.507 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortParts/128/short-12         	22235946	         5.527 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13360671	         8.974 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	14279410	         8.999 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13602484	         8.996 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	14259825	         8.997 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13580742	         8.991 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13076940	         9.043 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13259485	         9.101 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDShortForm/128/short-12          	13582342	         9.102 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	17459834	         6.706 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18042285	         6.774 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	17823548	         6.965 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18118904	         6.960 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18267620	         6.730 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18815043	         6.733 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	18050430	         6.717 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFixedForm/128/short-12          	17935321	         6.746 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11233587	        10.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11331444	        10.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11730586	        10.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11464374	        10.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11298592	        10.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11353333	        10.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11464556	        10.51 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutShort/128/short-12           	11483665	        10.53 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/short-12                          	22176021	         5.661 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/short-12                          	21983895	         5.653 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/short-12                          	21665048	         5.707 ns/op	       0 B/op	       0 allocs/op
@@ -2033,6 +2077,30 @@ BenchmarkKernel/PutLongFixed/128/long-12                     	15517658	         
 BenchmarkKernel/PutLongFixed/128/long-12                     	14965858	         9.337 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutLongFixed/128/long-12                     	14512251	         8.165 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/PutLongFixed/128/long-12                     	15318822	         8.427 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	122376448	         0.9164 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	134183160	         0.9865 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	130188202	         0.9613 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	141336164	         0.9030 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	143296983	         0.8549 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	146364145	         0.9165 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	143800762	         0.9074 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnderTenDigits/128/mixed-12         	132359023	         0.8582 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 7795926	        14.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8848414	        14.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8542444	        14.07 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8972521	        14.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8912490	        14.64 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8452066	        14.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8100057	        14.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLong/128/long-12         	 8116996	        14.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8244542	        14.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8112721	        14.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8241757	        14.57 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8208565	        15.04 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8670441	        14.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8069780	        13.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8555818	        14.15 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPutLongFixed/128/long-12    	 8694943	        14.21 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/long-12                           	13318226	         8.791 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/long-12                           	13964854	         8.715 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/Append/128/long-12                           	13886542	         8.726 ns/op	       0 B/op	       0 allocs/op
@@ -2118,3 +2186,242 @@ BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	42479124	         2.799 ns/
 BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	45855484	         2.762 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	45810985	         2.811 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/IsCanonicalDPD/128/mixed-12         	45573225	         2.814 ns/op	       0 B/op	       0 allocs/op
+
+# The UBDFromDPD, DPDFromUBD, UBDFromNative and NativeFromUBD rows were added
+# later, with the same command restricted to them (-test.bench
+# 'BenchmarkKernel/(UBDFromDPD|DPDFromUBD|UBDFromNative|NativeFromUBD)/128/mixed$'),
+# on 2026-12-05 on the same machine at load 1.42 1.94 1.79 at the start and
+# 1.39 1.93 1.78 at the end, on the tree of the commit that adds them; the
+# lines below are that output unedited.
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	32626426	         3.885 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34381490	         3.704 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34863451	         3.691 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	32579922	         3.695 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	33538288	         3.709 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	32830982	         3.688 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34496388	         3.701 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromDPD/128/mixed-12         	34329450	         3.701 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14616988	         8.192 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14875879	         8.166 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14846814	         8.194 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	15534985	         8.211 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14612244	         8.205 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14640990	         8.237 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	14508814	         8.178 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDFromUBD/128/mixed-12         	15089594	         8.221 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	358352028	         0.3341 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	373625664	         0.3407 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	354044524	         0.3408 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	358420262	         0.3358 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	366905154	         0.3374 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	362600293	         0.3458 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	351191241	         0.3335 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/UBDFromNative/128/mixed-12      	359467089	         0.3472 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	350974254	         0.3383 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	355686848	         0.3438 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	357174301	         0.3440 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	355728148	         0.3423 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	358809644	         0.3345 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	360952017	         0.3455 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	366605780	         0.3436 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/NativeFromUBD/128/mixed-12      	371372824	         0.3370 ns/op	       0 B/op	       0 allocs/op
+
+# The DPDIsFinite, DPDIsNaN, DPDIsSignaling, DPDIsZero, DPDIsSubnormal,
+# DPDIsNormal, DPDClass, DPDQuantum, DPDPayload, DPDSameQuantum and
+# DPDNaNWithPayload rows were added later, with the same command restricted
+# to them (-test.bench 'BenchmarkKernel/DPD(IsFinite|IsNaN|IsSignaling|IsZero|
+# IsSubnormal|IsNormal|Class|Quantum|Payload|SameQuantum|NaNWithPayload)/128/mixed$',
+# one pattern), on 2026-12-05 on the same machine at load 1.92 1.98 1.86 at
+# the start and 1.80 1.95 1.85 at the end, on the tree of the commit that
+# adds them; the lines below are that output unedited.
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	267008744	         0.4447 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	268370323	         0.4427 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	270175191	         0.4441 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	269328529	         0.4444 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	275441516	         0.4453 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	273687772	         0.4446 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	274097498	         0.4457 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsFinite/128/mixed-12         	268378323	         0.4433 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	271820436	         0.4421 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	269559440	         0.4427 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	274774291	         0.4451 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	272184709	         0.4453 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	271575649	         0.4443 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	268971356	         0.4440 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	267450444	         0.4457 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNaN/128/mixed-12            	274064895	         0.4453 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	273075598	         0.4466 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	267550075	         0.4449 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	272487556	         0.4468 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	269804140	         0.4459 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	271958526	         0.4415 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	273259818	         0.4448 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	269444689	         0.4434 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSignaling/128/mixed-12      	272640523	         0.4416 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	165579476	         0.7292 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	164292601	         0.7360 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	164408990	         0.7258 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	164152135	         0.7353 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	163648171	         0.7213 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	165119721	         0.7119 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	162731998	         0.7327 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsZero/128/mixed-12           	164617990	         0.7185 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	93533775	         1.377 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	85285299	         1.375 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	91266343	         1.374 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	92658081	         1.373 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	89296742	         1.381 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	93300553	         1.373 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	89532728	         1.579 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsSubnormal/128/mixed-12      	93564259	         1.372 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	60781281	         2.068 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	61287026	         2.060 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	58100828	         2.050 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	61013091	         2.072 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	60869922	         2.056 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	59978737	         2.044 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	61204972	         2.061 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNormal/128/mixed-12         	57552824	         2.062 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	41106447	         2.935 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	42770593	         2.870 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	40271834	         2.930 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	42701464	         2.922 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	43275086	         2.925 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	41460916	         2.937 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	42137908	         2.923 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDClass/128/mixed-12            	44338376	         2.926 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.136 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.136 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.135 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.136 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.139 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.136 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.143 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDQuantum/128/mixed-12          	100000000	         1.143 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	228446326	         0.5233 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	231809215	         0.5293 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	228115917	         0.5258 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	227120199	         0.5260 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	226915665	         0.5264 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	229758513	         0.5337 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	225343471	         0.5253 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDPayload/128/mixed-12          	230653722	         0.5309 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	76830732	         1.633 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	78759536	         1.632 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	78184350	         1.633 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	78865233	         1.634 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	76679373	         1.640 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	77949511	         1.638 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	77818941	         1.633 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSameQuantum/128/mixed-12      	78000178	         1.625 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6835480	        18.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6890990	        18.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6878038	        18.12 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6573045	        18.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6513007	        18.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6593209	        18.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6786082	        18.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDNaNWithPayload/128/mixed-12   	 6818197	        18.45 ns/op	       0 B/op	       0 allocs/op
+# The DPDIsInf, DPDSignbit, DPDTotalCompare, DPDTotalOrder,
+# DPDTotalCompareMag and DPDTotalOrderMag rows were added later, with the
+# same command restricted to them (-test.bench 'BenchmarkKernel/DPD(IsInf|
+# Signbit|TotalCompare|TotalOrder|TotalCompareMag|TotalOrderMag)/128/mixed$',
+# one pattern), on 2026-12-05 on the same machine at load 5.41 3.09 2.38 at
+# the start and 4.73 3.02 2.36 at the end, on the tree of the commit that
+# adds them; the lines below are that output unedited.
+BenchmarkKernel/DPDIsInf/128/mixed-12         	275171817	         0.4393 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	274854528	         0.4420 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	274981281	         0.4481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	278549914	         0.4405 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	278380826	         0.4377 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	268750978	         0.4427 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	279783866	         0.4406 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsInf/128/mixed-12         	276966483	         0.4381 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	341383507	         0.3542 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	329909005	         0.3626 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	329591852	         0.3620 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	340616373	         0.3586 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	342339964	         0.3674 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	340233697	         0.3566 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	339618242	         0.3563 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDSignbit/128/mixed-12       	333836796	         0.3554 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3826600	        32.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3790804	        32.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3689994	        32.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3817016	        32.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3832329	        31.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3713569	        32.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3857672	        31.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompare/128/mixed-12  	 3792692	        31.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3839569	        31.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3909601	        31.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3858386	        32.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3813235	        31.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3910705	        31.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3839293	        32.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3849788	        31.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrder/128/mixed-12    	 3831116	        32.16 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4143717	        29.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4235568	        28.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4192340	        29.44 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4288425	        29.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4111190	        29.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4145589	        29.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4255092	        29.32 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalCompareMag/128/mixed-12         	 4224837	        29.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4154872	        29.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4194270	        29.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4052775	        29.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4052182	        29.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4188718	        29.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4067761	        29.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4130926	        29.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDTotalOrderMag/128/mixed-12           	 4184282	        29.23 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	106452924	         0.9481 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	124837558	         0.9842 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	123555249	         0.9690 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	100000000	         1.008 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	121187638	         0.9860 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	125539537	         0.9755 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	124180965	         0.9572 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDIsNonzeroFinite/128/mixed-12         	125240751	         0.9703 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	33190815	         3.820 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	31212747	         3.818 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	31501916	         3.793 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	32648618	         3.821 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	32399594	         3.802 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	31071982	         3.816 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	33610309	         3.829 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDLogb/128/mixed-12                    	31297197	         3.832 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36703802	         3.393 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36780199	         3.393 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36715953	         3.411 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	35411715	         3.431 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36858806	         3.399 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36862587	         3.420 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36431708	         3.478 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDScaleB/128/mixed-12                  	36074851	         3.417 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2736996	        44.41 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2750274	        44.27 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2775841	        43.54 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2765040	        44.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2724403	        43.77 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2748730	        43.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2702415	        43.85 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDReduce/128/mixed-12         	 2708097	        44.69 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	332310819	         0.3522 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	345491097	         0.3536 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	350151978	         0.3567 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	347536472	         0.3584 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	339158694	         0.3555 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	331625690	         0.3525 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	341757814	         0.3528 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAbsWord/128/mixed-12         	348121657	         0.3524 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	258980230	         0.4635 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	260647634	         0.4616 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	262460732	         0.4622 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	263522694	         0.4626 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	258742905	         0.4640 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	261927952	         0.4607 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	260322039	         0.4643 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDCopysignWord/128/mixed-12    	259294771	         0.4657 ns/op	       0 B/op	       0 allocs/op

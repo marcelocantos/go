@@ -113,6 +113,12 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpCvt64to64F(v)
 	case ssaop.OpCvtBoolToUint8:
 		return rewriteValue_OpCvtBoolToUint8(v)
+	case ssaop.OpDPDMemory128:
+		return rewriteValue_OpDPDMemory128(v)
+	case ssaop.OpDPDNative128:
+		return rewriteValue_OpDPDNative128(v)
+	case ssaop.OpDPDQuantizeVarDRN128:
+		return rewriteValue_OpDPDQuantizeVarDRN128(v)
 	case ssaop.OpDiv128u:
 		return rewriteValue_OpDiv128u(v)
 	case ssaop.OpDiv16:
@@ -8994,6 +9000,112 @@ func rewriteValue_OpCvtBoolToUint8(v *ssa.Value) bool {
 		}
 		v.Reset(ssaop.OpConst8)
 		v.AuxInt = ssa.Int8ToAuxInt(1)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpDPDMemory128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDMemory128 (DPDNative128 x))
+	// result: x
+	for {
+		if v_0.Op != ssaop.OpDPDNative128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.CopyOf(x)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpDPDNative128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDNative128 (DPDMemory128 x))
+	// result: x
+	for {
+		if v_0.Op != ssaop.OpDPDMemory128 {
+			break
+		}
+		x := v_0.Args[0]
+		v.CopyOf(x)
+		return true
+	}
+	return false
+}
+func rewriteValue_OpDPDQuantizeVarDRN128(v *ssa.Value) bool {
+	v_2 := v.Args[2]
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (DPDQuantizeVarDRN128 (Const64 [c]) x y)
+	// cond: c == 0b000<<32
+	// result: (DPDQuantize128 [0b00] x y)
+	for {
+		if v_0.Op != ssaop.OpConst64 {
+			break
+		}
+		c := ssa.AuxIntToInt64(v_0.AuxInt)
+		x := v_1
+		y := v_2
+		if !(c == 0b000<<32) {
+			break
+		}
+		v.Reset(ssaop.OpDPDQuantize128)
+		v.AuxInt = ssa.Int8ToAuxInt(0b00)
+		v.AddArg2(x, y)
+		return true
+	}
+	// match: (DPDQuantizeVarDRN128 (Const64 [c]) x y)
+	// cond: c == 0b001<<32
+	// result: (DPDQuantize128 [0b01] x y)
+	for {
+		if v_0.Op != ssaop.OpConst64 {
+			break
+		}
+		c := ssa.AuxIntToInt64(v_0.AuxInt)
+		x := v_1
+		y := v_2
+		if !(c == 0b001<<32) {
+			break
+		}
+		v.Reset(ssaop.OpDPDQuantize128)
+		v.AuxInt = ssa.Int8ToAuxInt(0b01)
+		v.AddArg2(x, y)
+		return true
+	}
+	// match: (DPDQuantizeVarDRN128 (Const64 [c]) x y)
+	// cond: c == 0b100<<32
+	// result: (DPDQuantize128 [0b10] x y)
+	for {
+		if v_0.Op != ssaop.OpConst64 {
+			break
+		}
+		c := ssa.AuxIntToInt64(v_0.AuxInt)
+		x := v_1
+		y := v_2
+		if !(c == 0b100<<32) {
+			break
+		}
+		v.Reset(ssaop.OpDPDQuantize128)
+		v.AuxInt = ssa.Int8ToAuxInt(0b10)
+		v.AddArg2(x, y)
+		return true
+	}
+	// match: (DPDQuantizeVarDRN128 (Const64 [c]) x y)
+	// cond: c&(1<<32-1) == 0 && uint64(c)>>32 < 8
+	// result: (DPDQuantizeDRN128 [int8(c>>32)] x y)
+	for {
+		if v_0.Op != ssaop.OpConst64 {
+			break
+		}
+		c := ssa.AuxIntToInt64(v_0.AuxInt)
+		x := v_1
+		y := v_2
+		if !(c&(1<<32-1) == 0 && uint64(c)>>32 < 8) {
+			break
+		}
+		v.Reset(ssaop.OpDPDQuantizeDRN128)
+		v.AuxInt = ssa.Int8ToAuxInt(int8(c >> 32))
+		v.AddArg2(x, y)
 		return true
 	}
 	return false

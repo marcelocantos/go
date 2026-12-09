@@ -134,6 +134,84 @@ func RegisterTypes(apa []ABIParamAssignment) []*types.Type {
 	return rts
 }
 
+// WholeInPair reports whether a value of type t is passed as one SSA
+// value in a register pair: a decimal128 under types.Decimal128Whole,
+// whose two ABI registers (the low word's, then the high word's) are the
+// halves of one pair register.
+func WholeInPair(t *types.Type) bool {
+	return t.IsDecimal() && t.Size() == 16 && types.DecimalInFPRs() && types.Decimal128Whole()
+}
+
+// RegisterValueTypes is like RegisterTypes, but returns the types of
+// the SSA values that carry the parameters: a WholeInPair value is one
+// value spanning its two registers.
+func RegisterValueTypes(apa []ABIParamAssignment) []*types.Type {
+	rts := make([]*types.Type, 0, len(apa)+1)
+	for _, pa := range apa {
+		if len(pa.Registers) == 0 {
+			continue
+		}
+		rts = pa.AppendRegisterValueTypes(rts)
+	}
+	return rts
+}
+
+// AppendRegisterValueTypes appends the types of the SSA values that carry
+// register-assigned parameter pa (see RegisterValueTypes).
+func (pa *ABIParamAssignment) AppendRegisterValueTypes(rts []*types.Type) []*types.Type {
+	if !types.Decimal128Whole() {
+		return appendParamTypes(rts, pa.Type)
+	}
+	return appendParamValueTypes(rts, pa.Type)
+}
+
+// NumRegisterValues returns the number of SSA values that carry the
+// registers of params (see RegisterValueTypes).
+func NumRegisterValues(apa []ABIParamAssignment) int {
+	n := 0
+	for _, pa := range apa {
+		if types.Decimal128Whole() && len(pa.Registers) > 0 {
+			n += len(pa.AppendRegisterValueTypes(nil))
+		} else {
+			n += len(pa.Registers)
+		}
+	}
+	return n
+}
+
+// NumParamValues returns the number of SSA values that carry a value of
+// type t in its w registers (see RegisterValueTypes).
+func NumParamValues(t *types.Type, w int) int {
+	if !types.Decimal128Whole() || w < 2 {
+		return w
+	}
+	return len(appendParamValueTypes(nil, t))
+}
+
+// appendParamValueTypes is appendParamTypes with a WholeInPair type as
+// one value.
+func appendParamValueTypes(rts []*types.Type, t *types.Type) []*types.Type {
+	switch {
+	case t.Size() == 0:
+		return rts
+	case WholeInPair(t):
+		return append(rts, t)
+	case t.IsArray():
+		for i := int64(0); i < t.NumElem(); i++ {
+			rts = appendParamValueTypes(rts, t.Elem())
+		}
+		return rts
+	case t.IsStruct() && !t.IsSIMD():
+		for _, f := range t.Fields() {
+			if f.Type.Size() > 0 {
+				rts = appendParamValueTypes(rts, f.Type)
+			}
+		}
+		return rts
+	}
+	return appendParamTypes(rts, t)
+}
+
 func (pa *ABIParamAssignment) RegisterTypesAndOffsets() ([]*types.Type, []int64) {
 	l := len(pa.Registers)
 	if l == 0 {
@@ -154,6 +232,13 @@ func appendParamTypes(rts []*types.Type, t *types.Type) []*types.Type {
 		if t.IsComplex() {
 			c := types.FloatForComplex(t)
 			return append(rts, c, c)
+		} else if t.IsDecimal() && types.DecimalInFPRs() {
+			// The bits of a decimal64, or of a decimal128's halves (lo,
+			// hi), in floating-point registers.
+			if t.Size() == 16 {
+				return append(rts, types.Types[types.TFLOAT64], types.Types[types.TFLOAT64])
+			}
+			return append(rts, types.Types[types.TFLOAT64])
 		} else if t.IsDecimal() && t.Size() == 16 {
 			// decimal128: two uint64 halves (lo, hi).
 			return append(rts, types.Types[types.TUINT64], types.Types[types.TUINT64])
@@ -523,7 +608,23 @@ func (state *assignState) allocateRegs(regs []RegIndex, t *types.Type) []RegInde
 	ri := state.rUsed.intRegs
 	rf := state.rUsed.floatRegs
 	if t.IsScalar() || t.IsPtrShaped() || t.IsSIMD() {
-		if t.IsComplex() {
+		if t.IsDecimal() && types.DecimalInFPRs() {
+			if t.Size() == 16 {
+				// An even/odd pair, as the ELFv2 ABI passes a quad-precision
+				// decimal: float index i is F(i+1), so an even register has
+				// an odd index, and an odd register is skipped and left
+				// unused to reach one. The parts are the low word, then the
+				// high (appendParamTypes): the odd register, then the even.
+				if rf%2 == 0 {
+					rf++
+				}
+				regs = append(regs, RegIndex(rf+1+state.rTotal.intRegs), RegIndex(rf+state.rTotal.intRegs))
+				rf += 2
+			} else {
+				regs = append(regs, RegIndex(rf+state.rTotal.intRegs))
+				rf++
+			}
+		} else if t.IsComplex() {
 			regs = append(regs, RegIndex(rf+state.rTotal.intRegs), RegIndex(rf+1+state.rTotal.intRegs))
 			rf += 2
 		} else if t.IsFloat() || t.IsSIMD() {
@@ -636,6 +737,17 @@ func (state *assignState) tryAllocRegs(typ *types.Type) []RegIndex {
 	}
 
 	regs := make([]RegIndex, 0, int(intRegs)+int(floatRegs))
+	if types.DecimalInFPRs() {
+		// Aligning a decimal128 to a register pair can skip a register
+		// that floatRegs does not count.
+		saved := state.rUsed
+		regs = state.allocateRegs(regs, typ)
+		if state.rUsed.floatRegs > state.rTotal.floatRegs {
+			state.rUsed = saved
+			return nil
+		}
+		return regs
+	}
 	return state.allocateRegs(regs, typ)
 }
 

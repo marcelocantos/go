@@ -149,7 +149,7 @@ func UBDParse128(s string, mode RoundingDirection) (UBD128, Status) {
 	case scanSyntax:
 		return UBD128{Hi: UBDNaNHi}, Syntax
 	case scanNaN:
-		return UBD128{Hi: UBDNaNHi}, Exact
+		return ubdNaNText(n), Exact
 	case scanInf:
 		return ubdInf(n.neg), Exact
 	}
@@ -195,11 +195,16 @@ func ubdAppendSci128(dst []byte, x UBD128) []byte {
 
 // ubdAppendRest128 appends x in the general form: the specials by name, and
 // a finite value as its digits in plain or exponent notation, in the
-// to-scientific-string form when sci is set.
+// to-scientific-string form when sci is set. A NaN is "NaN" in Go's form,
+// and in the to-scientific-string form its sign, "NaN" or "sNaN" and its
+// payload (see ubdAppendNaN128).
 func ubdAppendRest128(dst []byte, x UBD128, sci bool) []byte {
 	kind, neg, c, exp := UBDUnpack128(x)
 	switch kind {
 	case KindNaN:
+		if sci {
+			return ubdAppendNaN128(dst, x)
+		}
 		return append(dst, "NaN"...)
 	case KindInf:
 		switch {
@@ -224,4 +229,45 @@ func ubdAppendRest128(dst []byte, x UBD128, sci bool) []byte {
 		return appendSciDecimal(dst, neg, digs[len(digs)-n:], exp)
 	}
 	return appendDecimal(dst, neg, digs[len(digs)-n:], exp)
+}
+
+// ubdNaNText is the NaN that scanDecimal read, with its sign, its signaling
+// bit and its payload, the payload zero when it has Precision128
+// digits or more. The payload's low 108 bits go in the coefficient and the
+// two above them in the low qExp bits, as in UBDNaNWithPayload128.
+func ubdNaNText(n numeral) UBD128 {
+	hi := UBDNaNHi
+	if n.signaling {
+		hi = UBDSNaNHi
+	}
+	if n.neg {
+		hi |= UBDSignHi
+	}
+	if n.exp >= Precision128 {
+		return UBD128{Hi: hi}
+	}
+	return UBD128{Lo: n.mant.Lo, Hi: hi | n.mant.Hi&(1<<44-1) | n.mant.Hi>>44&3<<UBDExpShift}
+}
+
+// ubdAppendNaN128 appends the to-scientific-string form of the NaN x: "-"
+// when its sign is negative, "sNaN" when it is signaling and "NaN"
+// otherwise, and its payload in decimal digits without leading zeros when
+// the payload is not zero. A payload of Precision128 digits or more is not
+// canonical and is written as zero. UBDParse128 reads the form back to x.
+func ubdAppendNaN128(dst []byte, x UBD128) []byte {
+	if x.Hi&UBDSignHi != 0 {
+		dst = append(dst, '-')
+	}
+	if x.Hi>>58 == UBDSNaNTag {
+		dst = append(dst, 's')
+	}
+	dst = append(dst, "NaN"...)
+	p := coef128{Hi: x.Hi&(1<<44-1) | x.Hi>>UBDExpShift&3<<44, Lo: x.Lo}
+	if !cIsZero128(p) && cLt128(p, cPow10128(Precision128-1)) {
+		var buf [digitBufLen]byte
+		hi, lo := cSplit128(p)
+		n := writeDigits(buf[:], hi, lo)
+		dst = append(dst, buf[len(buf)-n:]...)
+	}
+	return dst
 }

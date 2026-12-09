@@ -217,6 +217,10 @@ var optabBase = []Optab{
 	{as: ADQUAIQ, a1: C_S16CON, a2: C_FREGP, a3: C_U15CON, a6: C_FREGP, type_: 112, size: 4},
 	{as: ADRINTN, a1: C_U15CON, a2: C_FREG, a3: C_U15CON, a6: C_FREG, type_: 112, size: 4},
 	{as: ADRINTNQ, a1: C_U15CON, a2: C_FREGP, a3: C_U15CON, a6: C_FREGP, type_: 112, size: 4},
+	{as: ADTSTDC, a1: C_FREG, a6: C_U8CON, type_: 113, size: 4},
+	{as: ADTSTDC, a1: C_FREG, a2: C_CREG, a6: C_U8CON, type_: 113, size: 4},
+	{as: ADTSTDCQ, a1: C_FREGP, a6: C_U8CON, type_: 113, size: 4},
+	{as: ADTSTDCQ, a1: C_FREGP, a2: C_CREG, a6: C_U8CON, type_: 113, size: 4},
 	{as: AFABS, a1: C_FREG, a6: C_FREG, type_: 33, size: 4},
 	{as: AFABS, a6: C_FREG, type_: 33, size: 4},
 	{as: AFMADD, a1: C_FREG, a2: C_FREG, a3: C_FREG, a6: C_FREG, type_: 34, size: 4},
@@ -328,6 +332,8 @@ var optabBase = []Optab{
 	{as: AREMD, a1: C_REG, a6: C_REG, type_: 51, size: 12},
 	{as: AREMD, a1: C_REG, a2: C_REG, a6: C_REG, type_: 51, size: 12},
 	{as: AMTFSB0, a1: C_U15CON, type_: 52, size: 4},
+	{as: AMTFSF, a1: C_FREG, a3: C_U15CON, a4: C_U15CON, a6: C_U15CON, type_: 114, size: 4},
+	{as: AMTFSFI, a1: C_U15CON, a3: C_U15CON, a6: C_U15CON, type_: 114, size: 4},
 	/* Other ISA 2.05+ instructions */
 	{as: APOPCNTD, a1: C_REG, a6: C_REG, type_: 93, size: 4},            /* population count, x-form */
 	{as: ACMPB, a1: C_REG, a2: C_REG, a6: C_REG, type_: 92, size: 4},    /* compare byte, x-form */
@@ -1917,9 +1923,11 @@ func buildop(ctxt *obj.Link) {
 			opset(AFCMPU, r0)
 			opset(ADCMPU, r0)
 			opset(ADCMPO, r0)
+			opset(ADTSTEX, r0)
 
 		case ADCMPOQ:
 			opset(ADCMPUQ, r0)
+			opset(ADTSTEXQ, r0)
 
 		case ADCTDP: /* DFP op frb,frt on single registers */
 			opset(ADRSP, r0)
@@ -1945,7 +1953,9 @@ func buildop(ctxt *obj.Link) {
 		case ADRINTNQ:
 			opset(ADRINTXQ, r0)
 
-		case ADRDPQ, ADIEX, ADIEXQ, ADQUA, ADQUAQ, ADRRND, ADRRNDQ, ADQUAI, ADQUAIQ:
+		case ADRDPQ, ADIEX, ADIEXQ, ADQUA, ADQUAQ, ADRRND, ADRRNDQ, ADQUAI, ADQUAIQ, ADTSTDC, ADTSTDCQ:
+
+		case AMTFSF, AMTFSFI:
 
 		case AMTFSB0:
 			opset(AMTFSB0CC, r0)
@@ -3570,6 +3580,30 @@ func asmout(c *ctxt9, p *obj.Prog, o *Optab, out *[5]uint32) {
 		}
 		o1 = AOP_RRR(c.oprrr(p.As), uint32(p.To.Reg), uint32(v), uint32(p.Reg))
 
+	case 114: /* mtfsf frb,$l,$w,$flm; mtfsfi $u,$w,$bf: FPSCR fields, W selecting the upper word */
+		w := c.regoff(p.GetFrom3())
+		if p.As == AMTFSF {
+			l, flm := w, c.regoff(&p.To)
+			w = c.regoff(&p.RestArgs[1].Addr)
+			if l>>1 != 0 || w>>1 != 0 || flm>>8 != 0 {
+				c.ctxt.Diag("MTFSF field out of range: %v", p)
+			}
+			o1 = OP_MTFSF | uint32(l)<<25 | uint32(flm)<<17 | uint32(w)<<16 | uint32(p.From.Reg&31)<<11
+			break
+		}
+		u, bf := c.regoff(&p.From), c.regoff(&p.To)
+		if u>>4 != 0 || w>>1 != 0 || bf>>3 != 0 {
+			c.ctxt.Diag("MTFSFI field out of range: %v", p)
+		}
+		o1 = OP_MTFSFI | uint32(bf)<<23 | uint32(w)<<16 | uint32(u)<<12
+
+	case 113: /* Z22-form: dtstdc fra,[cr,]$dcm (BF, FRA, DCM in bits 16-21) */
+		dcm := c.regoff(&p.To)
+		if dcm < 0 || dcm > 63 {
+			c.ctxt.Diag("DCM field %d out of range [0, 63]: %v", dcm, p)
+		}
+		o1 = AOP_RRR(c.oprrr(p.As), uint32(p.Reg&7)<<2, uint32(p.From.Reg), 0) | uint32(dcm)<<10
+
 	case 112: /* Z23-form: dqua fra,frb,$rmc,frt; dquai $te,frb,$rmc,frt; drintn $r,frb,$rmc,frt */
 		var a uint32
 		if p.From.Type == obj.TYPE_REG {
@@ -4116,6 +4150,14 @@ func (c *ctxt9) oprrr(a obj.As) uint32 {
 		return OPVCC(59, 290, 0, 0)
 	case ADCTFIXQ:
 		return OPVCC(63, 290, 0, 0)
+	case ADTSTDC:
+		return OPVCC(59, 194, 0, 0) // Z22-form: XO in bits 22-30
+	case ADTSTDCQ:
+		return OPVCC(63, 194, 0, 0)
+	case ADTSTEX:
+		return OPVCC(59, 162, 0, 0)
+	case ADTSTEXQ:
+		return OPVCC(63, 162, 0, 0)
 	case ADXEX:
 		return OPVCC(59, 354, 0, 0)
 	case ADXEXQ:

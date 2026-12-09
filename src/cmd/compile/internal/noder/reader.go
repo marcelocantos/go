@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"go/constant"
+	"go/token"
 	"internal/buildcfg"
 	"internal/pkgbits"
 	"path/filepath"
@@ -2240,6 +2241,13 @@ func (r *reader) initDefn(defn ir.InitNode, names []*ir.Name) bool {
 // @@@ Expressions
 
 // expr reads and returns a typechecked expression.
+// compareTokens gives the go/constant comparison of each comparison op.
+var compareTokens = map[ir.Op]token.Token{
+	ir.OEQ: token.EQL, ir.ONE: token.NEQ,
+	ir.OLT: token.LSS, ir.OLE: token.LEQ,
+	ir.OGT: token.GTR, ir.OGE: token.GEQ,
+}
+
 func (r *reader) expr() (res ir.Node) {
 	defer func() {
 		if res != nil && res.Typecheck() == 0 {
@@ -2469,7 +2477,14 @@ func (r *reader) expr() (res ir.Node) {
 				assert(val.Kind() == constant.Int && constant.Sign(val) >= 0)
 			}
 		}
-		return typecheck.Expr(r.curfn, ir.NewBinaryExpr(pos, op, x, y))
+		n := typecheck.Expr(r.curfn, ir.NewBinaryExpr(pos, op, x, y))
+		// types2 folds constant comparisons, but not one whose operand
+		// depends on a type parameter, such as unsafe.Sizeof(x), which
+		// is a constant only here, in the shaped instantiation.
+		if tok, ok := compareTokens[op]; ok && ir.IsConstNode(x) && ir.IsConstNode(y) {
+			return ir.NewConstExpr(constant.MakeBool(constant.Compare(x.Val(), tok, y.Val())), n)
+		}
+		return n
 
 	case exprRecv:
 		x := r.expr()

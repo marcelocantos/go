@@ -232,6 +232,38 @@ var genericOps = []opData{
 	{name: "Neg64D", argLength: 1},  // decimal64 negation
 	{name: "Neg128D", argLength: 1}, // decimal128 negation
 
+	// decimal128 arithmetic, expanded per target by the decimal expand
+	// pass. Results round to nearest, ties to even. Not commutative: of
+	// two NaN operands, the result is the first's.
+	{name: "Add128D", argLength: 2}, // arg0 + arg1
+	{name: "Sub128D", argLength: 2}, // arg0 - arg1
+	{name: "Mul128D", argLength: 2}, // arg0 * arg1
+	{name: "Div128D", argLength: 2}, // arg0 / arg1
+	// The language's min and max. Not commutative: of two NaN operands,
+	// the result is the first's, and of two members of one cohort, the
+	// one totalOrder chooses.
+	{name: "Min128D", argLength: 2}, // min(arg0, arg1)
+	{name: "Max128D", argLength: 2}, // max(arg0, arg1)
+	// Conversions of decimal128, expanded per target by the decimal expand
+	// pass. To an integer: toward zero, 0 for a NaN, saturated; otherwise
+	// rounded ties to even.
+	{name: "Cvt64Dto128D", argLength: 1},    // decimal64 to decimal128
+	{name: "Cvt128Dto64D", argLength: 1},    // decimal128 to decimal64
+	{name: "CvtInt64to128D", argLength: 1},  // int64 to decimal128
+	{name: "CvtUint64to128D", argLength: 1}, // uint64 to decimal128
+	{name: "Cvt128DtoInt64", argLength: 1},  // decimal128 to int64
+	{name: "Cvt128DtoUint64", argLength: 1}, // decimal128 to uint64
+	{name: "Cvt32Fto128D", argLength: 1},    // float32 to decimal128
+	{name: "Cvt64Fto128D", argLength: 1},    // float64 to decimal128
+	{name: "Cvt128Dto32F", argLength: 1},    // decimal128 to float32
+	{name: "Cvt128Dto64F", argLength: 1},    // decimal128 to float64
+
+	// decimal128 comparisons, expanded per target by the decimal expand
+	// pass. x != y is Not (Eq128D x y); x > y and x >= y swap the operands.
+	{name: "Eq128D", argLength: 2, commutative: true, typ: "Bool"}, // arg0 == arg1; false if either is a NaN
+	{name: "Less128D", argLength: 2, typ: "Bool"},                  // arg0 < arg1; false if either is a NaN
+	{name: "Leq128D", argLength: 2, typ: "Bool"},                   // arg0 <= arg1; false if either is a NaN
+
 	{name: "Com8", argLength: 1, earlyOk: true}, // ^arg0
 	{name: "Com16", argLength: 1, earlyOk: true},
 	{name: "Com32", argLength: 1, earlyOk: true},
@@ -557,7 +589,7 @@ var genericOps = []opData{
 	// floating-point unit works on DPD (cmd/compile/internal/ir.DecimalDPD)
 	// and only there. Operands and results are native encodings, the memory
 	// form with its zero mask removed: a decimal64 is a UInt64 and a
-	// decimal128 is two, high word first. Arithmetic rounds to nearest, ties
+	// decimal128 is one decimal128 value (see DPDNative128). Arithmetic rounds to nearest, ties
 	// to even, and follows internal/bid's contract (see ssagen's dpdOp).
 	{name: "DPDAdd64", argLength: 2, typ: "UInt64"},
 	{name: "DPDSub64", argLength: 2, typ: "UInt64"},
@@ -566,19 +598,84 @@ var genericOps = []opData{
 	{name: "DPDEq64", argLength: 2, typ: "Bool"},   // arg0 == arg1; false if either is a NaN
 	{name: "DPDLess64", argLength: 2, typ: "Bool"}, // arg0 < arg1; false if either is a NaN
 	{name: "DPDLeq64", argLength: 2, typ: "Bool"},  // arg0 <= arg1; false if either is a NaN
-	{name: "DPDAdd128", argLength: 4, typ: "(UInt64,UInt64)"}, // (arg0, arg1) + (arg2, arg3), result (hi, lo)
-	{name: "DPDSub128", argLength: 4, typ: "(UInt64,UInt64)"},
-	{name: "DPDMul128", argLength: 4, typ: "(UInt64,UInt64)"},
-	{name: "DPDDiv128", argLength: 4, typ: "(UInt64,UInt64)"},
-	{name: "DPDEq128", argLength: 4, typ: "Bool"},
-	{name: "DPDLess128", argLength: 4, typ: "Bool"},
-	{name: "DPDLeq128", argLength: 4, typ: "Bool"},
-	{name: "DPDWiden", argLength: 1, typ: "(UInt64,UInt64)"},     // decimal64 arg0 to decimal128 (hi, lo), exactly
-	{name: "DPDNarrow", argLength: 2, typ: "UInt64"},             // decimal128 (arg0, arg1) to decimal64
-	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"},          // int64 arg0 to decimal64
-	{name: "DPDFromInt64To128", argLength: 1, typ: "(UInt64,UInt64)"}, // int64 arg0 to decimal128 (hi, lo), exactly
-	{name: "DPDToInt64", argLength: 1, typ: "Int64"},             // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64
-	{name: "DPDToInt64From128", argLength: 2, typ: "Int64"},      // decimal128 (arg0, arg1) to int64, as DPDToInt64
+	// The decimal128 DPD ops on whole values. A decimal128 operand or
+	// result is one value of a decimal128 type holding the native
+	// encoding; DPDNative128 and DPDMemory128 convert between it and the
+	// memory form (an XOR of the high word with DPDZero128Hi). They stay
+	// whole to lowering, where each decimal128 is in a pair register
+	// (types.Decimal128Whole).
+	{name: "DPDNative128", argLength: 1},                    // the native encoding of the decimal128 arg0, in its memory form
+	{name: "DPDMemory128", argLength: 1},                    // the memory form of the native decimal128 arg0
+	{name: "DPDAdd128", argLength: 2},                       // arg0 + arg1
+	{name: "DPDSub128", argLength: 2},                       // arg0 - arg1
+	{name: "DPDMul128", argLength: 2},                       // arg0 * arg1
+	{name: "DPDDiv128", argLength: 2},                       // arg0 / arg1
+	{name: "DPDEq128", argLength: 2, typ: "Bool"},           // arg0 == arg1; false if either is a NaN
+	{name: "DPDLess128", argLength: 2, typ: "Bool"},         // arg0 < arg1; false if either is a NaN
+	{name: "DPDLeq128", argLength: 2, typ: "Bool"},          // arg0 <= arg1; false if either is a NaN
+	{name: "DPDWiden", argLength: 1},                        // decimal64 arg0 (a UInt64) to decimal128, exactly
+	{name: "DPDNarrow", argLength: 1, typ: "UInt64"},        // decimal128 arg0 to decimal64
+	{name: "DPDFromInt64To128", argLength: 1},               // int64 arg0 to decimal128, exactly
+	{name: "DPDToInt64From128", argLength: 1, typ: "Int64"}, // decimal128 arg0 to int64, as DPDToInt64
+	// arg0 rounded to an integral value, with no inexact, in the direction
+	// auxint encodes as R<<2 | RMC of the Round To FP Integer instructions
+	// (Power ISA v3.1C, Book I, section 5.5.2).
+	{name: "DPDRoundToIntegral128", argLength: 1, aux: "Int8"},
+	// arg0 quantized to the exponent of arg1, in the direction auxint
+	// encodes as the primary RMC of DFP Quantize.
+	{name: "DPDQuantize128", argLength: 2, aux: "Int8"},
+	// DPDQuantize128 in the rounding direction auxint encodes as
+	// FPSCR[DRN] (Power ISA v3.1C, Book I, section 5.5.2), or, for
+	// DPDQuantizeVarDRN128 (arg1 quantized to arg2), in arg0 shifted left
+	// 32; DRN is 0 again after.
+	{name: "DPDQuantizeDRN128", argLength: 2, aux: "Int8"},
+	{name: "DPDQuantizeVarDRN128", argLength: 3},
+	// Whether arg0 is in one of the data classes auxint selects, as the DCM
+	// of DFP Test Data Class (Power ISA v3.1C, Book I, section 5.6.3): 0x20
+	// zero, 0x10 subnormal, 0x08 normal, 0x04 infinity, 0x02 quiet NaN,
+	// 0x01 signaling NaN.
+	{name: "DPDTestDataClass128", argLength: 1, aux: "Int8", typ: "Bool"},
+	// Whether arg0 and arg1 have the same quantum: both finite with one
+	// exponent, both infinities or both NaNs.
+	{name: "DPDSameQuantum128", argLength: 2, typ: "Bool"},
+	// Whether arg0 is negative, as DFP Test Data Class reports with any
+	// mask (auxint): with the mask of another test of the same operand the
+	// two are one instruction.
+	{name: "DPDTestSign128", argLength: 1, aux: "Int8", typ: "Bool"},
+	// Whether arg0 and arg1 are finite and the exponent of the first is
+	// less than the exponent of the second.
+	{name: "DPDExpLess128", argLength: 2, typ: "Bool"},
+	// The finite arg1, a coefficient of 1, at the exponent of the finite
+	// arg0.
+	{name: "DPDInsertExp128", argLength: 2},
+	// The biased exponent of arg0 if it is finite, -1 for an infinity, -2
+	// for a quiet NaN and -3 for a signaling NaN, as DFP Extract Biased
+	// Exponent gives it.
+	{name: "DPDExtractExp128", argLength: 1, typ: "Int64"},
+	// The finite arg1 with the biased exponent arg0, which is in range.
+	{name: "DPDInsertBiasedExp128", argLength: 2},
+	// The exponent of the most significant digit of the finite non-zero
+	// arg0.
+	{name: "DPDLogb128", argLength: 1, typ: "Int64"},
+	// The rightmost 32 digits of the coefficient of the finite arg0 in
+	// unsigned BCD, (hi, lo), as DFP Decode DPD To BCD gives them.
+	{name: "DPDDecodeBCD128", argLength: 1, typ: "(UInt64,UInt64)"},
+
+	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"}, // int64 arg0 to decimal64
+	{name: "DPDToInt64", argLength: 1, typ: "Int64"},    // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64
+	// The bits of arg0, a uint64 or a decimal64, as a float64, and back:
+	// a decimal's words in the floating-point registers of an ABI that
+	// passes decimals there (types.DecimalInFPRs).
+	{name: "DecimalBitsToFloat", argLength: 1, typ: "Float64"},
+	{name: "DecimalFloatToBits", argLength: 1},
+
+	// The word arg0 of a DPD decimal that holds its sign (a decimal64, or
+	// a decimal128's high word), DPD or its memory form, with the sign
+	// cleared, inverted, or arg1's: the Floating-Point Move instructions,
+	// which change bit 0 alone.
+	{name: "DPDAbsWord", argLength: 1, typ: "UInt64"},
+	{name: "DPDNegWord", argLength: 1, typ: "UInt64"},
+	{name: "DPDCopysignWord", argLength: 2, typ: "UInt64"},
 
 	// Strings
 	{name: "StringMake", argLength: 2},                // arg0=ptr, arg1=len

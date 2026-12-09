@@ -538,6 +538,40 @@ var registersPPC64 = [...]ssabase.Register{
 	{Num: 94, ObjNum: ppc64.REG_V30, Name: "V30"},
 	{Num: 95, ObjNum: ppc64.REG_V31, Name: "V31"},
 	{Num: 96, ObjNum: ppc64.REG_XER, Name: "XER"},
+	{Num: 97, ObjNum: -1, Name: "P0", Pair: true},
+	{Num: 98, ObjNum: -1, Name: "P1", Pair: true},
+	{Num: 99, ObjNum: -1, Name: "P2", Pair: true},
+	{Num: 100, ObjNum: -1, Name: "P3", Pair: true},
+	{Num: 101, ObjNum: -1, Name: "P4", Pair: true},
+	{Num: 102, ObjNum: -1, Name: "P5", Pair: true},
+	{Num: 103, ObjNum: -1, Name: "P6", Pair: true},
+	{Num: 104, ObjNum: -1, Name: "P7", Pair: true},
+	{Num: 105, ObjNum: -1, Name: "P8", Pair: true},
+	{Num: 106, ObjNum: -1, Name: "P9", Pair: true},
+	{Num: 107, ObjNum: -1, Name: "P10", Pair: true},
+	{Num: 108, ObjNum: -1, Name: "P11", Pair: true},
+	{Num: 109, ObjNum: -1, Name: "P12", Pair: true},
+	{Num: 110, ObjNum: -1, Name: "P13", Pair: true},
+	{Num: 111, ObjNum: -1, Name: "P14", Pair: true},
+	{Num: 112, ObjNum: -1, Name: "P15", Pair: true},
+}
+var regPairsPPC64 = []ssabase.RegPair{
+	{Reg: 97, Even: 32, Odd: 33},  // P0 = F0:F1
+	{Reg: 98, Even: 34, Odd: 35},  // P1 = F2:F3
+	{Reg: 99, Even: 36, Odd: 37},  // P2 = F4:F5
+	{Reg: 100, Even: 38, Odd: 39}, // P3 = F6:F7
+	{Reg: 101, Even: 40, Odd: 41}, // P4 = F8:F9
+	{Reg: 102, Even: 42, Odd: 43}, // P5 = F10:F11
+	{Reg: 103, Even: 44, Odd: 45}, // P6 = F12:F13
+	{Reg: 104, Even: 46, Odd: 47}, // P7 = F14:F15
+	{Reg: 105, Even: 48, Odd: 49}, // P8 = F16:F17
+	{Reg: 106, Even: 50, Odd: 51}, // P9 = F18:F19
+	{Reg: 107, Even: 52, Odd: 53}, // P10 = F20:F21
+	{Reg: 108, Even: 54, Odd: 55}, // P11 = F22:F23
+	{Reg: 109, Even: 56, Odd: 57}, // P12 = F24:F25
+	{Reg: 110, Even: 58, Odd: 59}, // P13 = F26:F27
+	{Reg: 111, Even: 60, Odd: 61}, // P14 = F28:F29
+	{Reg: 112, Even: 62, Odd: 63}, // P15 = F30:F31
 }
 var paramIntRegPPC64 = []int8{3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17}
 var paramFloatRegPPC64 = []int8{33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44}

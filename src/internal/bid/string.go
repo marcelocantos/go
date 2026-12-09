@@ -25,8 +25,8 @@ import "math/bits"
 //     adopts and in which the published conformance suites are written;
 //     it is defined in "Values, cohorts and the character form" in the
 //     package documentation. It differs in its thresholds (-6, and none
-//     above), its uppercase "E" with no exponent padding ("1E+2"), and
-//     "Infinity".
+//     above), its uppercase "E" with no exponent padding ("1E+2"),
+//     "Infinity", and a NaN's sign, "sNaN" and payload ("-sNaN42").
 //
 // The exponent and Status rules of Parse are in "Character conversions".
 // Both forms preserve the quantum, so a string converts back to the same
@@ -176,13 +176,24 @@ var shortLimit = [1 - shortMinExp]uint64{shortCoeff, shortCoeff, shortCoeff, 10_
 // value; they bound each store for the compiler, which then needs no
 // check. See "Digit conversion" in the package documentation.
 func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
-	w := eightQuads(c)
-	// Significant digits, one for a zero coefficient: c|1 has the digit
-	// count of c, because an even c is not one below a power of ten. The
-	// count comes from the coefficient, not from the zero bytes of w,
-	// which would cost nothing more to read: every store address below
-	// depends on it, and the addresses must not wait for the digits.
-	n := uint(cDigits64(c | 1))
+	return putShort128(buf, sign, frac, c, false)
+}
+
+// DPDPutShort128 is PutShort128 for the parts DPDShortParts128 gives,
+// whose coefficient is BCD where decimal128 is stored as DPD (NativeDPD).
+func DPDPutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
+	return putShort128(buf, sign, frac, c, true)
+}
+
+// putShort128 is PutShort128, and DPDPutShort128 when isDPD.
+func putShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64, isDPD bool) int {
+	var w uint64
+	var n uint
+	if NativeDPD && isDPD {
+		w, n = eightBCDASCII(uint32(c)), eightBCDCount(uint32(c))
+	} else {
+		w, n = eightDigitsASCII(c), eightDigitsCount(c)
+	}
 	// Digits shown: the significant ones, and zeros up to the units place
 	// when the point is to the left of them (0.05, 0.00).
 	shown := max(n, frac+1)
@@ -229,8 +240,23 @@ func PutShort128(buf *[ShortLen128]byte, sign, frac uint, c uint64) int {
 // digit unless the sign is set), the head at sign and the tail at
 // sign+total-8, which overlap and cover every such length.
 func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w := eightQuads(c)
+	w := eightDigitsASCII(c)
 	lead := (frac - 6) & 7 // "0." and the zeros, 2 to 7 bytes
+	head = 0x3030_3030_3030_2E30&(1<<(8*lead)-1) | w<<(8*lead)
+	return head, w, frac + 2
+}
+
+// DPDFixedForm128 is FixedForm128 for the parts DPDShortParts128 gives, with
+// the BCD generator: its own body, not a call of one function by both, so
+// that each stays within the inlining budget.
+func DPDFixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
+	var w uint64
+	if NativeDPD {
+		w = eightBCDASCII(uint32(c))
+	} else {
+		w = eightDigitsASCII(c)
+	}
+	lead := (frac - 6) & 7
 	head = 0x3030_3030_3030_2E30&(1<<(8*lead)-1) | w<<(8*lead)
 	return head, w, frac + 2
 }
@@ -247,8 +273,23 @@ func FixedForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 // inside the form. Those stores cover a total of up to nine: frac from 0
 // to 7. The fixed form at eight places or more is FixedForm128's.
 func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
-	w := eightQuads(c)
-	n := uint(cDigits64(c | 1))
+	return shortForm128(frac, c, false)
+}
+
+// DPDShortForm128 is ShortForm128 for the parts DPDShortParts128 gives.
+func DPDShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
+	return shortForm128(frac, c, true)
+}
+
+// shortForm128 is ShortForm128, and DPDShortForm128 when isDPD.
+func shortForm128(frac uint, c uint64, isDPD bool) (head, tail uint64, total uint) {
+	var w uint64
+	var n uint
+	if NativeDPD && isDPD {
+		w, n = eightBCDASCII(uint32(c)), eightBCDCount(uint32(c))
+	} else {
+		w, n = eightDigitsASCII(c), eightDigitsCount(c)
+	}
 	shown := max(n, frac+1)
 	dot := (frac + 7) >> 3
 	total = shown + dot
@@ -260,6 +301,84 @@ func ShortForm128(frac uint, c uint64) (head, tail uint64, total uint) {
 	lm := ^uint64(0) >> ((64 - 8*before) & 63)
 	head = hw&lm | hw&^lm<<8 | pt<<(8*before&63)
 	return head, tail, total
+}
+
+// eightDigitsASCII returns the eight digits of the coefficient c, below
+// 10^8, as eightQuads packs them: zeros on the left, the last digit in the
+// top byte. eightDigitsCount gives the count of its significant digits.
+//
+// The two are the digit generator of the short values for a binary
+// coefficient (UBD and BID); eightBCDASCII and eightBCDCount are the one
+// for BCD, which a target that stores decimal128 as DPD (NativeDPD) has
+// from DFP Decode DPD To BCD. PutShort128, ShortForm128 and FixedForm128,
+// and their DPD forms, lay out what either gives. The layout picks the
+// generator by NativeDPD, a constant, and isDPD, so that elsewhere the BCD
+// one is not compiled; one generator holding both forms would be costed
+// with both, over the inlining budget on ppc64le. The digits and the count
+// are two functions so that FixedForm128, which needs no count, stays
+// within the budget too.
+//
+// eightASCII and eightQuads convert a binary value; eightDigitsASCII is
+// the generator. It is the inverse of the parser's eightDigitsValue.
+func eightDigitsASCII(c uint64) uint64 {
+	return eightQuads(c)
+}
+
+// eightDigitsCount returns the count of the significant digits of the
+// coefficient c, below 10^8, one for a zero coefficient: c|1 has the digit
+// count of c, because an even c is not one below a power of ten. The count
+// comes from the coefficient, not from the zero bytes of eightDigitsASCII,
+// which would cost nothing more to read: every store address of the layout
+// depends on it, and the addresses must not wait for the digits.
+func eightDigitsCount(c uint64) uint {
+	return uint(cDigits64(c | 1))
+}
+
+// eightBCDCount is eightDigitsCount for eight BCD digits: the nibbles up to
+// the highest nonzero one, and one for zero.
+func eightBCDCount(c uint32) uint {
+	return uint(bits.Len32(c|1)+3) / 4
+}
+
+// DPDShortParts128 returns the parts of x, given as its DPD encoding
+// without the zero mask (decimal.DPD128bits), that DPDPutShort128,
+// DPDShortForm128 and DPDFixedForm128 take, and true, for an x that
+// IsShort128 accepts, or with fixed, IsShortFixed128: the sign, 0 or 1;
+// the places after the point; and the coefficient, eight BCD digits in the
+// low 32 bits where decimal128 is stored as DPD (NativeDPD), from DFP
+// Decode DPD To BCD, and binary elsewhere, where only its tests call it.
+// For any other x it returns false, and the caller formats it another way.
+// The exponent comes from DFP Extract Biased Exponent, which also tells
+// an infinity or a NaN.
+func DPDShortParts128(x Uint128, fixed bool) (sign, frac uint, c uint64, ok bool) {
+	be := dpdBiasedExp128(x)
+	exp := be - Bias128
+	minExp := shortMinExp
+	if fixed {
+		minExp = fixedMinExp
+	}
+	if be < 0 || exp < minExp || exp > 0 || !DPDUnderTenDigits128(x) {
+		return 0, 0, 0, false
+	}
+	sign, frac = uint(x.Hi>>63), uint(-exp)
+	if !NativeDPD {
+		u := UBDFromDPD128(x)
+		c = u.Lo
+	} else {
+		_, c = dpdBCD128(x)
+	}
+	// Eight digits, and in the canonical form a magnitude below
+	// 10^canonicalMaxExp: seven digits at -1, six at 0 (shortLimit).
+	n := 8
+	if !fixed {
+		n = min(8, -exp+6)
+	}
+	if NativeDPD {
+		ok = c>>(4*n) == 0
+	} else {
+		ok = c < pow10tab64[n]
+	}
+	return sign, frac, c, ok
 }
 
 // putFour stores w little-endian in buf[i:i+4]; the caller bounds i so that
@@ -279,11 +398,16 @@ func putFour(buf *[ShortLen128]byte, i uint, w uint32) {
 // The accepted grammar is that of clause 5.12: an optional sign, then
 // either a decimal numeral (digits with an optional point among them, at
 // least one digit, followed by an optional exponent part "e" or "E", an
-// optional sign and at least one digit) or one of the words "inf",
-// "infinity", "nan" and "snan", all case-insensitive. Nothing else is
-// accepted: no surrounding space, no underscores, no hexadecimal forms, no
-// NaN payload, and no characters after a special word. Callers that
-// accept Go literal syntax normalize it before calling.
+// optional sign and at least one digit), one of the words "inf" and
+// "infinity", or the word "nan" or "snan" followed by an optional payload
+// of decimal digits, the words case-insensitive. As in Go's literal
+// syntax, an underscore may stand between two digits of the numeral, its
+// exponent or a payload ("1_000", "1.000_5", "1e1_0"), and nowhere else.
+// Nothing else is accepted: no surrounding space, no hexadecimal forms
+// (IEEE 754-2019 defines them for binary formats only, clause 5.12.3), and
+// no other characters after a special word. A NaN keeps the sign, the
+// signaling bit of "snan" and the payload, or payload zero when the
+// payload has Precision64 digits or more.
 //
 // The numeral may have any number of digits and an exponent part of any
 // length; the value is rounded once. Status reports Syntax (the result is
@@ -553,20 +677,25 @@ type scanKind uint8
 const (
 	scanSyntax  scanKind = iota // not in the grammar of Parse64
 	scanInf                     // an infinity, of sign numeral.neg
-	scanNaN                     // a NaN, quiet or signaling
+	scanNaN                     // a NaN, of sign numeral.neg, with a payload
 	scanNumeral                 // a decimal numeral
 )
 
 // A numeral is the outcome of scanDecimal. For kind scanNumeral the exact
 // value of the string is (-1)^neg × (mant + f) × 10^exp, with f = 0 unless
 // sticky and otherwise 0 < f < 1, in the form that the rounding routine
-// takes. Only neg is meaningful for scanInf.
+// takes. Only neg is meaningful for scanInf. For scanNaN, signaling is set
+// for "snan", exp is the number of significant digits of the payload (its
+// digits less its leading zeros), and mant is the payload when exp is at
+// most maxScanDigits; a format holds the payload when exp is below its
+// precision (IEEE 754-2019 clause 3.5.2).
 type numeral struct {
-	kind   scanKind
-	neg    bool
-	mant   Uint128
-	exp    int
-	sticky bool
+	kind      scanKind
+	neg       bool
+	signaling bool
+	mant      Uint128
+	exp       int
+	sticky    bool
 }
 
 // scanDecimal parses s in the grammar documented at Parse64, whatever its
@@ -577,6 +706,11 @@ type numeral struct {
 // mant has keep digits, which the caller chooses to be more than the
 // precision, so that the rounding routine sees a round digit and the
 // sticky bit stands only for what lies below it.
+//
+// An underscore between two digits, of the significand, the exponent or a
+// NaN payload, is skipped where it is met (see betweenDigits); any other
+// underscore is a syntax error. The check costs the scan nothing until it
+// meets a byte that is not a digit.
 //
 // Leading zeros are not significant digits and take no room in mant, so
 // "0.000…0001" with any number of zeros keeps its one digit. The exponent
@@ -597,11 +731,10 @@ func scanDecimal(s string, keep int) numeral {
 	}
 	if i < len(s) && s[i] != '.' && s[i]-'0' > 9 {
 		// A word, if anything.
-		switch rest := s[i:]; {
-		case foldEqual(rest, "inf"), foldEqual(rest, "infinity"):
+		if rest := s[i:]; foldEqual(rest, "inf") || foldEqual(rest, "infinity") {
 			r.kind = scanInf
-		case foldEqual(rest, "nan"), foldEqual(rest, "snan"):
-			r.kind = scanNaN
+		} else {
+			r.readNaN(rest)
 		}
 		return r
 	}
@@ -673,6 +806,12 @@ func scanDecimal(s string, keep int) numeral {
 			}
 		}
 		if !run {
+			// An underscore between digits is skipped here, outside the
+			// byte loop, which then resumes after it.
+			if i < len(s) && s[i] == '_' && betweenDigits(s, i) {
+				i++
+				continue
+			}
 			break
 		}
 	}
@@ -691,9 +830,16 @@ func scanDecimal(s string, keep int) numeral {
 			i++
 		}
 		start := i
-		for ; i < len(s) && s[i]-'0' <= 9; i++ {
+		for ; i < len(s); i++ {
+			d := s[i] - '0'
+			if d > 9 {
+				if s[i] == '_' && betweenDigits(s, i) {
+					continue
+				}
+				break
+			}
 			if written < expSaturate {
-				written = written*10 + int64(s[i]-'0')
+				written = written*10 + int64(d)
 			}
 		}
 		if i == start {
@@ -795,6 +941,45 @@ func eightDigitsValue(u uint64) uint64 {
 	u = (u & 0x0F0F0F0F0F0F0F0F) * (10<<8 + 1) >> 8
 	u = (u & 0x00FF00FF00FF00FF) * (100<<16 + 1) >> 16
 	return uint64(uint32((u & 0x0000FFFF0000FFFF) * (10000<<32 + 1) >> 32))
+}
+
+// readNaN reads w, the string after any sign, as a NaN word: "nan" or
+// "snan" in any case, then a payload of any number of decimal digits,
+// possibly none, with underscores between them as in a numeral. It leaves r.kind scanSyntax for anything else.
+func (r *numeral) readNaN(w string) {
+	signaling := len(w) > 0 && w[0]|0x20 == 's'
+	if signaling {
+		w = w[1:]
+	}
+	if len(w) < 3 || !foldEqual(w[:3], "nan") {
+		return
+	}
+	var p Uint128
+	n := 0
+	for i := 3; i < len(w); i++ {
+		d := uint64(w[i] - '0')
+		if d > 9 {
+			if w[i] == '_' && betweenDigits(w, i) {
+				continue
+			}
+			return
+		}
+		if n == 0 && d == 0 {
+			continue // a leading zero
+		}
+		if n++; n <= maxScanDigits {
+			p, _ = u128Mul64(p, 10)
+			p, _ = u128Add(p, Uint128{Lo: d})
+		}
+	}
+	r.kind, r.signaling, r.mant, r.exp = scanNaN, signaling, p, n
+}
+
+// betweenDigits reports whether s[i] lies between two decimal digits, the
+// one place Go's literal syntax allows an underscore: "1_000" and "1.000_5"
+// but not "_1", "1_", "1__0", "1_.5" or "1e_5".
+func betweenDigits(s string, i int) bool {
+	return i > 0 && i+1 < len(s) && s[i-1]-'0' <= 9 && s[i+1]-'0' <= 9
 }
 
 // foldEqual reports whether s is word with each letter in either case.

@@ -100,6 +100,7 @@ import (
 	"slices"
 	"unsafe"
 
+	"cmd/compile/internal/abi"
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/ir"
 	"cmd/compile/internal/ssa"
@@ -205,6 +206,13 @@ type regAllocState struct {
 	GReg        ssaop.Register
 	ZeroIntReg  ssaop.Register
 	allocatable ssaop.RegMask
+
+	// aliases[r] is the set of registers that share storage with r
+	// (Config.RegAliases); nil when every register is independent.
+	// aliased is the set of registers r with a non-empty aliases[r].
+	aliases  []ssaop.RegMask
+	aliased  ssaop.RegMask
+	pairRegs ssaop.RegMask // the pair registers (Config.RegPairs)
 
 	// live values at the end of each block.  live[b.ID] is a list of value IDs
 	// which are live at the end of b, together with a count of how many instructions
@@ -326,6 +334,56 @@ func (s *regAllocState) freeRegs(m ssaop.RegMask) {
 	}
 }
 
+// closure returns m together with every register that shares storage
+// with a register in m. A register r conflicts with the registers in
+// closure({r}); a value may be placed in r only if none of them holds
+// another value.
+func (s *regAllocState) closure(m ssaop.RegMask) ssaop.RegMask {
+	if s.aliases == nil {
+		return m
+	}
+	for t := m.Intersect(s.aliased); !t.Empty(); {
+		r := t.PickReg()
+		t = t.RemoveReg(r)
+		m = m.Union(s.aliases[r])
+	}
+	return m
+}
+
+// preferHalfTaken narrows free, the registers free for a value, to those
+// whose pair partner holds a value, if there are any and the value does
+// not go in a pair register: a scalar there keeps whole pairs free for
+// values that need one (ppc64's decimal128 in Pn = F2n:F2n+1).
+func (s *regAllocState) preferHalfTaken(free ssaop.RegMask) ssaop.RegMask {
+	if s.aliases == nil {
+		return free
+	}
+	taken := s.closure(s.used)
+	var half ssaop.RegMask
+	for t := free.Intersect(s.aliased); !t.Empty(); {
+		r := t.PickReg()
+		t = t.RemoveReg(r)
+		if s.registers[r].Pair {
+			return free
+		}
+		// r is free, so its pair register is taken only through r's partner.
+		if !s.aliases[r].Intersect(taken).Empty() {
+			half = half.AddReg(r)
+		}
+	}
+	if half.Empty() {
+		return free
+	}
+	return half
+}
+
+// freeFor returns the registers in m that can take a value without
+// evicting another: those that neither hold a value nor share storage
+// with a register that does.
+func (s *regAllocState) freeFor(m ssaop.RegMask) ssaop.RegMask {
+	return m.Minus(s.closure(s.used))
+}
+
 // clobberRegs inserts instructions that clobber registers listed in m.
 func (s *regAllocState) clobberRegs(m ssaop.RegMask) {
 	m = m.Intersect(s.allocatable.Intersect(s.f.Config.GpRegMask)) // only integer register can contain pointers, only clobber them
@@ -372,6 +430,10 @@ func (s *regAllocState) assignReg(r ssaop.Register, v *ssa.Value, c *ssa.Value) 
 	if s.regs[r].v != nil {
 		s.f.Fatalf("tried to assign register %d to %s/%s but it is already used by %s", r, v, c, s.regs[r].v)
 	}
+	if s.aliases != nil && !s.aliases[r].Intersect(s.used).Empty() {
+		a := s.aliases[r].Intersect(s.used).PickReg()
+		s.f.Fatalf("tried to assign register %s to %s/%s but %s, which shares its storage, holds %s", &s.registers[r], v, c, &s.registers[a], s.regs[a].v)
+	}
 	s.regs[r] = regState{v, c}
 	s.used = s.used.AddReg(r)
 }
@@ -385,14 +447,14 @@ func (s *regAllocState) allocReg(mask ssaop.RegMask, v *ssa.Value) ssaop.Registe
 	}
 
 	mask = mask.Intersect(s.allocatable)
-	mask = mask.Minus(s.nospill)
+	mask = mask.Minus(s.closure(s.nospill))
 	if mask.Empty() {
 		s.f.Fatalf("no register available for %s", v.LongString())
 	}
 
 	// Pick an unused register if one is available.
-	if !mask.Minus(s.used).Empty() {
-		r := s.pickReg(mask.Minus(s.used))
+	if free := s.freeFor(mask); !free.Empty() {
+		r := s.pickReg(s.preferHalfTaken(free))
 		s.usedSinceBlockStart = s.usedSinceBlockStart.AddReg(r)
 		return r
 	}
@@ -407,16 +469,31 @@ func (s *regAllocState) allocReg(mask ssaop.RegMask, v *ssa.Value) ssaop.Registe
 	// Find a register to spill. We spill the register containing the value
 	// whose next use is as far in the future as possible.
 	// https://en.wikipedia.org/wiki/Page_replacement_algorithm#The_theoretically_optimal_page_replacement_algorithm
+	//
+	// Taking a register evicts every value in a register that shares its
+	// storage (s.closure). When there are several, the register is
+	// weighed by the nearest next use among them: taking the farthest
+	// would hide an urgent use.
 	var r ssaop.Register
 	maxuse := int32(-1)
 	for t := ssaop.Register(0); t < s.numRegs; t++ {
 		if !mask.HasReg(t) {
 			continue
 		}
-		v := s.regs[t].v
-		if n := s.values[v.ID].Uses.Dist; n > maxuse {
-			// v's next use is farther in the future than any value
-			// we've seen so far. A new best spill candidate.
+		var n int32
+		if s.aliases == nil {
+			n = s.values[s.regs[t].v.ID].Uses.Dist
+		} else {
+			n = int32(math.MaxInt32)
+			for o := s.closure(ssa.RegMaskAt(t)).Intersect(s.used); !o.Empty(); {
+				x := o.PickReg()
+				o = o.RemoveReg(x)
+				n = min(n, s.values[s.regs[x].v.ID].Uses.Dist)
+			}
+		}
+		if n > maxuse {
+			// The next use is farther in the future than any
+			// candidate we've seen so far. A new best spill candidate.
 			r = t
 			maxuse = n
 		}
@@ -433,36 +510,91 @@ func (s *regAllocState) allocReg(mask ssaop.RegMask, v *ssa.Value) ssaop.Registe
 		return r
 	}
 
-	// Try to move it around before kicking out, if there is a free register.
-	// We generate a Copy and record it. It will be deleted if never used.
-	v2 := s.regs[r].v
-	m := s.compatRegs(v2.Type).Minus(s.used).Minus(s.tmpused).RemoveReg(r)
-	if !m.Empty() && !s.values[v2.ID].Rematerializeable && countRegs(s.values[v2.ID].Regs) == 1 {
-		s.usedSinceBlockStart = s.usedSinceBlockStart.AddReg(r)
-		r2 := s.pickReg(m)
-		c := s.curBlock.NewValue1(v2.Pos, ssaop.OpCopy, v2.Type, s.regs[r].c)
-		if s.f.Pass.Debug > ssa.RegDebug {
-			fmt.Printf("copy %s to %s : %s\n", v2, c, &s.registers[r2])
-		}
-		s.setOrig(c, v2)
-		s.assignReg(r2, v2, c)
-	}
+	conflicts := s.closure(ssa.RegMaskAt(r))
+	for o := conflicts.Intersect(s.used); !o.Empty(); {
+		x := o.PickReg()
+		o = o.RemoveReg(x)
 
-	// If the evicted register isn't used between the start of the block
-	// and now then there is no reason to even request it on entry. We can
-	// drop from startRegs in that case.
-	if !s.usedSinceBlockStart.HasReg(r) {
-		if s.startRegsMask.HasReg(r) {
+		// Try to move it around before kicking out, if there is a free register.
+		// We generate a Copy and record it. It will be deleted if never used.
+		v2 := s.regs[x].v
+		// The copy may not go where r's new value will be: conflicts
+		// (already closed under aliases; closing it again would also
+		// exclude registers that only share storage with a pair).
+		m := s.freeFor(s.compatRegs(v2.Type)).Minus(s.closure(s.tmpused)).Minus(conflicts)
+		if !m.Empty() && !s.values[v2.ID].Rematerializeable && countRegs(s.values[v2.ID].Regs) == 1 {
+			s.usedSinceBlockStart = s.usedSinceBlockStart.AddReg(x)
+			r2 := s.pickReg(m)
+			c := s.curBlock.NewValue1(v2.Pos, ssaop.OpCopy, v2.Type, s.regs[x].c)
 			if s.f.Pass.Debug > ssa.RegDebug {
-				fmt.Printf("dropped from startRegs: %s\n", &s.registers[r])
+				fmt.Printf("copy %s to %s : %s\n", v2, c, &s.registers[r2])
 			}
-			s.startRegsMask = s.startRegsMask.RemoveReg(r)
+			s.setOrig(c, v2)
+			s.assignReg(r2, v2, c)
 		}
-	}
 
-	s.freeReg(r)
+		// If the evicted register isn't used between the start of the block
+		// and now then there is no reason to even request it on entry. We can
+		// drop from startRegs in that case.
+		if !s.usedSinceBlockStart.HasReg(x) {
+			if s.startRegsMask.HasReg(x) {
+				if s.f.Pass.Debug > ssa.RegDebug {
+					fmt.Printf("dropped from startRegs: %s\n", &s.registers[x])
+				}
+				s.startRegsMask = s.startRegsMask.RemoveReg(x)
+			}
+		}
+
+		s.freeReg(x)
+	}
 	s.usedSinceBlockStart = s.usedSinceBlockStart.AddReg(r)
 	return r
+}
+
+// checkRegState verifies the allocator's register state between
+// instructions: regs, used and values[].Regs agree; no two values are
+// in registers that share storage; and a value in a register is where
+// its type may be, which for a decimal128 is Config.Decimal128RegMask.
+func (s *regAllocState) checkRegState() {
+	var held ssaop.RegMask
+	for r := ssaop.Register(0); r < s.numRegs; r++ {
+		v, c := s.regs[r].v, s.regs[r].c
+		if v == nil {
+			if c != nil {
+				s.f.Fatalf("regalloc: %s holds copy %s of no value", &s.registers[r], c)
+			}
+			continue
+		}
+		held = held.AddReg(r)
+		if c == nil {
+			s.f.Fatalf("regalloc: %s holds %s with no copy", &s.registers[r], v)
+		}
+		if !s.values[v.ID].Regs.HasReg(r) {
+			s.f.Fatalf("regalloc: %s holds %s, which does not list it", &s.registers[r], v)
+		}
+		if loc, ok := s.f.GetHome(c.ID).(*ssabase.Register); !ok || ssaop.Register(loc.Num) != r {
+			s.f.Fatalf("regalloc: %s holds %s/%s, whose home is %v", &s.registers[r], v, c, s.f.GetHome(c.ID))
+		}
+		if s.aliases != nil {
+			if a := s.aliases[r].Intersect(s.used); !a.Empty() {
+				x := a.PickReg()
+				s.f.Fatalf("regalloc: %s holds %s and %s, which shares its storage, holds %s", &s.registers[r], v, &s.registers[x], s.regs[x].v)
+			}
+		}
+		if t := v.Type; t.IsDecimal() && t.Size() == 16 && !s.f.Config.Decimal128RegMask.Empty() && !s.f.Config.Decimal128RegMask.HasReg(r) {
+			s.f.Fatalf("regalloc: decimal128 %s in %s, not a decimal128 register", v, &s.registers[r])
+		}
+		for x := s.values[v.ID].Regs.Intersect(s.allocatable); !x.Empty(); {
+			q := x.PickReg()
+			x = x.RemoveReg(q)
+			if s.regs[q].v != v {
+				s.f.Fatalf("regalloc: %s lists %s, which holds %v", v, &s.registers[q], s.regs[q].v)
+			}
+		}
+	}
+	if held != s.used {
+		s.f.Fatalf("regalloc: used %s, but registers held are %s", s.RegMaskString(s.used), s.RegMaskString(held))
+	}
 }
 
 // makeSpill returns a Value which represents the spilled value of v.
@@ -712,6 +844,32 @@ func (s *regAllocState) init(f *ssa.Func) {
 		}
 	}
 
+	// Registers that share storage. A pair register is allocatable
+	// only if both its halves are: removing a half removes the pair.
+	if aliases := s.f.Config.RegAliases; aliases != nil {
+		s.aliases = aliases
+		s.aliased = ssaop.RegMask{}
+		for r := ssaop.Register(0); r < s.numRegs; r++ {
+			if !aliases[r].Empty() {
+				s.aliased = s.aliased.AddReg(r)
+			}
+		}
+		s.allocatable = s.allocatable.Union(s.f.Config.Decimal128RegMask)
+		s.pairRegs = ssaop.RegMask{}
+		for _, p := range s.f.Config.RegPairs {
+			s.pairRegs = s.pairRegs.AddReg(ssaop.Register(p.Reg))
+		}
+		for _, p := range s.f.Config.RegPairs {
+			if !s.allocatable.HasReg(ssaop.Register(p.Even)) || !s.allocatable.HasReg(ssaop.Register(p.Odd)) {
+				s.allocatable = s.allocatable.RemoveReg(ssaop.Register(p.Reg))
+			}
+		}
+	} else {
+		s.aliases = nil
+		s.aliased = ssaop.RegMask{}
+		s.pairRegs = ssaop.RegMask{}
+	}
+
 	// Linear scan register allocation can be influenced by the order in which blocks appear.
 	// Decouple the register allocation order from the generated block order.
 	// This also creates an opportunity for experiments to find a better order.
@@ -902,6 +1060,9 @@ func (s *regAllocState) compatRegs(t *types.Type) ssaop.RegMask {
 			return s.f.Config.GpRegMask.Intersect(s.allocatable)
 		}
 	}
+	if t.IsDecimal() && t.Size() == 16 && !s.f.Config.Decimal128RegMask.Empty() {
+		return s.f.Config.Decimal128RegMask.Intersect(s.allocatable)
+	}
 	if t.IsFloat() || t == types.TypeInt128 {
 		if t.Kind() == types.TFLOAT32 && !s.f.Config.Fp32RegMask.Empty() {
 			m = s.f.Config.Fp32RegMask
@@ -931,8 +1092,12 @@ func (s *regAllocState) regspec(v *ssa.Value) ssaop.RegInfo {
 		return ssaop.RegInfo{Outputs: []ssaop.OutputInfo{{Regs: ssa.RegMaskAt(ssaop.Register(reg))}}}
 	}
 	if op == ssaop.OpArgFloatReg {
-		reg := v.Block.Func.Config.FloatParamRegs[v.AuxInt8()]
-		return ssaop.RegInfo{Outputs: []ssaop.OutputInfo{{Regs: ssa.RegMaskAt(ssaop.Register(reg))}}}
+		reg := ssaop.Register(v.Block.Func.Config.FloatParamRegs[v.AuxInt8()])
+		if abi.WholeInPair(v.Type) {
+			// The low word's register, a half of the value's pair register.
+			reg = v.Block.Func.Config.PairContaining(reg)
+		}
+		return ssaop.RegInfo{Outputs: []ssaop.OutputInfo{{Regs: ssa.RegMaskAt(reg)}}}
 	}
 	if op.IsCall() {
 		if ac, ok := v.Aux.(*ssa.AuxCall); ok && ac.RegCache != nil {
@@ -1160,7 +1325,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				a := v.Args[idx]
 				// Some instructions target not-allocatable registers.
 				// They're not suitable for further (phi-function) allocation.
-				m := s.values[a.ID].Regs.Minus(phiUsed).Intersect(s.allocatable)
+				m := s.values[a.ID].Regs.Minus(s.closure(phiUsed)).Intersect(s.allocatable)
 				if !m.Empty() {
 					r := s.pickReg(m)
 					phiUsed = phiUsed.AddReg(r)
@@ -1189,7 +1354,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 					// Pick a free register. At this point some registers used in the predecessor
 					// block may have been deallocated. Those are the ones used for Phis. Exclude
 					// them (and they are not going to be helpful anyway).
-					m := s.compatRegs(a.Type).Minus(s.used).Minus(phiUsed)
+					m := s.freeFor(s.compatRegs(a.Type)).Minus(s.closure(phiUsed))
 					if !m.Empty() && !s.values[a.ID].Rematerializeable && countRegs(s.values[a.ID].Regs) == 1 {
 						r2 := s.pickReg(m)
 						c := p.NewValue1(a.Pos, ssaop.OpCopy, a.Type, s.regs[r].c)
@@ -1216,7 +1381,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				if phiRegs[i] != noRegister {
 					continue
 				}
-				m := s.compatRegs(v.Type).Minus(phiUsed).Minus(s.used)
+				m := s.freeFor(s.compatRegs(v.Type)).Minus(s.closure(phiUsed))
 				// If one of the other inputs of v is in a register, and the register is available,
 				// select this register, which can save some unnecessary copies.
 				for i, pe := range b.Preds {
@@ -1389,12 +1554,12 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 			v := oldSched[i]
 			prefs := desired.remove(v.ID)
 			regspec := s.regspec(v)
-			desired.clobber(regspec.Clobbers)
+			desired.clobber(s.closure(regspec.Clobbers))
 			for _, j := range regspec.Inputs {
 				if countRegs(j.Regs) != 1 {
 					continue
 				}
-				desired.clobber(j.Regs)
+				desired.clobber(s.closure(j.Regs))
 				desired.add(v.Args[j.Idx].ID, s.pickReg(j.Regs))
 			}
 			if ssaop.OpcodeTable[v.Op].ResultInArg0 || v.Op == ssaop.OpAMD64ADDQconst || v.Op == ssaop.OpAMD64ADDLconst || v.Op == ssaop.OpSelect0 {
@@ -1420,6 +1585,9 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 
 		// Process all the non-phi values.
 		for idx, v := range oldSched {
+			if checkEnabled {
+				s.checkRegState()
+			}
 			s.curIdx = nphi + idx
 			tmpReg := noRegister
 			if s.f.Pass.Debug > ssa.RegDebug {
@@ -1520,7 +1688,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				if s.doClobber && v.Op.IsCall() {
 					s.clobberRegs(regspec.Clobbers)
 				}
-				s.freeRegs(regspec.Clobbers)
+				s.freeRegs(s.closure(regspec.Clobbers))
 				b.Values = append(b.Values, v)
 				s.advanceUses(v)
 				continue
@@ -1585,13 +1753,13 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 						continue // already allocated
 					}
 					mask := i.Regs
-					if countRegs(mask) == 1 && !mask.Minus(s.used).Empty() {
+					if countRegs(mask) == 1 && !s.freeFor(mask).Empty() {
 						args[i.Idx] = s.allocValToReg(v.Args[i.Idx], mask, true, v.Pos)
 						// If the input is in other registers that will be clobbered by v,
 						// or the input is dead, free the registers. This may make room
 						// for other inputs.
 						oldregs := s.values[v.Args[i.Idx].ID].Regs
-						if oldregs.Minus(regspec.Clobbers).Empty() || !s.liveAfterCurrentInstruction(v.Args[i.Idx]) {
+						if oldregs.Minus(s.closure(regspec.Clobbers)).Empty() || !s.liveAfterCurrentInstruction(v.Args[i.Idx]) {
 							s.freeRegs(oldregs.Minus(mask).Minus(s.nospill))
 							freed = true
 						}
@@ -1611,11 +1779,11 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				if mask.Intersect(s.values[v.Args[i.Idx].ID].Regs).Empty() {
 					// Need a new register for the input.
 					mask = mask.Intersect(s.allocatable)
-					mask = mask.Minus(s.nospill)
+					mask = mask.Minus(s.closure(s.nospill))
 					// Used desired register if available.
 					if i.Idx < 3 {
 						for _, r := range dinfo[idx].in[i.Idx] {
-							if r != noRegister && mask.Minus(s.used).HasReg(r) {
+							if r != noRegister && s.freeFor(mask).HasReg(r) {
 								// Desired register is allowed and unused.
 								mask = ssa.RegMaskAt(r)
 								break
@@ -1623,8 +1791,8 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 						}
 					}
 					// Avoid registers we're saving for other values.
-					if !mask.Minus(desired.avoid).Empty() {
-						mask = mask.Minus(desired.avoid)
+					if !mask.Minus(s.closure(desired.avoid)).Empty() {
+						mask = mask.Minus(s.closure(desired.avoid))
 					}
 				}
 				if mask.Intersect(s.values[v.Args[i.Idx].ID].Regs).HasReg(s.SPReg) {
@@ -1670,7 +1838,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				// need to make a copy of an input so we have a register we can modify.
 
 				// Possible new registers to copy into.
-				m = s.compatRegs(v.Args[0].Type).Minus(s.used)
+				m = s.freeFor(s.compatRegs(v.Args[0].Type))
 				if m.Empty() {
 					// No free registers.  In this case we'll just clobber
 					// an input and future uses of that input must use a restore.
@@ -1712,8 +1880,8 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				}
 
 				// Avoid future fixed uses if we can.
-				if !m.Minus(desired.avoid).Empty() {
-					m = m.Minus(desired.avoid)
+				if !m.Minus(s.closure(desired.avoid)).Empty() {
+					m = m.Minus(s.closure(desired.avoid))
 				}
 				// Save input 0 to a new register so we can clobber it.
 				c := s.allocValToReg(v.Args[0], m, true, v.Pos)
@@ -1751,7 +1919,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 					continue
 				}
 				// Possible new registers to copy into.
-				m := s.compatRegs(v.Args[i].Type).Minus(s.used)
+				m := s.freeFor(s.compatRegs(v.Args[i].Type))
 				if m.Empty() {
 					// No free registers.  In this case we'll just clobber the
 					// input and future uses of that input must use a restore.
@@ -1776,8 +1944,8 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 						m = m.Minus(out.Regs)
 					}
 				}
-				if !m.Minus(desired.avoid).Minus(s.nospill).Empty() {
-					m = m.Minus(desired.avoid)
+				if !m.Minus(s.closure(desired.avoid)).Minus(s.closure(s.nospill)).Empty() {
+					m = m.Minus(s.closure(desired.avoid))
 				}
 				tmpReg = s.allocReg(m, &tmpVal)
 				s.nospill = s.nospill.AddReg(tmpReg)
@@ -1807,7 +1975,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				// don't clobber inputs.
 				s.clobberRegs(regspec.Clobbers.Minus(s.tmpused).Minus(s.nospill))
 			}
-			s.freeRegs(regspec.Clobbers)
+			s.freeRegs(s.closure(regspec.Clobbers))
 			s.tmpused = s.tmpused.Union(regspec.Clobbers)
 
 			// Pick registers for outputs.
@@ -1824,7 +1992,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 					if out.Regs.Empty() {
 						continue
 					}
-					mask := out.Regs.Intersect(s.allocatable).Minus(used)
+					mask := out.Regs.Intersect(s.allocatable).Minus(s.closure(used))
 					if mask.Empty() {
 						s.f.Fatalf("can't find any output register %s", v.LongString())
 					}
@@ -1843,7 +2011,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 							// Check r0 and r1 for desired output register.
 							found := false
 							for _, r := range dinfo[idx].out {
-								if (r == r0 || r == r1) && mask.Minus(s.used).HasReg(r) {
+								if (r == r0 || r == r1) && s.freeFor(mask).HasReg(r) {
 									mask = ssa.RegMaskAt(r)
 									found = true
 									if r == r1 {
@@ -1860,7 +2028,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 					}
 					if out.Idx == 0 { // desired registers only apply to the first element of a tuple result
 						for _, r := range dinfo[idx].out {
-							if r != noRegister && mask.Minus(s.used).HasReg(r) {
+							if r != noRegister && s.freeFor(mask).HasReg(r) {
 								// Desired register is allowed and unused.
 								mask = ssa.RegMaskAt(r)
 								break
@@ -1870,7 +2038,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 					if out.Idx == 1 {
 						if prefs, ok := desiredSecondReg[v.ID]; ok {
 							for _, r := range prefs {
-								if r != noRegister && mask.Minus(s.used).HasReg(r) {
+								if r != noRegister && s.freeFor(mask).HasReg(r) {
 									// Desired register is allowed and unused.
 									mask = ssa.RegMaskAt(r)
 									break
@@ -1879,8 +2047,8 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 						}
 					}
 					// Avoid registers we're saving for other values.
-					if !mask.Minus(desired.avoid).Minus(s.nospill).Minus(s.used).Empty() {
-						mask = mask.Minus(desired.avoid)
+					if !s.freeFor(mask.Minus(s.closure(desired.avoid)).Minus(s.closure(s.nospill))).Empty() {
+						mask = mask.Minus(s.closure(desired.avoid))
 					}
 					r := s.allocReg(mask, v)
 					if out.Idx > maxOutIdx {
@@ -2050,7 +2218,7 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 				}
 				// Registers we could load v into.
 				// Don't kick out other likely-used values.
-				m := s.compatRegs(v.Type).Minus(likelyUsedRegs)
+				m := s.compatRegs(v.Type).Minus(s.closure(likelyUsedRegs))
 				if m.Empty() {
 					// To many likely-used values to give them all a register.
 					continue
@@ -2069,8 +2237,8 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 						}
 					}
 				}
-				if !m.Minus(desired.avoid).Empty() {
-					m = m.Minus(desired.avoid)
+				if !m.Minus(s.closure(desired.avoid)).Empty() {
+					m = m.Minus(s.closure(desired.avoid))
 				}
 				s.allocValToReg(v, m, false, b.Pos)
 				likelyUsedRegs = likelyUsedRegs.Union(s.values[v.ID].Regs)
@@ -2078,6 +2246,10 @@ func (s *regAllocState) regalloc(f *ssa.Func) {
 		}
 	badloop:
 		;
+
+		if checkEnabled {
+			s.checkRegState()
+		}
 
 		// Save end-of-block register state.
 		// First count how many, this cuts allocations in half.
@@ -2375,6 +2547,9 @@ func (s *regAllocState) shuffle(stacklive [][]ssa.ID) {
 				e.p = p
 				e.setup(i, s.endRegs[p.ID], s.startRegs[b.ID], stacklive[p.ID])
 				e.process()
+				if checkEnabled {
+					e.check()
+				}
 			}
 		}
 	}
@@ -2905,15 +3080,39 @@ func (e *edgeState) process() {
 		// Copy any cycle location to a temp register. This duplicates
 		// one of the cycle entries, allowing the just duplicated value
 		// to be overwritten and the cycle to proceed.
+		//
+		// With registers that share storage, the destination may
+		// itself be empty while a register sharing its storage holds
+		// the value that blocks it: copy that value instead. The copy
+		// must not go to a register sharing storage with the
+		// destination, or writing the destination would destroy it.
+		// Nor may it overwrite another copy of any value held there:
+		// with two blockers, copying one over the spare copy of the
+		// other would only trade which one blocks, forever.
 		d := dsts[0]
-		loc := d.loc
+		loc := e.blocker(d.loc)
 		vid := e.contents[loc].vid
 		c := e.contents[loc].c
-		r := e.findRegFor(c.Type)
+		var avoid ssaop.RegMask
+		if r, ok := d.loc.(*ssabase.Register); ok && e.s.aliases != nil {
+			var keep ssaop.RegMask
+			conf := e.s.closure(ssa.RegMaskAt(ssaop.Register(r.Num)))
+			for o := conf.Intersect(e.usedRegs); !o.Empty(); {
+				x := o.PickReg()
+				o = o.RemoveReg(x)
+				for _, w := range e.cache[e.contents[&e.s.registers[x]].vid] {
+					if h, ok := e.s.f.GetHome(w.ID).(*ssabase.Register); ok {
+						keep = keep.AddReg(ssaop.Register(h.Num))
+					}
+				}
+			}
+			avoid = e.s.aliases[r.Num].Union(e.s.closure(keep))
+		}
+		r := e.findRegFor(c.Type, avoid)
 		if e.s.f.Pass.Debug > ssa.RegDebug {
 			fmt.Printf("breaking cycle with v%d in %s:%s\n", vid, loc, c)
 		}
-		e.erase(r)
+		e.eraseConflicts(r)
 		pos := d.pos.WithNotStmt()
 		if _, isReg := loc.(*ssabase.Register); isReg {
 			c = e.p.NewValue1(pos, ssaop.OpCopy, c.Type, c)
@@ -2953,6 +3152,11 @@ func (e *edgeState) processDest(loc ssa.Location, vid ssa.ID, splice **ssa.Value
 	if len(e.cache[occupant.vid]) == 1 && !e.s.values[occupant.vid].Rematerializeable && !ssaop.OpcodeTable[e.s.orig[occupant.vid].Op].FixedReg {
 		// We can't overwrite the last copy
 		// of a value that needs to survive.
+		return false
+	}
+	if e.blockedByAlias(loc) {
+		// Writing loc would destroy the last copy of a value in a
+		// register that shares its storage.
 		return false
 	}
 
@@ -2999,7 +3203,7 @@ func (e *edgeState) processDest(loc ssa.Location, vid ssa.ID, splice **ssa.Value
 	// Erasing the destination early means R0 will not
 	// be chosen as the temp register, as it will then
 	// be the last copy of v.
-	e.erase(loc)
+	e.eraseConflicts(loc)
 	var x *ssa.Value
 	if c == nil || e.s.values[vid].Rematerializeable {
 		if !e.s.values[vid].Rematerializeable {
@@ -3019,8 +3223,8 @@ func (e *edgeState) processDest(loc ssa.Location, vid ssa.ID, splice **ssa.Value
 				} else {
 					// We need a tmp register
 					x = v.CopyInto(e.p)
-					r := e.findRegFor(x.Type)
-					e.erase(r)
+					r := e.findRegFor(x.Type, ssaop.RegMask{})
+					e.eraseConflicts(r)
 					// Rematerialize to the tmp register
 					e.set(r, vid, x, false, pos)
 					// Copy from tmp to the desired register
@@ -3032,8 +3236,8 @@ func (e *edgeState) processDest(loc ssa.Location, vid ssa.ID, splice **ssa.Value
 		} else {
 			// Rematerialize into stack slot. Need a free
 			// register to accomplish this.
-			r := e.findRegFor(v.Type)
-			e.erase(r)
+			r := e.findRegFor(v.Type, ssaop.RegMask{})
+			e.eraseConflicts(r)
 			x = v.CopyIntoWithXPos(e.p, pos)
 			e.set(r, vid, x, false, pos)
 			// Make sure we spill with the size of the slot, not the
@@ -3055,8 +3259,8 @@ func (e *edgeState) processDest(loc ssa.Location, vid ssa.ID, splice **ssa.Value
 				x = e.p.NewValue1(pos, ssaop.OpLoadReg, c.Type, c)
 			} else {
 				// mem->mem. Use temp register.
-				r := e.findRegFor(c.Type)
-				e.erase(r)
+				r := e.findRegFor(c.Type, ssaop.RegMask{})
+				e.eraseConflicts(r)
 				t := e.p.NewValue1(pos, ssaop.OpLoadReg, c.Type, c)
 				e.set(r, vid, t, false, pos)
 				x = e.p.NewValue1(pos, ssaop.OpStoreReg, loc.(ssa.LocalSlot).Type, t)
@@ -3095,6 +3299,10 @@ func (e *edgeState) set(loc ssa.Location, vid ssa.ID, c *ssa.Value, final bool, 
 	if r, ok := loc.(*ssabase.Register); ok {
 		if e.usedRegs.HasReg(ssaop.Register(r.Num)) {
 			e.s.f.Fatalf("%v is already set (v%d/%v)", r, vid, c)
+		}
+		if e.s.aliases != nil && !e.s.aliases[r.Num].Intersect(e.usedRegs).Empty() {
+			a := e.s.aliases[r.Num].Intersect(e.usedRegs).PickReg()
+			e.s.f.Fatalf("%v shares storage with %v, which is set (v%d/%v)", r, &e.s.registers[a], vid, c)
 		}
 		e.usedRegs = e.usedRegs.AddReg(ssaop.Register(r.Num))
 		if final {
@@ -3173,10 +3381,131 @@ func (e *edgeState) erase(loc ssa.Location) {
 	}
 }
 
+// check verifies the edge state after process: every destination holds
+// its value; the register masks agree with contents and the cache; and
+// no two registers that share storage both hold a value.
+func (e *edgeState) check() {
+	f := e.s.f
+	for _, d := range e.destinations {
+		if got := e.contents[d.loc]; got.c == nil || got.vid != d.vid {
+			f.Fatalf("edge %s->%s: %v holds v%d, want v%d", e.p, e.b, d.loc, got.vid, d.vid)
+		}
+	}
+	var used, unique ssaop.RegMask
+	for loc, cr := range e.contents {
+		r, ok := loc.(*ssabase.Register)
+		if !ok || cr.c == nil {
+			continue
+		}
+		if f.GetHome(cr.c.ID) != loc || !slices.Contains(e.cache[cr.vid], cr.c) {
+			f.Fatalf("edge %s->%s: %v holds stale %s", e.p, e.b, loc, cr.c)
+		}
+		used = used.AddReg(ssaop.Register(r.Num))
+		if len(e.cache[cr.vid]) == 1 {
+			unique = unique.AddReg(ssaop.Register(r.Num))
+		}
+	}
+	if used != e.usedRegs {
+		f.Fatalf("edge %s->%s: usedRegs %s, contents %s", e.p, e.b, e.s.RegMaskString(e.usedRegs), e.s.RegMaskString(used))
+	}
+	if unique != e.uniqueRegs {
+		f.Fatalf("edge %s->%s: uniqueRegs %s, cache %s", e.p, e.b, e.s.RegMaskString(e.uniqueRegs), e.s.RegMaskString(unique))
+	}
+	if e.s.aliases != nil {
+		for m := used; !m.Empty(); {
+			r := m.PickReg()
+			m = m.RemoveReg(r)
+			if a := e.s.aliases[r].Intersect(used); !a.Empty() {
+				f.Fatalf("edge %s->%s: %s and %s share storage and both hold a value", e.p, e.b, &e.s.registers[r], &e.s.registers[a.PickReg()])
+			}
+		}
+	}
+}
+
+// eraseConflicts removes any user of loc and, if loc is a register, of
+// every register that shares its storage: what is about to be written
+// to loc destroys them all.
+func (e *edgeState) eraseConflicts(loc ssa.Location) {
+	e.erase(loc)
+	r, ok := loc.(*ssabase.Register)
+	if !ok || e.s.aliases == nil {
+		return
+	}
+	for m := e.s.aliases[r.Num]; !m.Empty(); {
+		a := m.PickReg()
+		m = m.RemoveReg(a)
+		e.erase(&e.s.registers[a])
+		delete(e.contents, &e.s.registers[a])
+	}
+}
+
+// onlyIn reports whether every copy of value vid is in a register in m.
+func (e *edgeState) onlyIn(vid ssa.ID, m ssaop.RegMask) bool {
+	for _, c := range e.cache[vid] {
+		if r, ok := e.s.f.GetHome(c.ID).(*ssabase.Register); !ok || !m.HasReg(ssaop.Register(r.Num)) {
+			return false
+		}
+	}
+	return true
+}
+
+// lost reports whether value vid would be gone, with no copy left to
+// move from, if the registers in m were written. A rematerializeable
+// or fixed-register value is never lost.
+func (e *edgeState) lost(vid ssa.ID, m ssaop.RegMask) bool {
+	if e.s.values[vid].Rematerializeable || ssaop.OpcodeTable[e.s.orig[vid].Op].FixedReg {
+		return false
+	}
+	return e.onlyIn(vid, m)
+}
+
+// blockedByAlias reports whether writing register loc would lose a
+// value held in a register that shares its storage (see lost).
+func (e *edgeState) blockedByAlias(loc ssa.Location) bool {
+	r, ok := loc.(*ssabase.Register)
+	if !ok || e.s.aliases == nil {
+		return false
+	}
+	conf := e.s.closure(ssa.RegMaskAt(ssaop.Register(r.Num)))
+	for m := e.s.aliases[r.Num].Intersect(e.usedRegs); !m.Empty(); {
+		a := m.PickReg()
+		m = m.RemoveReg(a)
+		if e.lost(e.contents[&e.s.registers[a]].vid, conf) {
+			return true
+		}
+	}
+	return false
+}
+
+// blocker returns the location whose value keeps the destination loc
+// from being written: loc itself, or a register sharing its storage.
+func (e *edgeState) blocker(loc ssa.Location) ssa.Location {
+	if e.contents[loc].c != nil || e.s.aliases == nil {
+		return loc
+	}
+	r := loc.(*ssabase.Register)
+	conf := e.s.closure(ssa.RegMaskAt(ssaop.Register(r.Num)))
+	for m := e.s.aliases[r.Num].Intersect(e.usedRegs); !m.Empty(); {
+		a := m.PickReg()
+		m = m.RemoveReg(a)
+		if l := &e.s.registers[a]; e.lost(e.contents[l].vid, conf) {
+			return l
+		}
+	}
+	e.s.f.Fatalf("no value blocks %v on edge %s->%s", loc, e.p, e.b)
+	return nil
+}
+
 // findRegFor finds a register we can use to make a temp copy of type typ.
-func (e *edgeState) findRegFor(typ *types.Type) ssa.Location {
+// It does not return a register in avoid.
+func (e *edgeState) findRegFor(typ *types.Type, avoid ssaop.RegMask) ssa.Location {
 	// Which registers are possibilities.
-	m := e.s.compatRegs(typ)
+	m := e.s.compatRegs(typ).Minus(avoid)
+	if e.s.aliases != nil && !m.Union(e.usedRegs).Intersect(e.s.pairRegs).Empty() {
+		// A pair register is a candidate or holds a value, so taking
+		// a register may write more than one.
+		return e.findRegForAliased(m)
+	}
 
 	// Pick a register. In priority order:
 	// 1) an unused register
@@ -3233,6 +3562,79 @@ func (e *edgeState) findRegFor(typ *types.Type) ssa.Location {
 	}
 	e.s.f.Fatalf("can't find empty register on edge %s->%s", e.p, e.b)
 	return nil
+}
+
+// findRegForAliased is findRegFor, among the registers in m, where
+// registers share storage. Taking a register r writes every register in
+// conflicts(r), so findRegFor's preferences apply to all their occupants:
+// in priority order, r whose conflicts are
+//  1. all unused;
+//  2. holding no value only there (only copies) and no final value;
+//  3. holding no value only there;
+//  4. holding only copies that are rematerializeable (none lost);
+//  5. otherwise holding the fewest values that would be lost; those are
+//     spilled to new stack slots first.
+func (e *edgeState) findRegForAliased(m ssaop.RegMask) ssa.Location {
+	if x := m.Minus(e.s.closure(e.usedRegs)); !x.Empty() {
+		return &e.s.registers[e.s.pickReg(x)]
+	}
+	var notOnly, notOnlyNotFinal, noneLost ssaop.RegMask
+	best, bestLost := noRegister, math.MaxInt
+	for t := m; !t.Empty(); {
+		r := t.PickReg()
+		t = t.RemoveReg(r)
+		conf := e.s.closure(ssa.RegMaskAt(r))
+		only, lost := 0, 0
+		for o := conf.Intersect(e.usedRegs); !o.Empty(); {
+			x := o.PickReg()
+			o = o.RemoveReg(x)
+			vid := e.contents[&e.s.registers[x]].vid
+			if e.onlyIn(vid, conf) {
+				only++
+			}
+			if e.lost(vid, conf) {
+				lost++
+			}
+		}
+		if only == 0 {
+			notOnly = notOnly.AddReg(r)
+			if conf.Intersect(e.finalRegs).Empty() {
+				notOnlyNotFinal = notOnlyNotFinal.AddReg(r)
+			}
+		}
+		if lost == 0 {
+			noneLost = noneLost.AddReg(r)
+		}
+		if lost < bestLost {
+			best, bestLost = r, lost
+		}
+	}
+	for _, x := range []ssaop.RegMask{notOnlyNotFinal, notOnly, noneLost} {
+		if !x.Empty() {
+			return &e.s.registers[e.s.pickReg(x)]
+		}
+	}
+	if best == noRegister {
+		e.s.f.Fatalf("can't find empty register on edge %s->%s", e.p, e.b)
+	}
+	// Spill the values that taking best would lose.
+	conf := e.s.closure(ssa.RegMaskAt(best))
+	for o := conf.Intersect(e.usedRegs); !o.Empty(); {
+		x := o.PickReg()
+		o = o.RemoveReg(x)
+		cr := e.contents[&e.s.registers[x]]
+		if !e.lost(cr.vid, conf) {
+			continue
+		}
+		c := cr.c
+		st := e.p.NewValue1(c.Pos, ssaop.OpStoreReg, c.Type, c)
+		t := ssa.LocalSlot{N: e.s.f.NewLocal(c.Pos, c.Type), Type: c.Type}
+		e.set(t, cr.vid, st, false, c.Pos)
+		if e.s.f.Pass.Debug > ssa.RegDebug {
+			fmt.Printf("  SPILL %s->%s %s\n", &e.s.registers[x], t, st.LongString())
+		}
+	}
+	return &e.s.registers[best]
 }
 
 type liveInfo struct {
@@ -3595,13 +3997,13 @@ func (s *regAllocState) computeDesired() {
 				prefs := desired.remove(v.ID)
 				regspec := s.regspec(v)
 				// Cancel desired registers if they get clobbered.
-				desired.clobber(regspec.Clobbers)
+				desired.clobber(s.closure(regspec.Clobbers))
 				// Update desired registers if there are any fixed register inputs.
 				for _, j := range regspec.Inputs {
 					if countRegs(j.Regs) != 1 {
 						continue
 					}
-					desired.clobber(j.Regs)
+					desired.clobber(s.closure(j.Regs))
 					desired.add(v.Args[j.Idx].ID, s.pickReg(j.Regs))
 				}
 				// Set desired register of input 0 if this is a 2-operand instruction.
