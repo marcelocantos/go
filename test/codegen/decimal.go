@@ -378,6 +378,26 @@ func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal1
 	return decimal.Quantize(x, 0.01, d)
 }
 
+// A constant direction that reaches Quantize through an inlined function,
+// read after a branch, is not yet a constant when the call is lowered; it
+// folds into the instruction's own RMC afterwards, with no FPSCR write.
+func quantizeChecked(x, y decimal128, d decimal.RoundingDirection) decimal128 {
+	if y != y {
+		return y
+	}
+	return decimal.Quantize(x, y, d)
+}
+
+func QuantizeInlinedDirection128(x, y decimal128) decimal128 {
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"MTFSF"
+	return quantizeChecked(x, y, decimal.RoundTiesToEven)
+}
+
+func QuantizeInlinedCeiling128(x, y decimal128) decimal128 {
+	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" -"MTFSF F"
+	return quantizeChecked(x, y, decimal.RoundTowardPositive)
+}
+
 // On linux/ppc64le the sign operations on a decimal128 are the
 // Floating-Point Move instructions on its high word.
 func Abs128(x decimal128) decimal128 {

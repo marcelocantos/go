@@ -724,6 +724,16 @@
 (DPDNative128 (DPDMemory128 x)) => x
 (DPDMemory128 (DPDNative128 x)) => x
 
+// A rounding direction that was not a constant when the call was lowered
+// (one passed through an inlined function, read in a later block) and has
+// folded to one since: the instruction's own rounding control where it
+// has the direction, DRN set around the one instruction otherwise. The
+// operand is DRN shifted left 32 (see dpdRounding).
+(DPDQuantizeVarDRN128 (Const64 [c]) x y) && c == 0b000<<32 => (DPDQuantize128 [0b00] x y)
+(DPDQuantizeVarDRN128 (Const64 [c]) x y) && c == 0b001<<32 => (DPDQuantize128 [0b01] x y)
+(DPDQuantizeVarDRN128 (Const64 [c]) x y) && c == 0b100<<32 => (DPDQuantize128 [0b10] x y)
+(DPDQuantizeVarDRN128 (Const64 [c]) x y) && c&(1<<32-1) == 0 && uint64(c)>>32 < 8 => (DPDQuantizeDRN128 [int8(c>>32)] x y)
+
 // -^x == x+1
 (Neg(64|32|16|8) <t> (Com(64|32|16|8) x)) => (Add(64|32|16|8) (Const(64|32|16|8) <t> [1]) x)
 
