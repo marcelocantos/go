@@ -203,7 +203,8 @@ func appendShortDecimal(dst []byte, x bid.Uint128) []byte {
 // appendFixed128 is appendDecimal for 'f' at a precision of 0 or more, a
 // call of its own at the end of appendDecimal so that the full-precision
 // path, which nearly every call takes, neither tests for it nor keeps
-// anything across it. See quantizeFixed.
+// anything across it. The value is quantized to 10^-prec, rounded ties to
+// even, and laid out at full precision, which has exactly prec places.
 func appendFixed128(dst []byte, d decimal128, prec int) []byte {
 	if q, ok := quantizeFixed(d, prec); ok {
 		x := decimalWords(q)
@@ -216,33 +217,29 @@ func appendFixed128(dst []byte, d decimal128, prec int) []byte {
 }
 
 // quantizeFixed returns d quantized to 10^-prec, rounded ties to even, and
-// true: the fixed form of d at precision prec is the fixed form of that
-// value at full precision, which has exactly prec places. Rounding to a
-// number of places is what Quantize does, so formatting does no rounding
-// of its own; where decimal128 has a hardware quantize, it is that. For a
-// d that cannot have that quantum (an infinity, a NaN, or one whose
-// coefficient would need more than 34 digits for it) it returns false:
-// those need no rounding, only zeros after the digits, which the general
-// fixed form appends.
+// true. For a d that cannot have that quantum (an infinity, a NaN, or one
+// whose coefficient would need more than 34 digits for it) it returns
+// false: those need no rounding, only zeros after the digits, which the
+// general fixed form appends.
 func quantizeFixed(d decimal128, prec int) (decimal128, bool) {
 	if prec > -bid.MinExp128 {
 		return d, false // 10^-prec is not a decimal128; d has fewer places
 	}
-	q := decimal.Quantize(d, fixedQuantum(prec))
+	q := decimal.Quantize(d, quantum(-prec))
 	return q, !decimal.IsNaN(q)
 }
 
-// fixedQuantum returns a decimal128 with the exponent -prec, for prec in
-// [0, 6176], built in the native encoding: 1E-prec in UBD, and 0E-prec in
-// DPD, whose words are its biased exponent's two leading bits in the
+// quantum returns a decimal128 with the exponent exp, in [bid.MinExp128,
+// bid.MaxExp128], built in the native encoding: 1Eexp in UBD, and 0Eexp
+// in DPD, whose words are its biased exponent's two leading bits in the
 // combination field and the other twelve in the exponent continuation,
 // with a zero coefficient and so always canonical.
-func fixedQuantum(prec int) decimal128 {
+func quantum(exp int) decimal128 {
 	if bid.NativeDPD {
-		e := uint64(bid.Bias128 - prec)
+		e := uint64(exp + bid.Bias128)
 		return decimal.FromBits128((e>>12<<61|e&0xfff<<46)^bid.NativeZero128Hi, 0)
 	}
-	return decimal.UBD128frombits(uint64(-prec)<<bid.UBDExpShift, 1)
+	return decimal.UBD128frombits(uint64(exp)<<bid.UBDExpShift, 1)
 }
 
 // appendDecimalRest is appendDecimal past its short path, for a format
@@ -544,11 +541,19 @@ func (v *finite) round(x bid.Uint128, format byte, prec int) {
 		return
 	}
 
-	// Quantize works on the encoding. The value has the exponent v.exp,
-	// which may put the quantum out of the format's range (the exponent of
-	// a decimal with 34 digits is 6111 at most; the quantum may be 6144),
-	// so quantize the coefficient alone, at exponent zero, and put the
-	// exponent back afterwards.
+	// Round the value with Quantize to the exponent of the last digit kept
+	// (a hardware quantize where decimal128 has one) and take the digits
+	// of the result. A quantum above the largest exponent (the exponent of
+	// a decimal with 34 digits is 6111 at most; the quantum may be 6144)
+	// is not a decimal128: then quantize the coefficient alone, at
+	// exponent zero, and put the exponent back afterwards.
+	if exp <= bid.MaxExp128 {
+		r := decimal.Quantize(decimal.UBD128frombits(x.Hi, x.Lo), quantum(exp))
+		_, _, n, qexp := unpackDigitsDecimal(v.digs, decimalWords(r))
+		v.n, v.exp = n, qexp
+		v.trimCarry(keep)
+		return
+	}
 	_, neg, coeff, _ := unpackDecimal(x)
 	// The sign and the coefficient at exponent zero, and the quantum's
 	// exponent, are UBD fields; nothing packs.
@@ -562,9 +567,14 @@ func (v *finite) round(x bid.Uint128, format byte, prec int) {
 	_, _, n, qexp := unpackDigitsDecimal(v.digs, q)
 	v.n = n
 	v.exp += qexp
+	v.trimCarry(keep)
+}
+
+// trimCarry drops the extra zero a carry gives (9.99 to 10.0) when more
+// than keep significant digits are left, keeping the leading digits
+// right-aligned; keep is -1 for 'f', which keeps them all.
+func (v *finite) trimCarry(keep int) {
 	if keep > 0 && v.n > keep {
-		// A carry made 9.99 into 10.0. The extra digit is a zero.
-		// Keep the leading digits right-aligned after dropping that zero.
 		copy(v.digs[len(v.digs)-keep:], v.digs[len(v.digs)-v.n:len(v.digs)-v.n+keep])
 		v.exp += v.n - keep
 		v.n = keep
