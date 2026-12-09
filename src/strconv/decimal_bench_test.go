@@ -14,7 +14,7 @@ import (
 // BenchmarkAppendDecimal128 appends decimal128 values at full precision
 // into a buffer with room: short values, which every target formats from
 // the coefficient in a register, among them the fixed form below one at
-// eight places or more, and long values of ten digits or more, in the
+// eight places or more, and long values of nine digits or more, in the
 // canonical form ('g') and the fixed form ('f'). A target that stores
 // decimal128 as DPD formats both from the encoding's BCD.
 func BenchmarkAppendDecimal128(b *testing.B) {
@@ -27,6 +27,8 @@ func BenchmarkAppendDecimal128(b *testing.B) {
 		{"Short/f", decimal128(339.78), 'f'},
 		{"ShortInt/g", decimal128(33909), 'g'},
 		{"ShortFixed9/f", decimal128(0.000001234), 'f'},
+		{"Digits9/g", decimal128(1234.56789), 'g'},
+		{"Digits9/f", decimal128(1234.56789), 'f'},
 		{"Digits11/g", decimal128(123456789.01), 'g'},
 		{"Digits11/f", decimal128(123456789.01), 'f'},
 		{"Digits16/g", decimal128(1234567890.123456), 'g'},

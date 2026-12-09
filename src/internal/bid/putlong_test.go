@@ -63,7 +63,7 @@ func TestLong128(t *testing.T) {
 		if got := bid.IsLong128(x); got != want {
 			t.Fatalf("IsLong128(%s) = %t, want %t", hex128(x), got, want)
 		}
-		checkDPDLong(t, x, want && v.coeff.Cmp(pow(9)) >= 0)
+		checkDPDLong(t, x, want)
 		if !want {
 			return
 		}

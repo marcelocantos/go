@@ -97,13 +97,10 @@ func PutLongFixed128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
 // the zero mask (decimal.DPD128bits): on a target where decimal128 is stored
 // as DPD (NativeDPD), strconv formats the long values from it with no
 // conversion to UBD. It writes the form of a finite x whose coefficient
-// has ten digits or more and returns its length; for any other x it writes
-// nothing and returns 0, and the caller formats it another way. The
-// coefficients of nine digits, which PutLong128 also takes, are left to
-// the caller: telling them from those of eight needs the digits, while
-// ten from nine is a test of the declets' bits.
+// has nine digits or more and returns its length; for any other x it
+// writes nothing and returns 0, and the caller formats it another way.
 func DPDPutLong128(buf *[LongLen128]byte, x Uint128) int {
-	if DPDUnderTenDigits128(x) {
+	if dpdUnderNineDigits128(x) {
 		return 0
 	}
 	return dpdPutLong128(buf, x, false)
@@ -112,25 +109,33 @@ func DPDPutLong128(buf *[LongLen128]byte, x Uint128) int {
 // DPDPutLongFixed128 is PutLongFixed128 for x given as its DPD encoding,
 // as DPDPutLong128 is PutLong128: it returns 0 for what either refuses.
 func DPDPutLongFixed128(buf *[LongLen128]byte, x Uint128) int {
-	if DPDUnderTenDigits128(x) {
+	if dpdUnderNineDigits128(x) {
 		return 0
 	}
 	return dpdPutLong128(buf, x, true)
+}
+
+// dpdUnderNineDigits128 reports whether x is finite with a coefficient of
+// eight digits or fewer: under ten digits, and the high digit of the third
+// declet, the ninth, zero. It is a test of the bits and a table, before
+// any DFP instruction.
+func dpdUnderNineDigits128(x Uint128) bool {
+	return DPDUnderTenDigits128(x) && dpd2bin[x.Lo>>20&dpdDecletMask] < 100
 }
 
 // DPDUnderTenDigits128 reports whether x is finite with a coefficient of
 // nine digits or fewer: its leading digit is zero, which the combination
 // field gives as 000 in its low three bits under leading bits other than
 // 11, and so is every declet above the third. It is the test that sends
-// the short values on before DPDPutLong128 calls anything, and before
-// strconv calls DPDPutLong128: they are most of what is formatted. An infinity or a NaN, with leading bits 11, is
-// not under ten digits here; dpdPutLong128 refuses it.
+// the short values on in strconv before it calls anything: they are most
+// of what is formatted. An infinity or a NaN, with leading bits 11, is not
+// under ten digits here; dpdPutLong128 refuses it.
 func DPDUnderTenDigits128(x Uint128) bool {
 	return x.Hi&(7<<dpdCombShift|dpdTrailingMask128Hi) == 0 && x.Hi>>(dpdCombShift+3)&3 != 3 && x.Lo>>30 == 0
 }
 
 // dpdPutLong128 is DPDPutLong128, and DPDPutLongFixed128 when fixed, for
-// an x that DPDUnderTenDigits128 refuses. Where decimal128 is not stored
+// an x that dpdUnderNineDigits128 refuses. Where decimal128 is not stored
 // as DPD it converts x to UBD and formats that with putLong128, which only
 // its tests do. Where it is (NativeDPD), it is putLong128 with the DPD
 // form of the generator: it decodes the declets to BCD (DFP Decode DPD To

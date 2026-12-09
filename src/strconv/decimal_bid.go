@@ -57,13 +57,13 @@ func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
 			// Where decimal128 is stored as DPD, the short and the long
 			// values are formatted from the BCD of its declets, with no
 			// conversion to UBD.
-			if x := dpdWords(d); bid.DPDUnderTenDigits128(x) {
-				if fmt != 'e' && fmt != 'E' {
-					if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
-						return shortString(sign, frac, c, true)
-					}
+			x := dpdWords(d)
+			if fmt != 'e' && fmt != 'E' && bid.DPDUnderTenDigits128(x) {
+				if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
+					return shortString(sign, frac, c, true)
 				}
-			} else if fmt == 'g' || fmt == 'f' {
+			}
+			if fmt == 'g' || fmt == 'f' {
 				if n := putDPDLong((*[bid.LongLen128]byte)(buf[:]), x, fmt); n > 0 {
 					return string(buf[:n])
 				}
@@ -94,7 +94,8 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 		// are formatted from the BCD of its declets, with no conversion to
 		// UBD: the short values as below, the long ones as appendDecimalRest
 		// does.
-		if x := dpdWords(d); bid.DPDUnderTenDigits128(x) {
+		x := dpdWords(d)
+		if bid.DPDUnderTenDigits128(x) {
 			if i := len(dst); cap(dst)-i >= bid.ShortLen128 {
 				if sign, frac, c, ok := bid.DPDShortParts128(x, fmt == 'f'); ok {
 					out := (*[bid.ShortLen128]byte)(dst[i : i+bid.ShortLen128])
@@ -109,7 +110,8 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 					return dst[:i+bid.DPDPutShort128(out, sign, frac, c)]
 				}
 			}
-		} else if fmt != 'G' {
+		}
+		if fmt != 'G' {
 			if i := len(dst); cap(dst)-i >= bid.LongLen128 {
 				if n := putDPDLong((*[bid.LongLen128]byte)(dst[i:i+bid.LongLen128]), x, fmt); n > 0 {
 					return dst[:i+n]
@@ -283,14 +285,12 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte, prec int) []byte {
 }
 
 // putDPDLong writes the form of x, the DPD encoding of a decimal128
-// (dpdWords) that bid.DPDUnderTenDigits128 refuses, for fmt, 'g' or 'f',
-// at full precision where decimal128 is stored as DPD (bid.NativeDPD),
-// with no conversion to UBD, and returns its length: the long values of
-// ten digits or more, as bid.DPDPutLong128 and bid.DPDPutLongFixed128
-// take them. For any other x it writes nothing and returns 0, and the
-// caller formats it from its UBD words. The callers make the test of the
-// digits first, inline, so that the short values, most of what is
-// formatted, make no call here.
+// (dpdWords), for fmt, 'g' or 'f', at full precision where decimal128 is
+// stored as DPD (bid.NativeDPD), with no conversion to UBD, and returns
+// its length: the long values of nine digits or more, as bid.DPDPutLong128
+// and bid.DPDPutLongFixed128 take them. For any other x it writes nothing
+// and returns 0, and the caller formats it from its UBD words. The callers
+// format the short values first, inline, most of what is formatted.
 func putDPDLong(out *[bid.LongLen128]byte, x bid.Uint128, fmt byte) int {
 	if fmt == 'g' {
 		return bid.DPDPutLong128(out, x)
