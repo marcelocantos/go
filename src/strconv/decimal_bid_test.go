@@ -243,6 +243,26 @@ func init() {
 		dtoa128Test{mustParseD128("5e-4"), 'f', 3, "0.000"},
 		dtoa128Test{mustParseD128("5.1e-4"), 'f', 3, "0.001"},
 	)
+
+	// 'f' at a precision quantizes first. A value that cannot take the
+	// quantum, a 34-digit coefficient or a precision past 6176 places,
+	// keeps its digits and gains zeros.
+	dtoa128Tests = append(dtoa128Tests,
+		dtoa128Test{mustParseD128("1234567890123456789012345678901234"), 'f', 2, "1234567890123456789012345678901234.00"},
+		dtoa128Test{mustParseD128("1.234567890123456789012345678901234"), 'f', 34, "1.2345678901234567890123456789012340"},
+		dtoa128Test{mustParseD128("1.234567890123456789012345678901234"), 'f', 33, "1.234567890123456789012345678901234"},
+		dtoa128Test{mustParseD128("1.234567890123456789012345678901235"), 'f', 32, "1.23456789012345678901234567890124"},
+		dtoa128Test{mustParseD128("9.995"), 'f', 2, "10.00"},
+		dtoa128Test{mustParseD128("-9.995"), 'f', 2, "-10.00"},
+		dtoa128Test{mustParseD128("-0.004"), 'f', 2, "-0.00"},
+		dtoa128Test{mustParseD128("-0E+5"), 'f', 1, "-0.0"},
+		dtoa128Test{mustParseD128("1E+5"), 'f', 0, "100000"},
+		dtoa128Test{mustParseD128("1.5"), 'f', 0, "2"},
+		dtoa128Test{mustParseD128("2.5"), 'f', 0, "2"},
+		dtoa128Test{mustParseD128("12345678.9"), 'f', 3, "12345678.900"},
+		dtoa128Test{mustParseD128("1e-6176"), 'f', 6176, "0." + strings.Repeat("0", 6175) + "1"},
+		dtoa128Test{mustParseD128("1e-6176"), 'f', 6177, "0." + strings.Repeat("0", 6175) + "10"},
+	)
 }
 
 func TestFormatDecimal128(t *testing.T) {

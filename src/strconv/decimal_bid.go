@@ -43,6 +43,11 @@ import (
 //
 //go:linkname formatDecimal
 func formatDecimal(d decimal128, fmt byte, prec int, bitSize int) string {
+	if prec >= 0 && fmt == 'f' {
+		if q, ok := quantizeFixed(d, prec); ok {
+			d, prec = q, -1
+		}
+	}
 	// The canonical form fits on the stack. Explicit fixed-point formats
 	// and large precisions may grow past this buffer through append.
 	var buf [bid.MaxLen128]byte
@@ -168,7 +173,63 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 		}
 		return dst[:i+bid.PutShort128(out, sign, frac, x.Lo)]
 	}
+	if fmt == 'f' && prec >= 0 {
+		return appendFixed128(dst, d, prec)
+	}
 	return appendDecimalRest(dst, x, fmt, prec)
+}
+
+// appendShortDecimal is a copy of appendDecimal's short path, for the
+// words x of a short value with room for bid.ShortLen128 bytes in dst,
+// for appendFixed128. appendDecimal keeps its own inline: as a call it
+// costs the short path about 7% on arm64.
+func appendShortDecimal(dst []byte, x bid.Uint128) []byte {
+	i := len(dst)
+	sign, frac := shortParts(x)
+	out := (*[bid.ShortLen128]byte)(dst[i : i+bid.ShortLen128])
+	if frac >= 8 {
+		// The fixed form below one at 8 to 13 places (FixedForm128):
+		// '-' first, then the head and the tail, inside the result.
+		head, tail, total := bid.FixedForm128(frac, x.Lo)
+		p := unsafe.Pointer(out)
+		*(*byte)(p) = '-'
+		put8(p, sign, head)
+		put8(p, sign+total-8, tail)
+		return dst[:i+int(sign+total)]
+	}
+	return dst[:i+bid.PutShort128(out, sign, frac, x.Lo)]
+}
+
+// appendFixed128 is appendDecimal for 'f' at a precision of 0 or more, a
+// call of its own at the end of appendDecimal so that the full-precision
+// path, which nearly every call takes, neither tests for it nor keeps
+// anything across it. See quantizeFixed.
+func appendFixed128(dst []byte, d decimal128, prec int) []byte {
+	if q, ok := quantizeFixed(d, prec); ok {
+		x := decimalWords(q)
+		if (isShortDecimal(x) || isShortFixedDecimal(x)) && cap(dst)-len(dst) >= bid.ShortLen128 {
+			return appendShortDecimal(dst, x)
+		}
+		return appendDecimalRest(dst, x, 'f', -1)
+	}
+	return appendDecimalRest(dst, decimalWords(d), 'f', prec)
+}
+
+// quantizeFixed returns d quantized to 10^-prec, rounded ties to even, and
+// true: the fixed form of d at precision prec is the fixed form of that
+// value at full precision, which has exactly prec places. Rounding to a
+// number of places is what Quantize does, so formatting does no rounding
+// of its own; where decimal128 has a hardware quantize, it is that. For a
+// d that cannot have that quantum (an infinity, a NaN, or one whose
+// coefficient would need more than 34 digits for it) it returns false:
+// those need no rounding, only zeros after the digits, which the general
+// fixed form appends.
+func quantizeFixed(d decimal128, prec int) (decimal128, bool) {
+	if prec > -bid.MinExp128 {
+		return d, false // 10^-prec is not a decimal128; d has fewer places
+	}
+	q := decimal.Quantize(d, decimal.UBD128frombits(uint64(-prec)<<bid.UBDExpShift, 1))
+	return q, !decimal.IsNaN(q)
 }
 
 // appendDecimalRest is appendDecimal past its short path, for a format
