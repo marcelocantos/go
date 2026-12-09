@@ -228,8 +228,21 @@ func quantizeFixed(d decimal128, prec int) (decimal128, bool) {
 	if prec > -bid.MinExp128 {
 		return d, false // 10^-prec is not a decimal128; d has fewer places
 	}
-	q := decimal.Quantize(d, decimal.UBD128frombits(uint64(-prec)<<bid.UBDExpShift, 1))
+	q := decimal.Quantize(d, fixedQuantum(prec))
 	return q, !decimal.IsNaN(q)
+}
+
+// fixedQuantum returns a decimal128 with the exponent -prec, for prec in
+// [0, 6176], built in the native encoding: 1E-prec in UBD, and 0E-prec in
+// DPD, whose words are its biased exponent's two leading bits in the
+// combination field and the other twelve in the exponent continuation,
+// with a zero coefficient and so always canonical.
+func fixedQuantum(prec int) decimal128 {
+	if bid.NativeDPD {
+		e := uint64(bid.Bias128 - prec)
+		return decimal.FromBits128((e>>12<<61|e&0xfff<<46)^bid.NativeZero128Hi, 0)
+	}
+	return decimal.UBD128frombits(uint64(-prec)<<bid.UBDExpShift, 1)
 }
 
 // appendDecimalRest is appendDecimal past its short path, for a format
