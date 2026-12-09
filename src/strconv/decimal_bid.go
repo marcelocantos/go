@@ -94,6 +94,16 @@ func appendDecimal(dst []byte, d decimal128, fmt byte, prec int, bitSize int) []
 	// so both widths have the same digits and the same rounding.
 	_ = bitSize
 
+	if bid.NativeDPD && prec >= 0 && fmt == 'f' {
+		// Where decimal128 is stored as DPD, 'f' at a precision is the
+		// fixed form at full precision of the value quantized, in DPD, so
+		// that the BCD paths below lay it out with no conversion to UBD,
+		// as formatDecimal does. Elsewhere appendFixed128 does it after
+		// the short path.
+		if q, ok := quantizeFixed(d, prec); ok {
+			d, prec = q, -1
+		}
+	}
 	if bid.NativeDPD && prec < 0 && (fmt == 'g' || fmt == 'G' || fmt == 'f') {
 		// Where decimal128 is stored as DPD, the short and the long values
 		// are formatted from the BCD of its declets, with no conversion to
