@@ -388,6 +388,47 @@ func dpdBCD128(x Uint128) (hi, lo uint64) {
 	return hi, lo
 }
 
+// DPDUnpackDigits128 is UBDUnpackDigits128 for the DPD encoding x: for a
+// finite x, the digits of its coefficient as characters, right-aligned in
+// buf with no leading zeros, their number (zero for a zero coefficient)
+// and the exponent. They come from the BCD of its declets (dpdBCD128,
+// DFP Decode DPD To BCD Quad on ppc64le), with no conversion to UBD.
+func DPDUnpackDigits128(buf *[Precision128]byte, x Uint128) (kind Kind, neg bool, n, exp int) {
+	neg = x.Hi>>63 != 0
+	be := dpdBiasedExp128(x) // negative for an infinity or a NaN
+	if be < 0 {
+		if DPDIsNaN128(x) {
+			return KindNaN, neg, 0, 0
+		}
+		return KindInf, neg, 0, 0
+	}
+	// The rightmost 32 digits as BCD, sixteen to a word, and the two
+	// before them: the first digit, from the combination field, and the
+	// high digit of the eleventh declet.
+	bh, bl := dpdBCD128(x)
+	first, _ := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
+	h := uint64(dpd2bin[x.Hi>>36&dpdDecletMask]) / 100
+	switch {
+	case first != 0:
+		n = 34
+	case h != 0:
+		n = 33
+	case bh != 0:
+		n = 16 + (bits.Len64(bh)+3)/4
+	default:
+		n = (bits.Len64(bl) + 3) / 4
+	}
+	if n > 16 {
+		buf[0] = byte('0' + first)
+		buf[1] = byte('0' + h)
+		putEight(buf[2:10], eightBCDASCII(uint32(bh>>32)))
+		putEight(buf[10:18], eightBCDASCII(uint32(bh)))
+	}
+	putEight(buf[18:26], eightBCDASCII(uint32(bl>>32)))
+	putEight(buf[26:34], eightBCDASCII(uint32(bl)))
+	return KindFinite, neg, n, be - Bias128
+}
+
 // dpdQuantizeExact128 returns the finite x at the biased exponent e, at
 // least its own, when x's coefficient ends in at least that many zeros: the
 // same value, exactly, as DFP Quantize Quad gives it against 1 at the

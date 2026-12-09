@@ -271,3 +271,39 @@ func checkTotalOrder128(t *testing.T, x, y bid.Uint128) {
 		t.Fatalf("DPDTotalOrderMag128(%#016x%016x, %#016x%016x) = %v, want %v", x.Hi, x.Lo, y.Hi, y.Lo, got, want)
 	}
 }
+
+// TestDPDUnpackDigits128 checks DPDUnpackDigits128 against
+// UBDUnpackDigits128 on the UBD conversion of each operand: on canonical
+// DPD encodings of operands of every kind, and on coefficients of every
+// length, all nines and a one with zeros, at exponents across the range.
+func TestDPDUnpackDigits128(t *testing.T) {
+	g := newGen(dec128, "dpdunpackdigits")
+	var xs []bid.Uint128
+	for i := range numCases() {
+		x := g.next(i)
+		xs = append(xs, bid.DPDFromBID128(bid.Uint128{Hi: x.Hi, Lo: x.Lo}))
+	}
+	for k := 0; k <= bid.Precision128; k++ {
+		for _, e := range []int{bid.MinExp128, -k, 0, 3, bid.MaxExp128} {
+			for _, c := range []bid.Uint128{pow10u128(k), sub1(pow10u128(k))} {
+				if !less128(c, pow10u128(bid.Precision128)) {
+					continue
+				}
+				for _, neg := range []bool{false, true} {
+					b, _ := bid.Pack128(neg, c, e)
+					xs = append(xs, bid.DPDFromBID128(b))
+				}
+			}
+		}
+	}
+	for _, x := range xs {
+		var got, want [bid.Precision128]byte
+		k, neg, n, exp := bid.DPDUnpackDigits128(&got, x)
+		u := bid.UBDFromDPD128(x)
+		wk, wneg, wn, wexp := bid.UBDUnpackDigits128(&want, bid.UBD128{Lo: u.Lo, Hi: u.Hi})
+		if k != wk || neg != wneg || k == bid.KindFinite && (n != wn || exp != wexp || string(got[len(got)-n:]) != string(want[len(want)-wn:])) {
+			t.Fatalf("DPDUnpackDigits128(%#016x%016x) = %v %v %q e%d, want %v %v %q e%d", x.Hi, x.Lo,
+				k, neg, got[len(got)-n:], exp, wk, wneg, want[len(want)-wn:], wexp)
+		}
+	}
+}
