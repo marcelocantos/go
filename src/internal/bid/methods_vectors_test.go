@@ -19,7 +19,8 @@ import (
 // math/decimal's RoundingDirection methods, the way a program does: each
 // operand read with BID64frombits or BID128frombits, the operation done by
 // rd.Add, rd.Sub, rd.Mul, rd.Quo, rd.FMA, rd.Quantize, rd.QuoQuantize,
-// rd.Sqrt or rd.ToIntegral,
+// rd.Sqrt, rd.ToIntegral or, for a decimal64 result, rd.Decimal64FromDecimal128,
+// rd.Decimal64FromInt64 or rd.Decimal64FromUint64,
 // and the result written with BID64bits or BID128bits, in every rounding
 // direction a vector names. -bid.vectors=methods runs the published
 // vectors against it.
@@ -261,6 +262,58 @@ func (methodsImpl) quantize(f *format, x, y bits, m bid.RoundingDirection) bits 
 func (methodsImpl) sqrt(f *format, x bits, m bid.RoundingDirection) bits {
 	return methodsUnary(f, x, m, "sqrt")
 }
+// The conversions to decimal64. A decimal128 destination is exact and has
+// no method; it is the ubd target's.
+
+func constConvert[T any](m bid.RoundingDirection, x T, op func(dec.RoundingDirection, T) decimal64) decimal64 {
+	switch m {
+	case bid.RoundTiesToEven:
+		return op(dec.RoundTiesToEven, x)
+	case bid.RoundTiesToAway:
+		return op(dec.RoundTiesToAway, x)
+	case bid.RoundTowardZero:
+		return op(dec.RoundTowardZero, x)
+	case bid.RoundAwayFromZero:
+		return op(dec.RoundAwayFromZero, x)
+	case bid.RoundTowardNegative:
+		return op(dec.RoundTowardNegative, x)
+	case bid.RoundTowardPositive:
+		return op(dec.RoundTowardPositive, x)
+	case bid.Round05Up:
+		return op(dec.Round05Up, x)
+	}
+	panic(fmt.Sprintf("methods: no math/decimal direction for %v", m))
+}
+
+func narrowOp(rd dec.RoundingDirection, x decimal128) decimal64 { return rd.Decimal64FromDecimal128(x) }
+func int64Op(rd dec.RoundingDirection, n int64) decimal64      { return rd.Decimal64FromInt64(n) }
+func uint64Op(rd dec.RoundingDirection, n uint64) decimal64    { return rd.Decimal64FromUint64(n) }
+
+//go:noinline
+func varNarrow(rd dec.RoundingDirection, x decimal128) decimal64 { return narrowOp(rd, x) }
+
+//go:noinline
+func varInt64(rd dec.RoundingDirection, n int64) decimal64 { return int64Op(rd, n) }
+
+//go:noinline
+func varUint64(rd dec.RoundingDirection, n uint64) decimal64 { return uint64Op(rd, n) }
+
+func (methodsImpl) narrow(x bits, m bid.RoundingDirection) bits {
+	a := opIn128(x)
+	return methodsCheck("decimal64FromDecimal128", m, opOut64(constConvert(m, a, narrowOp)), opOut64(varNarrow(methodsDirection(m), a)))
+}
+func (k methodsImpl) int64To(f *format, n int64, m bid.RoundingDirection) bits {
+	if !w64(f) {
+		return k.ubdKernel.int64To(f, n, m)
+	}
+	return methodsCheck("decimal64FromInt64", m, opOut64(constConvert(m, n, int64Op)), opOut64(varInt64(methodsDirection(m), n)))
+}
+func (k methodsImpl) uint64To(f *format, n uint64, m bid.RoundingDirection) bits {
+	if !w64(f) {
+		return k.ubdKernel.uint64To(f, n, m)
+	}
+	return methodsCheck("decimal64FromUint64", m, opOut64(constConvert(m, n, uint64Op)), opOut64(varUint64(methodsDirection(m), n)))
+}
 func (methodsImpl) roundToIntegral(f *format, x bits, m bid.RoundingDirection) bits {
 	return methodsUnary(f, x, m, "toIntegral")
 }
@@ -276,7 +329,7 @@ func (methodsImpl) quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection)
 var methodsTally = map[string]map[bid.RoundingDirection]int{}
 
 // methodsOps are the methods in the order report lists them.
-var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "toIntegral", "quantize", "quoQuantize"}
+var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "toIntegral", "decimal64FromDecimal128", "decimal64FromInt64", "decimal64FromUint64", "quantize", "quoQuantize"}
 
 // report gives the calls of each method in each rounding direction.
 func (methodsImpl) report() string {

@@ -150,6 +150,35 @@ func (rd RoundingDirection) ToIntegral[D Decimal](x D) D {
 	return impl.ToIntegralDir[D](x, impl.RoundingDirection(rd))
 }
 
+// Decimal64FromDecimal128 returns x converted to decimal64, rounded in
+// direction rd: the convertFormat operation of IEEE 754-2019 clause
+// 5.4.2, with the direction the receiver. The conversion decimal64(x) is
+// RoundTiesToEven.Decimal64FromDecimal128(x). An exact result has the
+// exponent of x if decimal64 can hold the value with it.
+//
+// A result too large for decimal64 is an infinity or the largest finite
+// decimal64 of the sign of x, as rd directs; a result too small is
+// subnormal or zero. An infinity converts to the same infinity, and a NaN
+// to a quiet NaN.
+func (rd RoundingDirection) Decimal64FromDecimal128(x decimal128) decimal64 {
+	return impl.Decimal64FromDecimal128Dir(x, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromInt64 returns n converted to decimal64, rounded in
+// direction rd: the convertFromInt operation of IEEE 754-2019 clause
+// 5.4.1, with the direction the receiver. The conversion decimal64(n) is
+// RoundTiesToEven.Decimal64FromInt64(n). An n of at most 16 digits
+// converts exactly, with exponent 0; a longer one is rounded to 16 digits.
+func (rd RoundingDirection) Decimal64FromInt64(n int64) decimal64 {
+	return impl.Decimal64FromInt64Dir(n, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromUint64 is [RoundingDirection.Decimal64FromInt64] for a
+// uint64.
+func (rd RoundingDirection) Decimal64FromUint64(n uint64) decimal64 {
+	return impl.Decimal64FromUint64Dir(n, impl.RoundingDirection(rd))
+}
+
 // Quantize returns x rounded in direction rd to the quantum of y: the result
 // has the exponent of y and, of the values with that exponent, the one rd
 // selects for x. RoundTiesToEven.Quantize(x, 0.01) rounds x to the cent, and

@@ -464,3 +464,93 @@ func rdIntegralCheck[D decimal.Decimal, B comparable](t *testing.T, x D, bitsOf 
 		}
 	}
 }
+
+// TestDecimal64From checks the conversions to decimal64 in every
+// direction against the exact value of the operand, as TestDirected does
+// for the arithmetic: decimal128 operands of up to 34 digits over
+// decimal64's exponent range (subnormal results included), and int64 and
+// uint64 operands of every length. RoundTiesToEven must give Go's
+// conversion, and an exact result its bits in every direction.
+func TestDecimal64From(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	for i := range rdTrials() {
+		x := rdMk[decimal128](rdRand(rng, 19, 410))
+		if i%2 == 0 { // 34-digit operands
+			x = x*1e15 + rdMk[decimal128](rdRand(rng, 19, 410))
+		}
+		if decimal.IsInf(x, 0) || decimal.Abs(x) >= decimal.MaxDecimal64 {
+			continue // overflow: TestDecimal64FromOverflow
+		}
+		rdConvCheck(t, "Decimal64FromDecimal128("+rdStr(x)+")", rdRat(x), decimal64(x),
+			func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromDecimal128(x) })
+
+		n := int64(rng.Uint64() >> rng.IntN(64))
+		if rng.IntN(2) == 0 {
+			n = -n
+		}
+		rdConvCheck(t, "Decimal64FromInt64("+strconv.FormatInt(n, 10)+")", new(big.Rat).SetInt64(n), decimal64(n),
+			func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromInt64(n) })
+		u := rng.Uint64() >> rng.IntN(64)
+		rdConvCheck(t, "Decimal64FromUint64("+strconv.FormatUint(u, 10)+")", new(big.Rat).SetUint64(u), decimal64(u),
+			func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromUint64(u) })
+	}
+	for _, n := range []int64{0, 1, -1, 9999999999999999, 10000000000000000, 12345678901234565, -12345678901234565, 1<<63 - 1, -1 << 63} {
+		rdConvCheck(t, "Decimal64FromInt64("+strconv.FormatInt(n, 10)+")", new(big.Rat).SetInt64(n), decimal64(n),
+			func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromInt64(n) })
+	}
+	for _, u := range []uint64{0, 1 << 63, 1<<64 - 1, 12345678901234565000} {
+		rdConvCheck(t, "Decimal64FromUint64("+strconv.FormatUint(u, 10)+")", new(big.Rat).SetUint64(u), decimal64(u),
+			func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromUint64(u) })
+	}
+}
+
+// rdConvCheck is rdCheck for a conversion to decimal64, adding that an
+// exact result has the bits of Go's conversion, conv, in every direction.
+func rdConvCheck(t *testing.T, op string, exact *big.Rat, conv decimal64, f func(decimal.RoundingDirection) decimal64) {
+	t.Helper()
+	rdCheck(t, 16, op, conv, conv, exact, f, conv)
+	if rdRat(conv).Cmp(exact) == 0 {
+		for _, rd := range rdDirs {
+			if got := f(rd); rdBits64(got) != rdBits64(conv) {
+				t.Errorf("%v.%s = %s, want the bits of the conversion, %s", rd, op, rdStr(got), rdStr(conv))
+			}
+		}
+	}
+}
+
+// TestDecimal64FromOverflow checks the results beyond decimal64's range,
+// which IEEE 754-2019 clause 7.4 gives by direction, and the special values.
+func TestDecimal64FromOverflow(t *testing.T) {
+	inf, maxv := decimal.Inf[decimal64](1), decimal64(decimal.MaxDecimal64)
+	for _, x := range []decimal128{1e385, 9.9999999999999995e384, decimal.MaxDecimal128} {
+		for _, neg := range []bool{false, true} {
+			v, big, max := x, inf, maxv
+			if neg {
+				v, big, max = -x, -inf, -maxv
+			}
+			want := map[decimal.RoundingDirection]decimal64{
+				decimal.RoundTiesToEven: big, decimal.RoundTiesToAway: big, decimal.RoundAwayFromZero: big,
+				decimal.RoundTowardZero: max, decimal.Round05Up: max,
+				decimal.RoundTowardPositive: big, decimal.RoundTowardNegative: max,
+			}
+			if neg {
+				want[decimal.RoundTowardPositive], want[decimal.RoundTowardNegative] = max, big
+			}
+			for rd, w := range want {
+				if got := rd.Decimal64FromDecimal128(v); rdBits64(got) != rdBits64(w) {
+					t.Errorf("%v.Decimal64FromDecimal128(%s) = %s, want %s", rd, rdStr(v), rdStr(got), rdStr(w))
+				}
+			}
+		}
+	}
+	for _, rd := range rdDirs {
+		for _, x := range []decimal128{decimal.Inf[decimal128](1), decimal.Inf[decimal128](-1)} {
+			if got := rd.Decimal64FromDecimal128(x); !decimal.IsInf(got, 0) || decimal.Signbit(got) != decimal.Signbit(x) {
+				t.Errorf("%v.Decimal64FromDecimal128(%s) = %s", rd, rdStr(x), rdStr(got))
+			}
+		}
+		if got := rd.Decimal64FromDecimal128(decimal.SignalingNaNWithPayload[decimal128](7)); !decimal.IsNaN(got) || decimal.IsSignaling(got) {
+			t.Errorf("%v.Decimal64FromDecimal128(sNaN) = %s, want a quiet NaN", rd, rdStr(got))
+		}
+	}
+}
