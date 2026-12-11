@@ -262,6 +262,7 @@ func (methodsImpl) quantize(f *format, x, y bits, m bid.RoundingDirection) bits 
 func (methodsImpl) sqrt(f *format, x bits, m bid.RoundingDirection) bits {
 	return methodsUnary(f, x, m, "sqrt")
 }
+
 // The conversions to decimal64. A decimal128 destination is exact and has
 // no method; it is the ubd target's.
 
@@ -286,8 +287,8 @@ func constConvert[T any](m bid.RoundingDirection, x T, op func(dec.RoundingDirec
 }
 
 func narrowOp(rd dec.RoundingDirection, x decimal128) decimal64 { return rd.Decimal64FromDecimal128(x) }
-func int64Op(rd dec.RoundingDirection, n int64) decimal64      { return rd.Decimal64FromInt64(n) }
-func uint64Op(rd dec.RoundingDirection, n uint64) decimal64    { return rd.Decimal64FromUint64(n) }
+func int64Op(rd dec.RoundingDirection, n int64) decimal64       { return rd.Decimal64FromInt64(n) }
+func uint64Op(rd dec.RoundingDirection, n uint64) decimal64     { return rd.Decimal64FromUint64(n) }
 
 //go:noinline
 func varNarrow(rd dec.RoundingDirection, x decimal128) decimal64 { return narrowOp(rd, x) }
