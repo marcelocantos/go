@@ -506,6 +506,7 @@ func allocCases() map[string]func() {
 		"DPDIsSubnormal128":     each(all128, func(x bid.Uint128) { asBool = bid.DPDIsSubnormal128(bid.DPDFromBID128(x)) }),
 		"DPDIsNormal128":        each(all128, func(x bid.Uint128) { asBool = bid.DPDIsNormal128(bid.DPDFromBID128(x)) }),
 		"DPDClass128":           each(all128, func(x bid.Uint128) { asInt = bid.DPDClass128(bid.DPDFromBID128(x)) }),
+		"DPDUnpackDigits128":    each(all128, func(x bid.Uint128) { asKind, asBool, asInt, _ = bid.DPDUnpackDigits128(&digs128, bid.DPDFromBID128(x)) }),
 		"DPDIsInf128":           each(all128, func(x bid.Uint128) { asBool = bid.DPDIsInf128(bid.DPDFromBID128(x)) }),
 		"DPDSignbit128":         each(all128, func(x bid.Uint128) { asBool = bid.DPDSignbit128(bid.DPDFromBID128(x)) }),
 		"DPDTotalCompare128":    each(all128, func(x bid.Uint128) { d := bid.DPDFromBID128(x); asInt = bid.DPDTotalCompare128(d, d) }),

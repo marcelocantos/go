@@ -2425,3 +2425,16 @@ BenchmarkKernel/DPDCopysignWord/128/mixed-12    	258742905	         0.4640 ns/op
 BenchmarkKernel/DPDCopysignWord/128/mixed-12    	261927952	         0.4607 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDCopysignWord/128/mixed-12    	260322039	         0.4643 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDCopysignWord/128/mixed-12    	259294771	         0.4657 ns/op	       0 B/op	       0 allocs/op
+# The DPDUnpackDigits row was added later, with the same command restricted
+# to it (-test.bench 'BenchmarkKernel/DPDUnpackDigits/128/mixed$'), on
+# 2026-12-11 on the same machine at load 3.41 2.63 2.73 at the start and the
+# end, on the tree of the commit that adds it; the lines below are that
+# output unedited.
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2596624	        46.28 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2616240	        45.97 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2587863	        46.49 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2585970	        47.59 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2628211	        47.14 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2563432	        47.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2609754	        47.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2583442	        46.64 ns/op	       0 B/op	       0 allocs/op

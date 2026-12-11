@@ -988,6 +988,9 @@ func benchRowList() benchRows {
 	rs.add("UnpackDigits", "128", "mixed", "UnpackDigits128", func(b *testing.B) {
 		loop1(b, mixed.x128, func(x bits) int { _, _, n, _ := bid.UnpackDigits128(&digs128, x); return n })
 	})
+	rs.add("DPDUnpackDigits", "128", "mixed", "DPDUnpackDigits128", func(b *testing.B) {
+		loop1(b, dpd128, func(x bits) int { _, _, n, _ := bid.DPDUnpackDigits128(&digs128, x); return n })
+	})
 
 	return rs
 }
