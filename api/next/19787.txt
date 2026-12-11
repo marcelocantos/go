@@ -66,6 +66,7 @@ pkg math/decimal, method (RoundingDirection) Mul[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, method (RoundingDirection) Quantize[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, method (RoundingDirection) QuoQuantize[$0 Decimal]($0, $0, $0) $0 #19787
 pkg math/decimal, method (RoundingDirection) Quo[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, method (RoundingDirection) Sqrt[$0 Decimal]($0) $0 #19787
 pkg math/decimal, method (RoundingDirection) String() string #19787
 pkg math/decimal, method (RoundingDirection) Sub[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, type Decimal interface {} #19787

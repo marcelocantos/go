@@ -122,6 +122,13 @@ func (rd RoundingDirection) FMA[D Decimal](x, y, z D) D {
 	return impl.FMADir[D](x, y, z, impl.RoundingDirection(rd))
 }
 
+// Sqrt returns the square root of x rounded in direction rd. [Sqrt] is
+// RoundTiesToEven.Sqrt; the special cases and the exponent of an exact
+// root are Sqrt's.
+func (rd RoundingDirection) Sqrt[D Decimal](x D) D {
+	return impl.SqrtDir[D](x, impl.RoundingDirection(rd))
+}
+
 // Quantize returns x rounded in direction rd to the quantum of y: the result
 // has the exponent of y and, of the values with that exponent, the one rd
 // selects for x. RoundTiesToEven.Quantize(x, 0.01) rounds x to the cent, and
@@ -461,7 +468,7 @@ func Reduce[D Decimal](x D) D { return impl.Reduce[D](x) }
 
 // Sqrt returns the square root of x, correctly rounded. An exact root
 // has the exponent nearest to half that of x: Sqrt(2.25) is 1.5 and
-// Sqrt(4.00) is 2.0.
+// Sqrt(4.00) is 2.0. [RoundingDirection.Sqrt] rounds in another direction.
 //
 // Special cases are:
 //

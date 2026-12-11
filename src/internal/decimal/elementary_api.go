@@ -54,6 +54,24 @@ func Sqrt[D Decimal](x D) D {
 func sqrt64(x decimal64) decimal64    { return unary64(x, (*format).sqrtDec) }
 func sqrt128(x decimal128) decimal128 { return unary128(x, (*format).sqrtDec) }
 
+// SqrtDir is Sqrt rounded in direction rd, math/decimal's
+// RoundingDirection.Sqrt. sqrtDec gives the exact leading digits of the
+// root and whether more follow, which is what rounding needs in every
+// direction, so only the final rounding differs.
+func SqrtDir[D Decimal](x D, rd RoundingDirection) D {
+	if is64(x) {
+		b := BID64bits(decimal64(x))
+		if bid.IsNaN64(b) {
+			return D(BID64frombits(bid.Add64(b, b, bid.RoundTiesToEven)))
+		}
+		return D(BID64frombits(format64.sqrtDec(unpack64(b)).pack64Dir(rd.direction())))
+	}
+	if isNaN128(decimal128(x)) {
+		return D(nanResult128(decimal128(x), decimal128(x)))
+	}
+	return D(format128.sqrtDec(unpackDec128(decimal128(x))).decimal128Dir(rd.direction()))
+}
+
 func Exp[D Decimal](x D) D {
 	if is64(x) {
 		return D(exp64(decimal64(x)))
@@ -256,7 +274,10 @@ func unpackDec128(x decimal128) dec {
 }
 
 // decimal128 rounds r to decimal128, to nearest with ties to even.
-func (r result) decimal128() decimal128 {
+func (r result) decimal128() decimal128 { return r.decimal128Dir(bid.RoundTiesToEven) }
+
+// decimal128Dir rounds r to decimal128 in direction rd.
+func (r result) decimal128Dir(rd bid.RoundingDirection) decimal128 {
 	switch r.kind {
 	case bid.KindNaN:
 		return fromUBD(bid.UBD128{Hi: bid.UBDNaNHi})
@@ -267,6 +288,6 @@ func (r result) decimal128() decimal128 {
 		}
 		return fromUBD(bid.UBD128{Hi: hi})
 	}
-	x, _ := bid.UBDRound128(r.neg, r.c, r.e, r.sticky, bid.RoundTiesToEven)
+	x, _ := bid.UBDRound128(r.neg, r.c, r.e, r.sticky, rd)
 	return fromUBD(x)
 }

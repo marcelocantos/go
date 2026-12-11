@@ -18,7 +18,8 @@ import (
 // methodsImpl runs the operations that take a rounding direction through
 // math/decimal's RoundingDirection methods, the way a program does: each
 // operand read with BID64frombits or BID128frombits, the operation done by
-// rd.Add, rd.Sub, rd.Mul, rd.Quo, rd.FMA, rd.Quantize or rd.QuoQuantize,
+// rd.Add, rd.Sub, rd.Mul, rd.Quo, rd.FMA, rd.Quantize, rd.QuoQuantize or
+// rd.Sqrt,
 // and the result written with BID64bits or BID128bits, in every rounding
 // direction a vector names. -bid.vectors=methods runs the published
 // vectors against it.
@@ -78,6 +79,26 @@ func methodsCheck(op string, m bid.RoundingDirection, c, v bits) bits {
 }
 
 // The operations with a constant receiver, one call per direction.
+
+func constUnary[D dec.Decimal](m bid.RoundingDirection, x D) D {
+	switch m {
+	case bid.RoundTiesToEven:
+		return dec.RoundTiesToEven.Sqrt(x)
+	case bid.RoundTiesToAway:
+		return dec.RoundTiesToAway.Sqrt(x)
+	case bid.RoundTowardZero:
+		return dec.RoundTowardZero.Sqrt(x)
+	case bid.RoundAwayFromZero:
+		return dec.RoundAwayFromZero.Sqrt(x)
+	case bid.RoundTowardNegative:
+		return dec.RoundTowardNegative.Sqrt(x)
+	case bid.RoundTowardPositive:
+		return dec.RoundTowardPositive.Sqrt(x)
+	case bid.Round05Up:
+		return dec.Round05Up.Sqrt(x)
+	}
+	panic(fmt.Sprintf("methods: no math/decimal direction for %v", m))
+}
 
 func constBinary[D dec.Decimal](m bid.RoundingDirection, x, y D, op string) D {
 	switch m {
@@ -151,6 +172,12 @@ func methodsTernaryOp[D dec.Decimal](rd dec.RoundingDirection, x, y, z D, op str
 // direction is not a constant in them.
 
 //go:noinline
+func varUnary64(rd dec.RoundingDirection, x decimal64) decimal64 { return rd.Sqrt(x) }
+
+//go:noinline
+func varUnary128(rd dec.RoundingDirection, x decimal128) decimal128 { return rd.Sqrt(x) }
+
+//go:noinline
 func varBinary64(rd dec.RoundingDirection, x, y decimal64, op string) decimal64 {
 	return methodsBinaryOp(rd, x, y, op)
 }
@@ -168,6 +195,16 @@ func varTernary64(rd dec.RoundingDirection, x, y, z decimal64, op string) decima
 //go:noinline
 func varTernary128(rd dec.RoundingDirection, x, y, z decimal128, op string) decimal128 {
 	return methodsTernaryOp(rd, x, y, z, op)
+}
+
+func methodsSqrt(f *format, x bits, m bid.RoundingDirection) bits {
+	rd := methodsDirection(m)
+	if w64(f) {
+		a := opIn64(x)
+		return methodsCheck("sqrt", m, opOut64(constUnary(m, a)), opOut64(varUnary64(rd, a)))
+	}
+	a := opIn128(x)
+	return methodsCheck("sqrt", m, opOut128(constUnary(m, a)), opOut128(varUnary128(rd, a)))
 }
 
 func methodsBinary(f *format, x, y bits, m bid.RoundingDirection, op string) bits {
@@ -205,6 +242,9 @@ func (methodsImpl) div(f *format, x, y bits, m bid.RoundingDirection) bits {
 func (methodsImpl) quantize(f *format, x, y bits, m bid.RoundingDirection) bits {
 	return methodsBinary(f, x, y, m, "quantize")
 }
+func (methodsImpl) sqrt(f *format, x bits, m bid.RoundingDirection) bits {
+	return methodsSqrt(f, x, m)
+}
 func (methodsImpl) fma(f *format, x, y, z bits, m bid.RoundingDirection) bits {
 	return methodsTernary(f, x, y, z, m, "fma")
 }
@@ -217,7 +257,7 @@ func (methodsImpl) quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection)
 var methodsTally = map[string]map[bid.RoundingDirection]int{}
 
 // methodsOps are the methods in the order report lists them.
-var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "quantize", "quoQuantize"}
+var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "quantize", "quoQuantize"}
 
 // report gives the calls of each method in each rounding direction.
 func (methodsImpl) report() string {
