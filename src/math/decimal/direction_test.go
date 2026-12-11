@@ -360,3 +360,107 @@ func TestQuantizeMethods(t *testing.T) {
 		t.Errorf("RoundTowardZero.QuoQuantize(17, 5, 1) = %s, want 3", rdStr(got))
 	}
 }
+
+// TestToIntegral checks rd.ToIntegral in every direction against the
+// floor and ceiling of the exact value: the value, the exponent
+// max(Q(x), 0), the sign of x, and that the five directions math has
+// functions for give those functions' bits.
+func TestToIntegral(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for i := range rdTrials() {
+		x64 := rdMk[decimal64](rdRand(rng, 16, 20))
+		x128 := rdMk[decimal128](rdRand(rng, 19, 40))
+		if i%2 == 0 { // 34-digit operands
+			x128 = x128*1e15 + rdMk[decimal128](rdRand(rng, 19, 40))
+		}
+		rdIntegralCheck(t, x64, rdBits64)
+		rdIntegralCheck(t, x128, rdBits128)
+	}
+	for _, s := range []string{"0", "-0", "0.000", "-0.000", "0E+5", "-0.4", "0.5", "-0.5", "1.5", "2.5", "-2.5", "9.5", "99.99", "1.2E+3", "123456789012345678901234567890123.5"} {
+		x, err := strconv.ParseDecimal(s, 128)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rdIntegralCheck(t, x, rdBits128)
+		if x64 := decimal64(x); decimal128(x64) == x {
+			rdIntegralCheck(t, x64, rdBits64)
+		}
+	}
+	for _, rd := range rdDirs {
+		for _, x := range []decimal128{decimal.Inf[decimal128](1), decimal.Inf[decimal128](-1)} {
+			if got := rd.ToIntegral(x); got != x {
+				t.Errorf("%v.ToIntegral(%s) = %s", rd, rdStr(x), rdStr(got))
+			}
+		}
+		if got := rd.ToIntegral(decimal.NaN[decimal128]()); !decimal.IsNaN(got) {
+			t.Errorf("%v.ToIntegral(NaN) = %s", rd, rdStr(got))
+		}
+		if got := rd.ToIntegral(decimal.SignalingNaNWithPayload[decimal128](7)); !decimal.IsNaN(got) || decimal.IsSignaling(got) {
+			t.Errorf("%v.ToIntegral(sNaN) = %s, want a quiet NaN", rd, rdStr(got))
+		}
+	}
+}
+
+func rdIntegralCheck[D decimal.Decimal, B comparable](t *testing.T, x D, bitsOf func(D) B) {
+	t.Helper()
+	exact := rdRat(x)
+	fl := new(big.Int).Div(exact.Num(), exact.Denom()) // Euclidean: the floor, the denominator being positive
+	ce := new(big.Int).Set(fl)
+	inexact := new(big.Rat).SetInt(fl).Cmp(exact) != 0
+	if inexact {
+		ce.Add(ce, big.NewInt(1))
+	}
+	zero, away := fl, ce
+	if exact.Sign() < 0 {
+		zero, away = ce, fl
+	}
+	frac := new(big.Rat).Sub(exact, new(big.Rat).SetInt(fl))
+	c := frac.Cmp(big.NewRat(1, 2))
+	near := func(tie *big.Int) *big.Int {
+		switch {
+		case c < 0:
+			return fl
+		case c > 0:
+			return ce
+		}
+		return tie
+	}
+	even := ce
+	if fl.Bit(0) == 0 {
+		even = fl
+	}
+	r05 := zero
+	if d := new(big.Int).Abs(zero); new(big.Int).Rem(d, big.NewInt(5)).Sign() == 0 {
+		r05 = away
+	}
+	want := map[decimal.RoundingDirection]*big.Int{
+		decimal.RoundTiesToEven: near(even), decimal.RoundTiesToAway: near(away),
+		decimal.RoundTowardZero: zero, decimal.RoundAwayFromZero: away,
+		decimal.RoundTowardNegative: fl, decimal.RoundTowardPositive: ce, decimal.Round05Up: r05,
+	}
+	if !inexact {
+		for rd := range want {
+			want[rd] = fl
+		}
+	}
+	_, _, _, qx, _ := decimal.Decompose(x)
+	for _, rd := range rdDirs {
+		got := rd.ToIntegral(x)
+		_, _, _, q, _ := decimal.Decompose(got)
+		if rdRat(got).Cmp(new(big.Rat).SetInt(want[rd])) != 0 || q != max(qx, 0) || decimal.Signbit(got) != decimal.Signbit(x) {
+			t.Errorf("%v.ToIntegral(%s) = %s, want %s with exponent %d and the sign of x", rd, rdStr(x), rdStr(got), want[rd], max(qx, 0))
+		}
+	}
+	for _, p := range []struct {
+		rd decimal.RoundingDirection
+		f  func(D) D
+	}{
+		{decimal.RoundTowardZero, decimal.Trunc[D]}, {decimal.RoundTowardNegative, decimal.Floor[D]},
+		{decimal.RoundTowardPositive, decimal.Ceil[D]}, {decimal.RoundTiesToAway, decimal.Round[D]},
+		{decimal.RoundTiesToEven, decimal.RoundToEven[D]},
+	} {
+		if g, w := p.rd.ToIntegral(x), p.f(x); bitsOf(g) != bitsOf(w) {
+			t.Errorf("%v.ToIntegral(%s) = %s, not the bits of the function's %s", p.rd, rdStr(x), rdStr(g), rdStr(w))
+		}
+	}
+}

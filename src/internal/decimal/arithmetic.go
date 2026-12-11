@@ -302,6 +302,10 @@ func Round[D Decimal](x D) D { return integral(x, bid.RoundTiesToAway) }
 // RoundToEven returns the nearest integer, rounding ties to even.
 func RoundToEven[D Decimal](x D) D { return integral(x, bid.RoundTiesToEven) }
 
+// ToIntegralDir is x rounded to an integer in direction rd, math/decimal's
+// RoundingDirection.ToIntegral.
+func ToIntegralDir[D Decimal](x D, rd RoundingDirection) D { return integral(x, rd.direction()) }
+
 func integral[D Decimal](x D, mode bid.RoundingDirection) D {
 	if is64(x) {
 		return D(integral64(decimal64(x), mode))

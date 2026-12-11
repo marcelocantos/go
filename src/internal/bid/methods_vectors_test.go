@@ -18,8 +18,8 @@ import (
 // methodsImpl runs the operations that take a rounding direction through
 // math/decimal's RoundingDirection methods, the way a program does: each
 // operand read with BID64frombits or BID128frombits, the operation done by
-// rd.Add, rd.Sub, rd.Mul, rd.Quo, rd.FMA, rd.Quantize, rd.QuoQuantize or
-// rd.Sqrt,
+// rd.Add, rd.Sub, rd.Mul, rd.Quo, rd.FMA, rd.Quantize, rd.QuoQuantize,
+// rd.Sqrt or rd.ToIntegral,
 // and the result written with BID64bits or BID128bits, in every rounding
 // direction a vector names. -bid.vectors=methods runs the published
 // vectors against it.
@@ -80,24 +80,36 @@ func methodsCheck(op string, m bid.RoundingDirection, c, v bits) bits {
 
 // The operations with a constant receiver, one call per direction.
 
-func constUnary[D dec.Decimal](m bid.RoundingDirection, x D) D {
+func constUnary[D dec.Decimal](m bid.RoundingDirection, x D, op string) D {
 	switch m {
 	case bid.RoundTiesToEven:
-		return dec.RoundTiesToEven.Sqrt(x)
+		return methodsUnaryOp(dec.RoundTiesToEven, x, op)
 	case bid.RoundTiesToAway:
-		return dec.RoundTiesToAway.Sqrt(x)
+		return methodsUnaryOp(dec.RoundTiesToAway, x, op)
 	case bid.RoundTowardZero:
-		return dec.RoundTowardZero.Sqrt(x)
+		return methodsUnaryOp(dec.RoundTowardZero, x, op)
 	case bid.RoundAwayFromZero:
-		return dec.RoundAwayFromZero.Sqrt(x)
+		return methodsUnaryOp(dec.RoundAwayFromZero, x, op)
 	case bid.RoundTowardNegative:
-		return dec.RoundTowardNegative.Sqrt(x)
+		return methodsUnaryOp(dec.RoundTowardNegative, x, op)
 	case bid.RoundTowardPositive:
-		return dec.RoundTowardPositive.Sqrt(x)
+		return methodsUnaryOp(dec.RoundTowardPositive, x, op)
 	case bid.Round05Up:
-		return dec.Round05Up.Sqrt(x)
+		return methodsUnaryOp(dec.Round05Up, x, op)
 	}
 	panic(fmt.Sprintf("methods: no math/decimal direction for %v", m))
+}
+
+// methodsUnaryOp is inlined into each case of constUnary, so its receiver is
+// a constant there.
+func methodsUnaryOp[D dec.Decimal](rd dec.RoundingDirection, x D, op string) D {
+	switch op {
+	case "sqrt":
+		return rd.Sqrt(x)
+	case "toIntegral":
+		return rd.ToIntegral(x)
+	}
+	panic("methods: unknown operation " + op)
 }
 
 func constBinary[D dec.Decimal](m bid.RoundingDirection, x, y D, op string) D {
@@ -172,10 +184,14 @@ func methodsTernaryOp[D dec.Decimal](rd dec.RoundingDirection, x, y, z D, op str
 // direction is not a constant in them.
 
 //go:noinline
-func varUnary64(rd dec.RoundingDirection, x decimal64) decimal64 { return rd.Sqrt(x) }
+func varUnary64(rd dec.RoundingDirection, x decimal64, op string) decimal64 {
+	return methodsUnaryOp(rd, x, op)
+}
 
 //go:noinline
-func varUnary128(rd dec.RoundingDirection, x decimal128) decimal128 { return rd.Sqrt(x) }
+func varUnary128(rd dec.RoundingDirection, x decimal128, op string) decimal128 {
+	return methodsUnaryOp(rd, x, op)
+}
 
 //go:noinline
 func varBinary64(rd dec.RoundingDirection, x, y decimal64, op string) decimal64 {
@@ -197,14 +213,14 @@ func varTernary128(rd dec.RoundingDirection, x, y, z decimal128, op string) deci
 	return methodsTernaryOp(rd, x, y, z, op)
 }
 
-func methodsSqrt(f *format, x bits, m bid.RoundingDirection) bits {
+func methodsUnary(f *format, x bits, m bid.RoundingDirection, op string) bits {
 	rd := methodsDirection(m)
 	if w64(f) {
 		a := opIn64(x)
-		return methodsCheck("sqrt", m, opOut64(constUnary(m, a)), opOut64(varUnary64(rd, a)))
+		return methodsCheck(op, m, opOut64(constUnary(m, a, op)), opOut64(varUnary64(rd, a, op)))
 	}
 	a := opIn128(x)
-	return methodsCheck("sqrt", m, opOut128(constUnary(m, a)), opOut128(varUnary128(rd, a)))
+	return methodsCheck(op, m, opOut128(constUnary(m, a, op)), opOut128(varUnary128(rd, a, op)))
 }
 
 func methodsBinary(f *format, x, y bits, m bid.RoundingDirection, op string) bits {
@@ -243,7 +259,10 @@ func (methodsImpl) quantize(f *format, x, y bits, m bid.RoundingDirection) bits 
 	return methodsBinary(f, x, y, m, "quantize")
 }
 func (methodsImpl) sqrt(f *format, x bits, m bid.RoundingDirection) bits {
-	return methodsSqrt(f, x, m)
+	return methodsUnary(f, x, m, "sqrt")
+}
+func (methodsImpl) roundToIntegral(f *format, x bits, m bid.RoundingDirection) bits {
+	return methodsUnary(f, x, m, "toIntegral")
 }
 func (methodsImpl) fma(f *format, x, y, z bits, m bid.RoundingDirection) bits {
 	return methodsTernary(f, x, y, z, m, "fma")
@@ -257,7 +276,7 @@ func (methodsImpl) quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection)
 var methodsTally = map[string]map[bid.RoundingDirection]int{}
 
 // methodsOps are the methods in the order report lists them.
-var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "quantize", "quoQuantize"}
+var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "toIntegral", "quantize", "quoQuantize"}
 
 // report gives the calls of each method in each rounding direction.
 func (methodsImpl) report() string {

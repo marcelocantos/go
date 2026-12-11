@@ -129,6 +129,27 @@ func (rd RoundingDirection) Sqrt[D Decimal](x D) D {
 	return impl.SqrtDir[D](x, impl.RoundingDirection(rd))
 }
 
+// ToIntegral returns x rounded to an integer in direction rd: the
+// roundToIntegral operations of IEEE 754-2019 clause 5.9, with the
+// direction the receiver, and its roundToIntegralExact, which differs
+// from them only in signaling the inexact exception, which this package
+// does not report. The result has the exponent of x if that is positive
+// and exponent 0 otherwise: RoundTiesToAway.ToIntegral(12.50) is 13, and
+// 1.2E+3 is returned as it is.
+//
+// RoundTowardZero.ToIntegral is [Trunc], RoundTowardNegative.ToIntegral
+// [Floor], RoundTowardPositive.ToIntegral [Ceil], RoundTiesToAway.ToIntegral
+// [Round] and RoundTiesToEven.ToIntegral [RoundToEven].
+//
+// Special cases are:
+//
+//	rd.ToIntegral(±0) = ±0
+//	rd.ToIntegral(±Inf) = ±Inf
+//	rd.ToIntegral(NaN) = NaN
+func (rd RoundingDirection) ToIntegral[D Decimal](x D) D {
+	return impl.ToIntegralDir[D](x, impl.RoundingDirection(rd))
+}
+
 // Quantize returns x rounded in direction rd to the quantum of y: the result
 // has the exponent of y and, of the values with that exponent, the one rd
 // selects for x. RoundTiesToEven.Quantize(x, 0.01) rounds x to the cent, and
