@@ -74,21 +74,21 @@ func BenchmarkMoney(b *testing.B) {
 	b.Run("Quantize/128/same", func(b *testing.B) {
 		var s decimal128
 		for i := 0; i < b.N; i++ {
-			s = decimal.Quantize(money128[i&m], 0.01, decimal.RoundTiesToEven)
+			s = decimal.RoundTiesToEven.Quantize(money128[i&m], 0.01)
 		}
 		moneySink128 = s
 	})
 	b.Run("Quantize/64/same", func(b *testing.B) {
 		var s decimal64
 		for i := 0; i < b.N; i++ {
-			s = decimal.Quantize(money64[i&m], 0.01, decimal.RoundTiesToEven)
+			s = decimal.RoundTiesToEven.Quantize(money64[i&m], 0.01)
 		}
 		moneySink64 = s
 	})
 	b.Run("Quantize/128/cents", func(b *testing.B) {
 		var s decimal128
 		for i := 0; i < b.N; i++ {
-			s = decimal.Quantize(money128[i&m]*rates128[(i+3)&m], 0.01, decimal.RoundTiesToEven)
+			s = decimal.RoundTiesToEven.Quantize(money128[i&m]*rates128[(i+3)&m], 0.01)
 		}
 		moneySink128 = s
 	})

@@ -230,7 +230,9 @@ package bid_test
 //	bid64_to_bid128, bid128_to_bid64 Widen, Narrow
 //	to_string                       Unpack, written in Intel's notation
 //	from_string                     Parse, with its Status
-//	sqrt, exp, log, log10, pow      math/decimal's Sqrt, Exp, Log, Log10, Pow,
+//	sqrt                            math/decimal's RoundingDirection.Sqrt,
+//	                                in the line's rounding direction
+//	exp, log, log10, pow            math/decimal's Exp, Log, Log10, Pow,
 //	                                at rounding code 0 only: they round
 //	                                TiesToEven
 //	cbrt, exp10, exp2               Rootn(x, 3), Pow(10, x), Pow(2, x), likewise
@@ -341,9 +343,9 @@ package bid_test
 // FPgen's =^. The operation *+ is the kernel's FMA, a·b + c, and *- is FMA
 // with c negated (by the reference model, and not when c is a NaN, which
 // the files write without a sign), a·b − c. The operation V is the square
-// root, which is not the kernel's: it runs against math/decimal's Sqrt (see
-// the function elementary), which rounds TiesToEven, so a square root
-// in another rounding direction is skipped. Flags are checked through Round64
+// root, which is not the kernel's: it runs against math/decimal's
+// RoundingDirection.Sqrt in the vector's rounding direction (see the
+// function elemSqrt). Flags are checked through Round64
 // and Round128 as for FPgen, with the exact value of a·b ± c at the smaller
 // of the exponents of a·b and c, and that of a square root as its integer
 // root to Precision+3 digits, or, for an exact root, at the floor of half
@@ -541,6 +543,12 @@ var vecTargets = map[string]impl{
 // setting.
 var vecTargetName string
 
+// vecReporter is a target with more to say after the run, such as how
+// many vectors it ran in each rounding direction.
+type vecReporter interface {
+	report() string
+}
+
 // vecDescriber is a target whose name alone does not say what ran.
 // describe returns the full name, or an error when it cannot tell.
 type vecDescriber interface {
@@ -618,6 +626,9 @@ func TestPublishedVectors(t *testing.T) {
 		total.merge(runCairoDir(t, im, cairo))
 	}
 	t.Logf("TOTAL (%s)\n%s", vecTargetName, total.summary("all files"))
+	if r, ok := im.(vecReporter); ok {
+		t.Logf("%s", r.report())
+	}
 	if len(total.failByOp) != 0 {
 		ops := make([]string, 0, len(total.failByOp))
 		for op := range total.failByOp {
@@ -1251,6 +1262,35 @@ func elementary(im impl, m bid.RoundingDirection, fn func() bits) decRes {
 		return decRes{skip: "context: math/decimal's functions round TiesToEven only"}
 	}
 	return resBits(fn())
+}
+
+// A sqrtImpl is a target with its own square root in a rounding direction:
+// the methods target, whose is rd.Sqrt.
+type sqrtImpl interface {
+	sqrt(f *format, x bits, m bid.RoundingDirection) bits
+}
+
+// elemSqrt runs a square root, which takes a rounding direction
+// (RoundingDirection.Sqrt), in direction m.
+func elemSqrt(im impl, f *format, x bits, m bid.RoundingDirection) decRes {
+	if _, ok := im.(reference); ok {
+		return decRes{skip: "reference: the model has no elementary functions"}
+	}
+	return resBits(sqrtIn(im, f, x, m))
+}
+
+// sqrtIn is the square root of x in direction m: the target's own if it
+// has one, and otherwise internal/decimal's SqrtDir.
+func sqrtIn(im impl, f *format, x bits, m bid.RoundingDirection) bits {
+	if s, ok := im.(sqrtImpl); ok {
+		return s.sqrt(f, x, m)
+	}
+	rd := idecimal.RoundingDirection(m)
+	if f.width == 64 {
+		return bits{Lo: idecimal.BID64bits(idecimal.SqrtDir(idecimal.BID64frombits(x.Lo), rd))}
+	}
+	hi, lo := idecimal.BID128bits(idecimal.SqrtDir(idecimal.BID128frombits(x.Hi, x.Lo), rd))
+	return bits{Hi: hi, Lo: lo}
 }
 
 func elemUnary(f *format, op string, x bits) bits {
@@ -2054,7 +2094,7 @@ func (c *intelCall) eval() vecOutcome {
 	case "from_string":
 		return c.fromString()
 	case "sqrt":
-		return c.elementary(1, true, func(a []bits) bits { return elemUnary(f, "Sqrt", a[0]) })
+		return c.elementary(1, false, func(a []bits) bits { return sqrtIn(c.im, f, a[0], c.rd) })
 	case "exp":
 		return c.elementary(1, true, func(a []bits) bits { return elemUnary(f, "Exp", a[0]) })
 	case "log":
@@ -2969,9 +3009,8 @@ func fpgenTrapTaken(traps, flags string) string {
 // kernel: + - * / in both, and in the Cairo files *+ and *- (fused a·b + c
 // and a·b − c) and V (square root). *- negates c with the reference model,
 // so that the target's Neg is not on trial, and leaves a NaN alone, the
-// files giving a NaN no sign. V is math/decimal's Sqrt, through elementary,
-// which skips the rounding directions other than TiesToEven and the
-// reference model.
+// files giving a NaN no sign. V is math/decimal's RoundingDirection.Sqrt,
+// through elemSqrt, which skips the reference model.
 var fpgenOps = map[string]decOp{
 	"+": {n: 2, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
 		return resBits(im.add(f, a[0], a[1], m))
@@ -2996,7 +3035,7 @@ var fpgenOps = map[string]decOp{
 		return resBits(im.fma(f, a[0], a[1], c, m))
 	}},
 	"V": {n: 1, run: func(im impl, f *format, a []bits, m bid.RoundingDirection) decRes {
-		return elementary(im, m, func() bits { return elemUnary(f, "Sqrt", a[0]) })
+		return elemSqrt(im, f, a[0], m)
 	}},
 }
 
@@ -3727,7 +3766,8 @@ func TestIntelLineParser(t *testing.T) {
 		{"bid64_sqrt 0 [31c0000000000004] [31c0000000000002] 00", pass},
 		{"bid64_sqrt 0 [31c0000000000002] [2fe50638410593e7] 20 ulp=4.9e-01", pass}, // the nearest: run
 		{"bid64_sqrt 0 [31c0000000000002] [2fe50638410593e8] 20 ulp=5.1e-01", "field: ulp column of half a unit or more"},
-		{"bid64_sqrt 1 [31c0000000000002] [2fe50638410593e7] 20 ulp=4.9e-01", "rounding direction: math/decimal's functions round TiesToEven only"},
+		{"bid64_sqrt 1 [31c0000000000002] [2fe50638410593e7] 20 ulp=4.9e-01", pass}, // down: …095
+		{"bid64_exp 1 [31c0000000000001] [2fe9a8434ec8e225] 20 ulp=4.9e-01", "rounding direction: math/decimal's functions round TiesToEven only"},
 		{"bid64_cbrt 0 [0000000000000000] [0000000000000000] 00", "contract: Rootn of a zero"},
 		{"bid64_atan2 0 1 1 [2fe1cd1f7ceee7ab] 20 ulp=3.2e-01", "op: atan2"},
 		{"bid64_sin 0 1 [2fe1cd1f7ceee7ab] 20 ulp=3.2e-01", "op: transcendental"},
@@ -3888,7 +3928,10 @@ func TestFPgenLineParser(t *testing.T) {
 		{"d64V =0 -0e0 -> -0e0", pass},
 		{"d64V =0 -1e0 -> Q i", pass},
 		{"d64V =0 +inf -> +inf", pass},
-		{"d64V > +2e0 -> +1414213562373096e-15 x", "context: math/decimal's functions round TiesToEven only"},
+		{"d64V > +2e0 -> +1414213562373096e-15 x", pass},
+		{"d64V < +2e0 -> +1414213562373095e-15 x", pass},
+		{"d64V > +2e0 -> +1414213562373095e-15 x", fail},
+		{"d64V h> +2e0 -> +1414213562373095e-15 x", pass},
 		// Traps: one not taken changes nothing; the inexact trap runs.
 		{"d64+ =0 i Q +1e0 -> Q", pass},
 		{"d64+ =0 i +1e0 +2e0 -> +3e0", pass},

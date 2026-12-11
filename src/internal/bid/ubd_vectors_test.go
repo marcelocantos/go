@@ -131,9 +131,13 @@ func (k ubdKernel) totalOrder(f *format, x, y bits) bool {
 // ubdTotal reports whether im orders NaNs as clause 5.10 d) does for format
 // f, so that the runner's skips for the kernel's NaN order do not apply.
 func ubdTotal(im impl, f *format) bool {
-	_, ok := im.(ubdKernel)
+	_, ok := im.(interface{ ubdTarget() })
 	return ok && !w64(f)
 }
+
+// ubdTarget marks ubdKernel and the targets that embed it, operators and
+// methods, whose total order is ubdKernel's.
+func (ubdKernel) ubdTarget() {}
 
 // The predicates of IEEE 754-2019 clause 5.7.2, on the UBD pattern. isNormal
 // and class are composed from these by the runner. isCanonical stays the

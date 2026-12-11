@@ -13,9 +13,9 @@
 //
 // For fixed-scale arithmetic, such as money in cents, it adds what IEEE 754
 // leaves out: the [RoundAwayFromZero] and [Round05Up] rounding directions,
-// division rounded once to a quantum ([QuoQuantize]), and taking a value
-// apart into its coefficient and exponent and putting it back together
-// ([Decompose] and [Compose]).
+// division rounded once to a quantum ([RoundingDirection.QuoQuantize]), and
+// taking a value apart into its coefficient and exponent and putting it back
+// together ([Decompose] and [Compose]).
 //
 // It also provides the square root, the powers, the exponential and the
 // logarithms. Those are correctly rounded: each returns the value of its
@@ -92,6 +92,200 @@ func (rd RoundingDirection) String() string {
 		return "Round05Up"
 	}
 	return "RoundingDirection(" + itoa(int(rd)) + ")"
+}
+
+// Add returns x + y rounded in direction rd. Sub, Mul and Quo are the
+// same for x - y, x * y and x / y. The operators are these methods of
+// RoundTiesToEven.
+func (rd RoundingDirection) Add[D Decimal](x, y D) D {
+	return impl.AddDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// Sub returns x - y rounded in direction rd.
+func (rd RoundingDirection) Sub[D Decimal](x, y D) D {
+	return impl.SubDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// Mul returns x * y rounded in direction rd.
+func (rd RoundingDirection) Mul[D Decimal](x, y D) D {
+	return impl.MulDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// Quo returns x / y rounded in direction rd.
+func (rd RoundingDirection) Quo[D Decimal](x, y D) D {
+	return impl.QuoDir[D](x, y, impl.RoundingDirection(rd))
+}
+
+// FMA returns x * y + z, computed with only one rounding, in direction rd.
+// [FMA] is RoundTiesToEven.FMA.
+func (rd RoundingDirection) FMA[D Decimal](x, y, z D) D {
+	return impl.FMADir[D](x, y, z, impl.RoundingDirection(rd))
+}
+
+// Sqrt returns the square root of x rounded in direction rd. [Sqrt] is
+// RoundTiesToEven.Sqrt; the special cases and the exponent of an exact
+// root are Sqrt's.
+func (rd RoundingDirection) Sqrt[D Decimal](x D) D {
+	return impl.SqrtDir[D](x, impl.RoundingDirection(rd))
+}
+
+// ToIntegral returns x rounded to an integer in direction rd: the
+// roundToIntegral operations of IEEE 754-2019 clause 5.9, with the
+// direction the receiver, and its roundToIntegralExact, which differs
+// from them only in signaling the inexact exception, which this package
+// does not report. The result has the exponent of x if that is positive
+// and exponent 0 otherwise: RoundTiesToAway.ToIntegral(12.50) is 13, and
+// 1.2E+3 is returned as it is.
+//
+// RoundTowardZero.ToIntegral is [Trunc], RoundTowardNegative.ToIntegral
+// [Floor], RoundTowardPositive.ToIntegral [Ceil], RoundTiesToAway.ToIntegral
+// [Round] and RoundTiesToEven.ToIntegral [RoundToEven].
+//
+// Special cases are:
+//
+//	rd.ToIntegral(±0) = ±0
+//	rd.ToIntegral(±Inf) = ±Inf
+//	rd.ToIntegral(NaN) = NaN
+func (rd RoundingDirection) ToIntegral[D Decimal](x D) D {
+	return impl.ToIntegralDir[D](x, impl.RoundingDirection(rd))
+}
+
+// Compose is [Compose] rounded in direction rd: the value of type D nearest
+// to (-1)^neg × (hi × 2^64 + lo) × 10^exp in that direction. A coefficient
+// with more digits than D holds is rounded once; a value too large is an
+// infinity or the largest finite value of the sign, as rd directs, and one
+// too small rounds to a subnormal or zero. An exact value keeps exp as its
+// exponent in every direction. Compose is RoundTiesToEven.Compose. The type
+// argument is required, as for Compose:
+// RoundTowardZero.Compose[decimal64](false, 0, 12345678901234567, 0) is
+// 1234567890123456E+1.
+func (rd RoundingDirection) Compose[D Decimal](neg bool, hi, lo uint64, exp int) D {
+	return impl.ComposeDir[D](neg, hi, lo, exp, impl.RoundingDirection(rd))
+}
+
+// Ldexp is [Ldexp] rounded in direction rd: frac × 10**exp, the scaleB
+// operation of IEEE 754-2019 clause 5.3.3 with the direction the receiver.
+// The result is exact, and the same in every direction, unless it is
+// beyond the format's range: a result too large is an infinity or the
+// largest finite value of the sign of frac, as rd directs, and one too
+// small is rounded to a subnormal or zero, keeping as many digits as the
+// format allows. Ldexp is RoundTiesToEven.Ldexp. For example,
+// Ldexp(decimal64(1.234), -398) and RoundTowardZero.Ldexp of the same
+// operands are 1E-398, the least subnormal decimal64, and
+// RoundAwayFromZero.Ldexp gives 2E-398.
+func (rd RoundingDirection) Ldexp[D Decimal](frac D, exp int) D {
+	return impl.LdexpDir[D](frac, exp, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromDecimal128 returns x converted to decimal64, rounded in
+// direction rd: the convertFormat operation of IEEE 754-2019 clause
+// 5.4.2, with the direction the receiver. The conversion decimal64(x) is
+// RoundTiesToEven.Decimal64FromDecimal128(x). An exact result has the
+// exponent of x if decimal64 can hold the value with it.
+//
+// A result too large for decimal64 is an infinity or the largest finite
+// decimal64 of the sign of x, as rd directs; a result too small is
+// subnormal or zero. An infinity converts to the same infinity, and a NaN
+// to a quiet NaN.
+func (rd RoundingDirection) Decimal64FromDecimal128(x decimal128) decimal64 {
+	return impl.Decimal64FromDecimal128Dir(x, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromInt64 returns n converted to decimal64, rounded in
+// direction rd: the convertFromInt operation of IEEE 754-2019 clause
+// 5.4.1, with the direction the receiver. The conversion decimal64(n) is
+// RoundTiesToEven.Decimal64FromInt64(n). An n of at most 16 digits
+// converts exactly, with exponent 0; a longer one is rounded to 16 digits.
+func (rd RoundingDirection) Decimal64FromInt64(n int64) decimal64 {
+	return impl.Decimal64FromInt64Dir(n, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromUint64 is [RoundingDirection.Decimal64FromInt64] for a
+// uint64.
+func (rd RoundingDirection) Decimal64FromUint64(n uint64) decimal64 {
+	return impl.Decimal64FromUint64Dir(n, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromFloat64 returns f converted to decimal64, rounded in
+// direction rd from the exact binary value of f: the convertFormat
+// operation of IEEE 754-2019 clause 5.4.2 from a binary format, with the
+// direction the receiver. The conversion decimal64(f) is
+// RoundTiesToEven.Decimal64FromFloat64(f). An exact result has exponent
+// 0 if it can, and an inexact one the least exponent possible (clause
+// 5.4.2), so that it keeps all 16 digits: RoundTowardZero gives 0.1 as
+// 0.1000000000000000 and RoundTowardPositive as 0.1000000000000001.
+//
+// An infinity converts to the same infinity, and a NaN to a quiet NaN.
+// Every finite float64 is within decimal64's range.
+func (rd RoundingDirection) Decimal64FromFloat64(f float64) decimal64 {
+	return impl.Decimal64FromFloat64Dir(f, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromFloat32 is [RoundingDirection.Decimal64FromFloat64] for a
+// float32.
+func (rd RoundingDirection) Decimal64FromFloat32(f float32) decimal64 {
+	return impl.Decimal64FromFloat32Dir(f, impl.RoundingDirection(rd))
+}
+
+// Decimal128FromFloat64 is [RoundingDirection.Decimal64FromFloat64] with a
+// decimal128 result, which keeps 34 digits. The exact value of a float64
+// can have hundreds of digits, so the conversion rounds in general:
+// decimal128(f) is RoundTiesToEven.Decimal128FromFloat64(f).
+func (rd RoundingDirection) Decimal128FromFloat64(f float64) decimal128 {
+	return impl.Decimal128FromFloat64Dir(f, impl.RoundingDirection(rd))
+}
+
+// Decimal128FromFloat32 is [RoundingDirection.Decimal128FromFloat64] for a
+// float32.
+func (rd RoundingDirection) Decimal128FromFloat32(f float32) decimal128 {
+	return impl.Decimal128FromFloat32Dir(f, impl.RoundingDirection(rd))
+}
+
+// Quantize returns x rounded in direction rd to the quantum of y: the result
+// has the exponent of y and, of the values with that exponent, the one rd
+// selects for x. RoundTiesToEven.Quantize(x, 0.01) rounds x to the cent, and
+// RoundTiesToAway.Quantize(x, 0.01) rounds half a cent up in magnitude.
+//
+// Special cases are:
+//
+//	rd.Quantize(NaN, y) = NaN
+//	rd.Quantize(x, NaN) = NaN
+//	rd.Quantize(±Inf, ±Inf) = ±Inf, with the sign of x
+//	rd.Quantize(±Inf, y) = NaN, for finite y
+//	rd.Quantize(x, ±Inf) = NaN, for finite x
+//	rd.Quantize(x, y) = NaN, if the result does not fit the format
+func (rd RoundingDirection) Quantize[D Decimal](x, y D) D {
+	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(rd))
+}
+
+// QuoQuantize returns x / y rounded once, in direction rd, to the quantum of
+// q: the result has the exponent of q and, of the values with that exponent,
+// the one rd selects for the exact quotient. RoundTiesToAway.QuoQuantize(x,
+// 12, 0.01) divides by twelve and rounds half a cent up in magnitude.
+//
+// It differs from rd.Quantize(x/y, q) by rounding once. The operator rounds
+// the quotient to the precision of D first, and that rounding can move it
+// onto the half the second rounding decides: in decimal64,
+// 2.009999999999999 / 2 is 1.0049999999999995, which the operator rounds to
+// 1.005000000000000 and RoundTiesToAway.Quantize then rounds half up to 1.01,
+// while RoundTiesToAway.QuoQuantize rounds the exact quotient to 1.00. With
+// q = 1 and RoundTowardZero it is integer division: 17 divided by 5 is 3.
+//
+// The sign and coefficient of q are ignored. Special cases are those of
+// dividing and then quantizing:
+//
+//	rd.QuoQuantize(x, y, q) = NaN, if the result does not fit the format
+//	rd.QuoQuantize(±Inf, ±Inf, q) = NaN
+//	rd.QuoQuantize(0, 0, q) = NaN
+//	rd.QuoQuantize(x, 0, q) = NaN, for finite x != 0 and finite q
+//	rd.QuoQuantize(x, 0, ±Inf) = ±Inf, for finite x != 0
+//	rd.QuoQuantize(±Inf, y, ±Inf) = ±Inf, for finite y
+//	rd.QuoQuantize(±Inf, y, q) = NaN, for finite y and finite q
+//	rd.QuoQuantize(x, ±Inf, q) = ±0 with the exponent of q, for finite x and finite q
+//	rd.QuoQuantize(x, y, ±Inf) = NaN, for a finite quotient
+//	rd.QuoQuantize(x, y, q) = NaN, if x, y or q is a NaN
+func (rd RoundingDirection) QuoQuantize[D Decimal](x, y, q D) D {
+	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(rd))
 }
 
 // itoa formats a small non-negative integer; the package does not import strconv.
@@ -341,54 +535,6 @@ func Remainder[D Decimal](x, y D) D { return impl.Remainder[D](x, y) }
 // FMA returns x * y + z, computed with only one rounding.
 func FMA[D Decimal](x, y, z D) D { return impl.FMA[D](x, y, z) }
 
-// Quantize returns x rounded in direction rd to the quantum of y: the result
-// has the exponent of y and, of the values with that exponent, the one rd
-// selects for x. Quantize(x, 0.01, RoundTiesToEven) rounds x to the cent,
-// and Quantize(x, 0.01, RoundTiesToAway) rounds half a cent up in magnitude.
-//
-// Special cases are:
-//
-//	Quantize(NaN, y, rd) = NaN
-//	Quantize(x, NaN, rd) = NaN
-//	Quantize(±Inf, ±Inf, rd) = ±Inf, with the sign of x
-//	Quantize(±Inf, y, rd) = NaN, for finite y
-//	Quantize(x, ±Inf, rd) = NaN, for finite x
-//	Quantize(x, y, rd) = NaN, if the result does not fit the format
-func Quantize[D Decimal](x, y D, rd RoundingDirection) D {
-	return impl.QuantizeMode[D](x, y, impl.RoundingDirection(rd))
-}
-
-// QuoQuantize returns x / y rounded once, in direction rd, to the quantum of
-// q: the result has the exponent of q and, of the values with that exponent,
-// the one rd selects for the exact quotient. QuoQuantize(x, 12, 0.01,
-// RoundTiesToAway) divides by twelve and rounds half a cent up in magnitude.
-//
-// It differs from Quantize(x/y, q, rd) by rounding once. The operator
-// rounds the quotient to the precision of D first, and that rounding can
-// move it onto the half the second rounding decides: in decimal64,
-// 2.009999999999999 / 2 is 1.0049999999999995, which the operator rounds to
-// 1.005000000000000 and Quantize then rounds half up to 1.01, while
-// QuoQuantize rounds the exact quotient to 1.00. With q = 1 and
-// RoundTowardZero it is integer division: QuoQuantize(17, 5, 1,
-// RoundTowardZero) is 3.
-//
-// The sign and coefficient of q are ignored. Special cases are those of
-// dividing and then quantizing:
-//
-//	QuoQuantize(x, y, q, rd) = NaN, if the result does not fit the format
-//	QuoQuantize(±Inf, ±Inf, q, rd) = NaN
-//	QuoQuantize(0, 0, q, rd) = NaN
-//	QuoQuantize(x, 0, q, rd) = NaN, for finite x != 0 and finite q
-//	QuoQuantize(x, 0, ±Inf, rd) = ±Inf, for finite x != 0
-//	QuoQuantize(±Inf, y, ±Inf, rd) = ±Inf, for finite y
-//	QuoQuantize(±Inf, y, q, rd) = NaN, for finite y and finite q
-//	QuoQuantize(x, ±Inf, q, rd) = ±0 with the exponent of q, for finite x and finite q
-//	QuoQuantize(x, y, ±Inf, rd) = NaN, for a finite quotient
-//	QuoQuantize(x, y, q, rd) = NaN, if x, y or q is a NaN
-func QuoQuantize[D Decimal](x, y, q D, rd RoundingDirection) D {
-	return impl.QuoQuantize[D](x, y, q, impl.RoundingDirection(rd))
-}
-
 // Decompose returns the sign, coefficient and exponent of a finite x, so
 // that x = (-1)^neg × (hi × 2^64 + lo) × 10^exp, and ok true. The
 // coefficient has at most 16 digits for a decimal64, whose hi is always
@@ -419,7 +565,7 @@ func SameQuantum[D Decimal](x, y D) bool { return impl.SameQuantum[D](x, y) }
 // (the quantum operation of IEEE 754-2019 clause 5.3.2): 1 × 10^e, where e is
 // the exponent of x, as a positive value of type D with exponent e.
 // Quantum(1.50) is 0.01, Quantum(-5E+3) is 1E+3 and Quantum(0.00) is 0.01.
-// Quantize(x, Quantum(y)) is Quantize(x, y) for every finite y.
+// rd.Quantize(x, Quantum(y)) is rd.Quantize(x, y) for every finite y.
 //
 // Special cases are:
 //
@@ -434,7 +580,7 @@ func Reduce[D Decimal](x D) D { return impl.Reduce[D](x) }
 
 // Sqrt returns the square root of x, correctly rounded. An exact root
 // has the exponent nearest to half that of x: Sqrt(2.25) is 1.5 and
-// Sqrt(4.00) is 2.0.
+// Sqrt(4.00) is 2.0. [RoundingDirection.Sqrt] rounds in another direction.
 //
 // Special cases are:
 //

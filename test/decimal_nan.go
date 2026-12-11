@@ -163,7 +163,7 @@ func main() {
 	// propagates (math.Mod and math.Remainder return the canonical NaN).
 	both("Mod(n, 2)", decimal.Mod(nd, 2), 0, neg45, false)
 	both("Remainder(1, s)", decimal.Remainder(1, sd), 0, quiet67, false)
-	both("Quantize(x, 0.01)", decimal.Quantize(qd, 0.01, decimal.RoundTiesToEven), 0, quiet123, false)
+	both("Quantize(x, 0.01)", decimal.RoundTiesToEven.Quantize(qd, 0.01), 0, quiet123, false)
 	both("Reduce(s)", decimal.Reduce(sd), 0, quiet67, false)
 	both("Trunc(n)", decimal.Trunc(nd), 0, neg45, false)
 	both("Round(s)", decimal.Round(sd), 0, quiet67, false)

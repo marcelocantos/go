@@ -302,6 +302,48 @@ func Round[D Decimal](x D) D { return integral(x, bid.RoundTiesToAway) }
 // RoundToEven returns the nearest integer, rounding ties to even.
 func RoundToEven[D Decimal](x D) D { return integral(x, bid.RoundTiesToEven) }
 
+// ToIntegralDir is x rounded to an integer in direction rd, math/decimal's
+// RoundingDirection.ToIntegral.
+func ToIntegralDir[D Decimal](x D, rd RoundingDirection) D { return integral(x, rd.direction()) }
+
+// Decimal64FromDecimal128Dir, Decimal64FromInt64Dir and
+// Decimal64FromUint64Dir are the conversions to decimal64 rounded in
+// direction rd, math/decimal's RoundingDirection methods. In
+// RoundTiesToEven they are Go's conversions to decimal64, which the
+// runtime does with the same kernel calls.
+func Decimal64FromDecimal128Dir(x decimal128, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.UBDNarrow128(ubdWords(x), rd.direction()))
+}
+
+func Decimal64FromInt64Dir(n int64, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.Int64To64(n, rd.direction()))
+}
+
+func Decimal64FromUint64Dir(n uint64, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.Uint64To64(n, rd.direction()))
+}
+
+// Decimal64FromFloat64Dir, Decimal64FromFloat32Dir, Decimal128FromFloat64Dir
+// and Decimal128FromFloat32Dir are the conversions from binary floating
+// point rounded in direction rd, math/decimal's RoundingDirection methods.
+// In RoundTiesToEven they are Go's conversions, which the runtime does with
+// the same kernel calls.
+func Decimal64FromFloat64Dir(f float64, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.Float64To64(f, rd.direction()))
+}
+
+func Decimal64FromFloat32Dir(f float32, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.Float32To64(f, rd.direction()))
+}
+
+func Decimal128FromFloat64Dir(f float64, rd RoundingDirection) decimal128 {
+	return fromUBD(bid.UBDFloat64To128(f, rd.direction()))
+}
+
+func Decimal128FromFloat32Dir(f float32, rd RoundingDirection) decimal128 {
+	return fromUBD(bid.UBDFloat32To128(f, rd.direction()))
+}
+
 func integral[D Decimal](x D, mode bid.RoundingDirection) D {
 	if is64(x) {
 		return D(integral64(decimal64(x), mode))
@@ -513,16 +555,64 @@ func decompose128(x decimal128) (neg bool, hi, lo uint64, exp int, ok bool) {
 func Compose[D Decimal](neg bool, hi, lo uint64, exp int) D {
 	var zero D
 	if is64(zero) {
-		return D(compose64(neg, hi, lo, exp))
+		return D(compose64(neg, hi, lo, exp, bid.RoundTiesToEven))
 	}
-	return D(compose128(neg, hi, lo, exp))
+	return D(compose128(neg, hi, lo, exp, bid.RoundTiesToEven))
 }
 
-func compose64(neg bool, hi, lo uint64, exp int) decimal64 {
-	b, _ := bid.RoundWide64(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
+// ComposeDir is Compose rounded in direction rd, math/decimal's
+// RoundingDirection.Compose.
+func ComposeDir[D Decimal](neg bool, hi, lo uint64, exp int, rd RoundingDirection) D {
+	var zero D
+	if is64(zero) {
+		return D(compose64(neg, hi, lo, exp, rd.direction()))
+	}
+	return D(compose128(neg, hi, lo, exp, rd.direction()))
+}
+
+func compose64(neg bool, hi, lo uint64, exp int, mode bid.RoundingDirection) decimal64 {
+	b, _ := bid.RoundWide64(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, mode)
 	return BID64frombits(b)
 }
-func compose128(neg bool, hi, lo uint64, exp int) decimal128 {
-	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
+func compose128(neg bool, hi, lo uint64, exp int, mode bid.RoundingDirection) decimal128 {
+	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, mode)
 	return fromUBD(r)
+}
+
+// AddDir, SubDir, MulDir and QuoDir are the operators rounded in direction
+// rd. They and FMADir are math/decimal's RoundingDirection methods.
+func AddDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Add64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDAddDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+func SubDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Sub64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDSubDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+func MulDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Mul64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDMulDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+func QuoDir[D Decimal](x, y D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.Div64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDDivDir128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), rd.direction())))
+}
+
+// FMADir is FMA rounded once in direction rd.
+func FMADir[D Decimal](x, y, z D, rd RoundingDirection) D {
+	if is64(x) {
+		return D(BID64frombits(bid.FMA64(BID64bits(decimal64(x)), BID64bits(decimal64(y)), BID64bits(decimal64(z)), rd.direction())))
+	}
+	return D(fromUBD(bid.UBDFMA128(ubdWords(decimal128(x)), ubdWords(decimal128(y)), ubdWords(decimal128(z)), rd.direction())))
 }

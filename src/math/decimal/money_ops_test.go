@@ -94,7 +94,7 @@ func widths() []width {
 				return u64(decimal64(d))
 			},
 			quo: func(x, y, q bid.Uint128, m decimal.RoundingDirection) bid.Uint128 {
-				return u64(decimal.QuoQuantize(b64(x), b64(y), b64(q), m))
+				return u64(m.QuoQuantize(b64(x), b64(y), b64(q)))
 			},
 			kquo: func(x, y, q bid.Uint128, m bid.RoundingDirection) bid.Uint128 {
 				return bid.Uint128{Lo: bid.QuoQuantize64(x.Lo, y.Lo, q.Lo, m)}
@@ -119,7 +119,7 @@ func widths() []width {
 				return u128(d)
 			},
 			quo: func(x, y, q bid.Uint128, m decimal.RoundingDirection) bid.Uint128 {
-				return u128(decimal.QuoQuantize(b128(x), b128(y), b128(q), m))
+				return u128(m.QuoQuantize(b128(x), b128(y), b128(q)))
 			},
 			kquo: bid.QuoQuantize128,
 			unpack: func(x bid.Uint128) (bid.Kind, bool, *big.Int, int) {
@@ -275,10 +275,10 @@ func TestQuoQuantizeSpecialCases(t *testing.T) {
 // then decides.
 func TestQuoQuantizeDoubleRounding(t *testing.T) {
 	x, y := decimal64(2.009999999999999), decimal64(2)
-	if got := decimal.Quantize(x/y, 0.01, decimal.RoundTiesToAway); got != 1.01 {
+	if got := decimal.RoundTiesToAway.Quantize(x/y, 0.01); got != 1.01 {
 		t.Fatalf("Quantize(x/y, 0.01, RoundTiesToAway) = %v; the example no longer rounds twice", got)
 	}
-	if got := decimal.QuoQuantize(x, y, 0.01, decimal.RoundTiesToAway); got != 1.00 || !decimal.SameQuantum(got, 0.01) {
+	if got := decimal.RoundTiesToAway.QuoQuantize(x, y, 0.01); got != 1.00 || !decimal.SameQuantum(got, 0.01) {
 		t.Errorf("QuoQuantize(%v, %v, 0.01, RoundTiesToAway) = %v, want 1.00", x, y, got)
 	}
 }

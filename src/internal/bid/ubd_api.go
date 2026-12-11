@@ -35,3 +35,10 @@ func UBDLessEqual128(x, y UBD128) bool { return ubdLessEqual128(x, y) }
 // without the status.
 func UBDInt64From128(x UBD128) int64   { return ubdInt64From128(x) }
 func UBDUint64From128(x UBD128) uint64 { return ubdUint64From128(x) }
+
+// UBDAddDir128, UBDSubDir128, UBDMulDir128 and UBDDivDir128 are the
+// arithmetic rounded in direction rd.
+func UBDAddDir128(x, y UBD128, rd RoundingDirection) UBD128 { return ubdAddRnd128(x, y, rd) }
+func UBDSubDir128(x, y UBD128, rd RoundingDirection) UBD128 { return ubdSubRnd128(x, y, rd) }
+func UBDMulDir128(x, y UBD128, rd RoundingDirection) UBD128 { return ubdMulRnd128(x, y, rd) }
+func UBDDivDir128(x, y UBD128, rd RoundingDirection) UBD128 { return ubdDivRnd128(x, y, rd) }

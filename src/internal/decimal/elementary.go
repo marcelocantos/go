@@ -94,7 +94,10 @@ func unpack64(x uint64) dec {
 	return dec{kind, neg, u128{Lo: c}, e}
 }
 
-func (r result) pack64() uint64 {
+func (r result) pack64() uint64 { return r.pack64Dir(bid.RoundTiesToEven) }
+
+// pack64Dir is pack64 rounding in direction rd.
+func (r result) pack64Dir(rd bid.RoundingDirection) uint64 {
 	switch r.kind {
 	case bid.KindNaN:
 		return bid.NaN64
@@ -114,7 +117,7 @@ func (r result) pack64() uint64 {
 		sticky = sticky || !exact
 		e += int64(k)
 	}
-	x, _ := bid.Round64(r.neg, c.Lo, clampExp(e), sticky, bid.RoundTiesToEven)
+	x, _ := bid.Round64(r.neg, c.Lo, clampExp(e), sticky, rd)
 	return x
 }
 

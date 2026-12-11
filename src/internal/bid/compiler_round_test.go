@@ -20,22 +20,22 @@ import (
 //
 //go:noinline
 func compiledQuant64(x, y decimal64, m dec.RoundingDirection) decimal64 {
-	return dec.Quantize(x, y, m)
+	return m.Quantize(x, y)
 }
 
 //go:noinline
 func compiledQuant128(x, y decimal128, m dec.RoundingDirection) decimal128 {
-	return dec.Quantize(x, y, m)
+	return m.Quantize(x, y)
 }
 
 //go:noinline
 func compiledCent64(x decimal64) decimal64 {
-	return dec.Quantize(x, decimal64(0.01), dec.RoundTiesToEven)
+	return dec.RoundTiesToEven.Quantize(x, decimal64(0.01))
 }
 
 //go:noinline
 func compiledCent128(x decimal128) decimal128 {
-	return dec.Quantize(x, decimal128(0.01), dec.RoundTiesToEven)
+	return dec.RoundTiesToEven.Quantize(x, decimal128(0.01))
 }
 
 type roundingNamed64 decimal64
@@ -43,12 +43,12 @@ type roundingNamed128 decimal128
 
 //go:noinline
 func compiledAway64(x roundingNamed64) roundingNamed64 {
-	return dec.Quantize(x, roundingNamed64(0.01), dec.RoundTiesToAway)
+	return dec.RoundTiesToAway.Quantize(x, roundingNamed64(0.01))
 }
 
 //go:noinline
 func compiledAway128(x roundingNamed128) roundingNamed128 {
-	return dec.Quantize(x, roundingNamed128(0.01), dec.RoundTiesToAway)
+	return dec.RoundTiesToAway.Quantize(x, roundingNamed128(0.01))
 }
 
 // integralModes are the modes of the five integral functions, in the order
@@ -193,13 +193,13 @@ func TestCompiledRoundingEvaluation(t *testing.T) {
 			return x
 		}
 		mode := func() dec.RoundingDirection {
-			if order != 2 {
+			if order != 0 {
 				t.Fatal(order)
 			}
 			order++
 			return dec.RoundTiesToEven
 		}
-		got := dec.Quantize(operand(0, d128(raw)), operand(1, decimal128(0.01)), mode())
+		got := mode().Quantize(operand(1, d128(raw)), operand(2, decimal128(0.01)))
 		if order != 3 || b128(got) != (reference{}).quantize(dec128, raw, dec128.encode(value{kind: finite, coeff: big.NewInt(1), exp: -2}), bid.RoundTiesToEven) {
 			t.Fatalf("evaluation result %x order %d", b128(got), order)
 		}

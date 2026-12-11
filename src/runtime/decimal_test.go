@@ -321,11 +321,11 @@ func TestDecimal128QuantizeGrid(t *testing.T) {
 		for _, yb := range operands {
 			y := decimal.BID128frombits(yb.Hi, yb.Lo)
 			n++
-			if got, want := bits(decimal.Quantize(x, y, decimal.RoundTiesToEven)), bid.Quantize128(xb, yb, bid.RoundTiesToEven); got != want {
+			if got, want := bits(decimal.RoundTiesToEven.Quantize(x, y)), bid.Quantize128(xb, yb, bid.RoundTiesToEven); got != want {
 				t.Fatalf("Quantize(%#x, %#x) = %#x, want %#x", xb, yb, got, want)
 			}
 			for _, m := range modes {
-				if got, want := bits(decimal.Quantize(x, y, m.public)), bid.Quantize128(xb, yb, m.kernel); got != want {
+				if got, want := bits(m.public.Quantize(x, y)), bid.Quantize128(xb, yb, m.kernel); got != want {
 					t.Fatalf("Quantize(%#x, %#x, %d) = %#x, want %#x", xb, yb, m.public, got, want)
 				}
 			}

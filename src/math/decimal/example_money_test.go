@@ -11,22 +11,22 @@ import (
 	"math/decimal"
 )
 
-func ExampleQuoQuantize() {
+func ExampleRoundingDirection_QuoQuantize() {
 	// A month's interest on a balance at an annual rate, rounded once to
 	// the cent, half up.
 	balance, rate := decimal64(294016.80), decimal64(0.0625)
-	interest := decimal.QuoQuantize(balance*rate, 12, 0.01, decimal.RoundTiesToAway)
+	interest := decimal.RoundTiesToAway.QuoQuantize(balance*rate, 12, 0.01)
 	fmt.Println(interest)
 
 	// Rounding the quotient to the precision first, and then to the cent,
 	// can round twice: 1.0049999999999995 becomes 1.005000000000000, which
 	// rounds half up to 1.01.
 	x := decimal64(2.009999999999999)
-	fmt.Println(decimal.Quantize(x/2, 0.01, decimal.RoundTiesToAway))
-	fmt.Println(decimal.QuoQuantize(x, 2, 0.01, decimal.RoundTiesToAway))
+	fmt.Println(decimal.RoundTiesToAway.Quantize(x/2, 0.01))
+	fmt.Println(decimal.RoundTiesToAway.QuoQuantize(x, 2, 0.01))
 
 	// Integer division.
-	fmt.Println(decimal.QuoQuantize(decimal64(17), 5, 1, decimal.RoundTowardZero))
+	fmt.Println(decimal.RoundTowardZero.QuoQuantize(decimal64(17), 5, 1))
 	// Output:
 	// 1531.34
 	// 1.01
@@ -36,8 +36,8 @@ func ExampleQuoQuantize() {
 
 func ExampleAwayFromZero() {
 	fee := decimal64(2.341)
-	fmt.Println(decimal.Quantize(fee, 0.01, decimal.RoundAwayFromZero))
-	fmt.Println(decimal.Quantize(-fee, 0.01, decimal.RoundAwayFromZero))
+	fmt.Println(decimal.RoundAwayFromZero.Quantize(fee, 0.01))
+	fmt.Println(decimal.RoundAwayFromZero.Quantize(-fee, 0.01))
 	// Output:
 	// 2.35
 	// -2.35
