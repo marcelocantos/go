@@ -602,8 +602,9 @@ func TestDecimalFromFloat(t *testing.T) {
 		}
 	}
 	for _, rd := range rdDirs {
-		for _, f := range []float64{math.Inf(1), math.Inf(-1)} {
-			if g, h := rd.Decimal64FromFloat64(f), rd.Decimal128FromFloat64(f); !decimal.IsInf(g, int(f/math.Abs(f))) || !decimal.IsInf(h, int(f/math.Abs(f))) {
+		for _, sign := range []int{1, -1} {
+			f := math.Inf(sign)
+			if g, h := rd.Decimal64FromFloat64(f), rd.Decimal128FromFloat64(f); !decimal.IsInf(g, sign) || !decimal.IsInf(h, sign) {
 				t.Errorf("%v from %v = %s, %s", rd, f, rdStr(g), rdStr(h))
 			}
 		}
