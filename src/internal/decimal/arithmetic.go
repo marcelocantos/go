@@ -323,6 +323,27 @@ func Decimal64FromUint64Dir(n uint64, rd RoundingDirection) decimal64 {
 	return BID64frombits(bid.Uint64To64(n, rd.direction()))
 }
 
+// Decimal64FromFloat64Dir, Decimal64FromFloat32Dir, Decimal128FromFloat64Dir
+// and Decimal128FromFloat32Dir are the conversions from binary floating
+// point rounded in direction rd, math/decimal's RoundingDirection methods.
+// In RoundTiesToEven they are Go's conversions, which the runtime does with
+// the same kernel calls.
+func Decimal64FromFloat64Dir(f float64, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.Float64To64(f, rd.direction()))
+}
+
+func Decimal64FromFloat32Dir(f float32, rd RoundingDirection) decimal64 {
+	return BID64frombits(bid.Float32To64(f, rd.direction()))
+}
+
+func Decimal128FromFloat64Dir(f float64, rd RoundingDirection) decimal128 {
+	return fromUBD(bid.UBDFloat64To128(f, rd.direction()))
+}
+
+func Decimal128FromFloat32Dir(f float32, rd RoundingDirection) decimal128 {
+	return fromUBD(bid.UBDFloat32To128(f, rd.direction()))
+}
+
 func integral[D Decimal](x D, mode bid.RoundingDirection) D {
 	if is64(x) {
 		return D(integral64(decimal64(x), mode))

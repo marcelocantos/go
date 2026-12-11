@@ -61,7 +61,11 @@ pkg math/decimal, func SignalingNaNWithPayload[$0 Decimal]($0) $0 #19787
 pkg math/decimal, func Signbit[$0 Decimal]($0) bool #19787
 pkg math/decimal, func Trunc[$0 Decimal]($0) $0 #19787
 pkg math/decimal, method (RoundingDirection) Add[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, method (RoundingDirection) Decimal128FromFloat32(float32) decimal128 #19787
+pkg math/decimal, method (RoundingDirection) Decimal128FromFloat64(float64) decimal128 #19787
 pkg math/decimal, method (RoundingDirection) Decimal64FromDecimal128(decimal128) decimal64 #19787
+pkg math/decimal, method (RoundingDirection) Decimal64FromFloat32(float32) decimal64 #19787
+pkg math/decimal, method (RoundingDirection) Decimal64FromFloat64(float64) decimal64 #19787
 pkg math/decimal, method (RoundingDirection) Decimal64FromInt64(int64) decimal64 #19787
 pkg math/decimal, method (RoundingDirection) Decimal64FromUint64(uint64) decimal64 #19787
 pkg math/decimal, method (RoundingDirection) FMA[$0 Decimal]($0, $0, $0) $0 #19787

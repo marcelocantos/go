@@ -19,8 +19,9 @@ import (
 // math/decimal's RoundingDirection methods, the way a program does: each
 // operand read with BID64frombits or BID128frombits, the operation done by
 // rd.Add, rd.Sub, rd.Mul, rd.Quo, rd.FMA, rd.Quantize, rd.QuoQuantize,
-// rd.Sqrt, rd.ToIntegral or, for a decimal64 result, rd.Decimal64FromDecimal128,
-// rd.Decimal64FromInt64 or rd.Decimal64FromUint64,
+// rd.Sqrt, rd.ToIntegral, one of the conversions from binary floating point
+// (rd.Decimal64FromFloat64 and its relatives) or, for a decimal64 result,
+// rd.Decimal64FromDecimal128, rd.Decimal64FromInt64 or rd.Decimal64FromUint64,
 // and the result written with BID64bits or BID128bits, in every rounding
 // direction a vector names. -bid.vectors=methods runs the published
 // vectors against it.
@@ -315,6 +316,60 @@ func (k methodsImpl) uint64To(f *format, n uint64, m bid.RoundingDirection) bits
 	}
 	return methodsCheck("decimal64FromUint64", m, opOut64(constConvert(m, n, uint64Op)), opOut64(varUint64(methodsDirection(m), n)))
 }
+
+// The conversions from binary floating point, to either width.
+
+func constConvert128[T any](m bid.RoundingDirection, x T, op func(dec.RoundingDirection, T) decimal128) decimal128 {
+	switch m {
+	case bid.RoundTiesToEven:
+		return op(dec.RoundTiesToEven, x)
+	case bid.RoundTiesToAway:
+		return op(dec.RoundTiesToAway, x)
+	case bid.RoundTowardZero:
+		return op(dec.RoundTowardZero, x)
+	case bid.RoundAwayFromZero:
+		return op(dec.RoundAwayFromZero, x)
+	case bid.RoundTowardNegative:
+		return op(dec.RoundTowardNegative, x)
+	case bid.RoundTowardPositive:
+		return op(dec.RoundTowardPositive, x)
+	case bid.Round05Up:
+		return op(dec.Round05Up, x)
+	}
+	panic(fmt.Sprintf("methods: no math/decimal direction for %v", m))
+}
+
+func f64To64Op(rd dec.RoundingDirection, f float64) decimal64   { return rd.Decimal64FromFloat64(f) }
+func f32To64Op(rd dec.RoundingDirection, f float32) decimal64   { return rd.Decimal64FromFloat32(f) }
+func f64To128Op(rd dec.RoundingDirection, f float64) decimal128 { return rd.Decimal128FromFloat64(f) }
+func f32To128Op(rd dec.RoundingDirection, f float32) decimal128 { return rd.Decimal128FromFloat32(f) }
+
+//go:noinline
+func varFloat64To64(rd dec.RoundingDirection, f float64) decimal64 { return f64To64Op(rd, f) }
+
+//go:noinline
+func varFloat32To64(rd dec.RoundingDirection, f float32) decimal64 { return f32To64Op(rd, f) }
+
+//go:noinline
+func varFloat64To128(rd dec.RoundingDirection, f float64) decimal128 { return f64To128Op(rd, f) }
+
+//go:noinline
+func varFloat32To128(rd dec.RoundingDirection, f float32) decimal128 { return f32To128Op(rd, f) }
+
+func (methodsImpl) float64To(f *format, x float64, m bid.RoundingDirection) bits {
+	rd := methodsDirection(m)
+	if w64(f) {
+		return methodsCheck("decimal64FromFloat64", m, opOut64(constConvert(m, x, f64To64Op)), opOut64(varFloat64To64(rd, x)))
+	}
+	return methodsCheck("decimal128FromFloat64", m, opOut128(constConvert128(m, x, f64To128Op)), opOut128(varFloat64To128(rd, x)))
+}
+func (methodsImpl) float32To(f *format, x float32, m bid.RoundingDirection) bits {
+	rd := methodsDirection(m)
+	if w64(f) {
+		return methodsCheck("decimal64FromFloat32", m, opOut64(constConvert(m, x, f32To64Op)), opOut64(varFloat32To64(rd, x)))
+	}
+	return methodsCheck("decimal128FromFloat32", m, opOut128(constConvert128(m, x, f32To128Op)), opOut128(varFloat32To128(rd, x)))
+}
 func (methodsImpl) roundToIntegral(f *format, x bits, m bid.RoundingDirection) bits {
 	return methodsUnary(f, x, m, "toIntegral")
 }
@@ -330,7 +385,7 @@ func (methodsImpl) quoQuantize(f *format, x, y, q bits, m bid.RoundingDirection)
 var methodsTally = map[string]map[bid.RoundingDirection]int{}
 
 // methodsOps are the methods in the order report lists them.
-var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "toIntegral", "decimal64FromDecimal128", "decimal64FromInt64", "decimal64FromUint64", "quantize", "quoQuantize"}
+var methodsOps = []string{"add", "sub", "mul", "quo", "fma", "sqrt", "toIntegral", "decimal64FromDecimal128", "decimal64FromInt64", "decimal64FromUint64", "decimal64FromFloat64", "decimal64FromFloat32", "decimal128FromFloat64", "decimal128FromFloat32", "quantize", "quoQuantize"}
 
 // report gives the calls of each method in each rounding direction.
 func (methodsImpl) report() string {

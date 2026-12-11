@@ -7,6 +7,7 @@
 package decimal_test
 
 import (
+	"math"
 	"math/big"
 	"math/bits"
 	"math/decimal"
@@ -552,5 +553,74 @@ func TestDecimal64FromOverflow(t *testing.T) {
 		if got := rd.Decimal64FromDecimal128(decimal.SignalingNaNWithPayload[decimal128](7)); !decimal.IsNaN(got) || decimal.IsSignaling(got) {
 			t.Errorf("%v.Decimal64FromDecimal128(sNaN) = %s, want a quiet NaN", rd, rdStr(got))
 		}
+	}
+}
+
+// TestDecimalFromFloat checks the conversions from binary floating point
+// in every direction against the exact binary value, as TestDirected does
+// for the arithmetic: random float64 and float32 bit patterns (subnormals
+// included) and edge cases, to both widths. RoundTiesToEven must give Go's
+// conversion.
+func TestDecimalFromFloat(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 8))
+	f64s := []float64{0, 1, 0.1, 0.5, 1.0 / 3, 1e16, 1e17 + 8, 123456789012345680000, math.MaxFloat64, math.SmallestNonzeroFloat64, 0x1p-1022, 2.5, 9007199254740993}
+	f32s := []float32{0, 1, 0.1, 0.5, 1.0 / 3, 16777217, math.MaxFloat32, math.SmallestNonzeroFloat32, 0x1p-126}
+	for range rdTrials() {
+		if f := math.Float64frombits(rng.Uint64()); !math.IsNaN(f) && !math.IsInf(f, 0) {
+			f64s = append(f64s, f)
+		}
+		if f := math.Float32frombits(rng.Uint32()); !math.IsNaN(float64(f)) && !math.IsInf(float64(f), 0) {
+			f32s = append(f32s, f)
+		}
+	}
+	for _, f := range f64s {
+		for _, f := range []float64{f, -f} {
+			s, exact := strconv.FormatFloat(f, 'g', -1, 64), new(big.Rat).SetFloat64(f)
+			rdCheck(t, 16, "Decimal64FromFloat64("+s+")", 0, 0, exact,
+				func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromFloat64(f) }, decimal64(f))
+			rdCheck(t, 34, "Decimal128FromFloat64("+s+")", 0, 0, exact,
+				func(rd decimal.RoundingDirection) decimal128 { return rd.Decimal128FromFloat64(f) }, decimal128(f))
+			rdFloatBits(t, s, decimal64(f), decimal128(f), decimal.RoundTiesToEven.Decimal64FromFloat64(f), decimal.RoundTiesToEven.Decimal128FromFloat64(f))
+		}
+	}
+	for _, f := range f32s {
+		for _, f := range []float32{f, -f} {
+			s, exact := strconv.FormatFloat(float64(f), 'g', -1, 32), new(big.Rat).SetFloat64(float64(f))
+			rdCheck(t, 16, "Decimal64FromFloat32("+s+")", 0, 0, exact,
+				func(rd decimal.RoundingDirection) decimal64 { return rd.Decimal64FromFloat32(f) }, decimal64(f))
+			rdCheck(t, 34, "Decimal128FromFloat32("+s+")", 0, 0, exact,
+				func(rd decimal.RoundingDirection) decimal128 { return rd.Decimal128FromFloat32(f) }, decimal128(f))
+			rdFloatBits(t, s, decimal64(f), decimal128(f), decimal.RoundTiesToEven.Decimal64FromFloat32(f), decimal.RoundTiesToEven.Decimal128FromFloat32(f))
+			for _, rd := range rdDirs {
+				if a, b := rd.Decimal64FromFloat32(f), rd.Decimal64FromFloat64(float64(f)); rdBits64(a) != rdBits64(b) {
+					t.Errorf("%v.Decimal64FromFloat32(%s) = %s, Decimal64FromFloat64 of it %s", rd, s, rdStr(a), rdStr(b))
+				}
+				if a, b := rd.Decimal128FromFloat32(f), rd.Decimal128FromFloat64(float64(f)); rdBits128(a) != rdBits128(b) {
+					t.Errorf("%v.Decimal128FromFloat32(%s) = %s, Decimal128FromFloat64 of it %s", rd, s, rdStr(a), rdStr(b))
+				}
+			}
+		}
+	}
+	for _, rd := range rdDirs {
+		for _, f := range []float64{math.Inf(1), math.Inf(-1)} {
+			if g, h := rd.Decimal64FromFloat64(f), rd.Decimal128FromFloat64(f); !decimal.IsInf(g, int(f/math.Abs(f))) || !decimal.IsInf(h, int(f/math.Abs(f))) {
+				t.Errorf("%v from %v = %s, %s", rd, f, rdStr(g), rdStr(h))
+			}
+		}
+		if g, h := rd.Decimal64FromFloat64(math.NaN()), rd.Decimal128FromFloat32(float32(math.NaN())); !decimal.IsNaN(g) || !decimal.IsNaN(h) || decimal.IsSignaling(g) || decimal.IsSignaling(h) {
+			t.Errorf("%v from NaN = %s, %s, want quiet NaNs", rd, rdStr(g), rdStr(h))
+		}
+	}
+}
+
+// rdFloatBits checks that RoundTiesToEven gives the bits of Go's
+// conversions, quantum included.
+func rdFloatBits(t *testing.T, s string, c64 decimal64, c128 decimal128, m64 decimal64, m128 decimal128) {
+	t.Helper()
+	if rdBits64(m64) != rdBits64(c64) {
+		t.Errorf("RoundTiesToEven.Decimal64From(%s) = %s, conversion %s", s, rdStr(m64), rdStr(c64))
+	}
+	if rdBits128(m128) != rdBits128(c128) {
+		t.Errorf("RoundTiesToEven.Decimal128From(%s) = %s, conversion %s", s, rdStr(m128), rdStr(c128))
 	}
 }

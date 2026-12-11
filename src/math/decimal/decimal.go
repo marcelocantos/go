@@ -179,6 +179,41 @@ func (rd RoundingDirection) Decimal64FromUint64(n uint64) decimal64 {
 	return impl.Decimal64FromUint64Dir(n, impl.RoundingDirection(rd))
 }
 
+// Decimal64FromFloat64 returns f converted to decimal64, rounded in
+// direction rd from the exact binary value of f: the convertFormat
+// operation of IEEE 754-2019 clause 5.4.2 from a binary format, with the
+// direction the receiver. The conversion decimal64(f) is
+// RoundTiesToEven.Decimal64FromFloat64(f). An exact result has exponent
+// 0 if it can, and an inexact one the least exponent possible (clause
+// 5.4.2), so that it keeps all 16 digits: RoundTowardZero gives 0.1 as
+// 0.1000000000000000 and RoundTowardPositive as 0.1000000000000001.
+//
+// An infinity converts to the same infinity, and a NaN to a quiet NaN.
+// Every finite float64 is within decimal64's range.
+func (rd RoundingDirection) Decimal64FromFloat64(f float64) decimal64 {
+	return impl.Decimal64FromFloat64Dir(f, impl.RoundingDirection(rd))
+}
+
+// Decimal64FromFloat32 is [RoundingDirection.Decimal64FromFloat64] for a
+// float32.
+func (rd RoundingDirection) Decimal64FromFloat32(f float32) decimal64 {
+	return impl.Decimal64FromFloat32Dir(f, impl.RoundingDirection(rd))
+}
+
+// Decimal128FromFloat64 is [RoundingDirection.Decimal64FromFloat64] with a
+// decimal128 result, which keeps 34 digits. The exact value of a float64
+// can have hundreds of digits, so the conversion rounds in general:
+// decimal128(f) is RoundTiesToEven.Decimal128FromFloat64(f).
+func (rd RoundingDirection) Decimal128FromFloat64(f float64) decimal128 {
+	return impl.Decimal128FromFloat64Dir(f, impl.RoundingDirection(rd))
+}
+
+// Decimal128FromFloat32 is [RoundingDirection.Decimal128FromFloat64] for a
+// float32.
+func (rd RoundingDirection) Decimal128FromFloat32(f float32) decimal128 {
+	return impl.Decimal128FromFloat32Dir(f, impl.RoundingDirection(rd))
+}
+
 // Quantize returns x rounded in direction rd to the quantum of y: the result
 // has the exponent of y and, of the values with that exponent, the one rd
 // selects for x. RoundTiesToEven.Quantize(x, 0.01) rounds x to the cent, and
