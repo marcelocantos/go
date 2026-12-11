@@ -6,6 +6,8 @@
 
 package strconv
 
+import "internal/decimal"
+
 // FormatDecimal converts the decimal value d to a string, according to the
 // format fmt and precision prec. It rounds the result assuming that the
 // original was obtained from a decimal value of bitSize bits (64 for
@@ -65,7 +67,7 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 
 // narrowDecimal returns d rounded to the format of bitSize, 64 or 128.
 func narrowDecimal(d decimal128, bitSize int) decimal128 {
-	if bitSize == 64 && !decimal64Exact(d) {
+	if bitSize == 64 && !decimal.Decimal64Exact(d) {
 		return decimal128(decimal64(d))
 	}
 	return d

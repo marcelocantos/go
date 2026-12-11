@@ -177,7 +177,8 @@ var depsRules = `
 	MATH
 	< math/cmplx;
 
-	internal/bid, math/bits, unsafe < internal/decimal;
+	internal/bid, internal/bytealg, internal/goarch, internal/strconv, math/bits, unsafe
+	< internal/decimal;
 	internal/decimal, math < math/decimal;
 
 	MATH
