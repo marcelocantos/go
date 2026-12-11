@@ -296,6 +296,20 @@ func TestGdbDecimalDecoder(t *testing.T) {
 		want  string
 	}
 	var vectors []vector
+	// The printer writes AppendSci's form, except that every NaN prints as
+	// NaN.
+	sci64 := func(x uint64) string {
+		if bid.IsNaN64(x) {
+			return "NaN"
+		}
+		return string(bid.AppendSci64(nil, x))
+	}
+	sci128 := func(x bid.Uint128) string {
+		if bid.IsNaN128(x) {
+			return "NaN"
+		}
+		return string(bid.AppendSci128(nil, x))
+	}
 	add64 := func(name string, dpd bool, enc uint64) {
 		zero, zeroHi, b := bid.Zero64, bid.Zero128Hi, enc
 		if dpd {
@@ -304,7 +318,7 @@ func TestGdbDecimalDecoder(t *testing.T) {
 		vectors = append(vectors, vector{
 			name:  fmt.Sprintf("%s decimal64 dpd=%v %#016x", name, dpd, enc),
 			input: fmt.Sprintf("%x %x %x", zero, zeroHi, enc^zero),
-			want:  string(bid.AppendSci64(nil, b)),
+			want:  sci64(b),
 		})
 	}
 	var bid128s []bid.Uint128 // the BID decimal128 encodings, for the UBD vectors
@@ -319,7 +333,7 @@ func TestGdbDecimalDecoder(t *testing.T) {
 		vectors = append(vectors, vector{
 			name:  fmt.Sprintf("%s decimal128 dpd=%v %#016x%016x", name, dpd, enc.Hi, enc.Lo),
 			input: fmt.Sprintf("%x %x %x %x", zero, zeroHi, enc.Lo, enc.Hi^zeroHi),
-			want:  string(bid.AppendSci128(nil, b)),
+			want:  sci128(b),
 		})
 	}
 
@@ -401,7 +415,7 @@ func TestGdbDecimalDecoder(t *testing.T) {
 		vectors = append(vectors, vector{
 			name:  fmt.Sprintf("%s decimal128 ubd %#016x%016x", name, x.Hi, x.Lo),
 			input: fmt.Sprintf("%x %x %x %x", bid.Zero64, 0, x.Lo, x.Hi),
-			want:  string(bid.AppendSci128(nil, bid.BIDFromUBDAny128(x))),
+			want:  sci128(bid.BIDFromUBDAny128(x)),
 		})
 	}
 	for _, b := range bid128s {
@@ -430,7 +444,7 @@ func TestGdbDecimalDecoder(t *testing.T) {
 		vectors = append(vectors, vector{
 			name:  fmt.Sprintf("decimal64 beside ubd %#016x", x),
 			input: fmt.Sprintf("%x %x %x", bid.Zero64, 0, x^bid.Zero64),
-			want:  string(bid.AppendSci64(nil, x)),
+			want:  sci64(x),
 		})
 	}
 

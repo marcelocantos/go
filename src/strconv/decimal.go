@@ -84,11 +84,13 @@ func narrowDecimal(d decimal128, bitSize int) decimal128 {
 //     [floating-point literals], underscores included;
 //   - "Inf" or "Infinity", which gives an infinity of that sign
 //     (clause 5.12.1);
-//   - "NaN", which gives a quiet NaN (clause 5.12.1). The standard does not
-//     interpret the sign of a NaN, and it is not kept: "-NaN" and "NaN" give
-//     the same NaN.
+//   - "NaN", which gives a quiet NaN (clause 5.12.1). It may have a sign,
+//     which clause 5.12.1 allows and ParseFloat does not; the standard does
+//     not interpret the sign of a NaN, and it is not kept: "-NaN" and "NaN"
+//     give the same NaN.
 //
-// The words are matched ignoring case. "sNaN" is not accepted.
+// The words are matched ignoring case. As for ParseFloat, "sNaN" and a
+// payload ("NaN42", "NaN0") are not accepted.
 //
 // A decimal numeral is converted as clause 5.12.2 requires: its value, sign
 // and quantum are kept unless rounding is necessary, and a result that must

@@ -165,7 +165,7 @@ var fmaTests = []struct {
 	{"inf/z with zero product", dec64, "0", "1", "Infinity", bid.RoundTiesToEven, "Infinity"},
 	{"nan/x", dec64, "NaN", "1", "1", bid.RoundTiesToEven, "NaN"},
 	{"nan/y", dec128, "1", "sNaN", "1", bid.RoundTiesToEven, "NaN"},
-	{"nan/z", dec64, "1", "1", "-NaN", bid.RoundTiesToEven, "NaN"},
+	{"nan/z", dec64, "1", "1", "-NaN", bid.RoundTiesToEven, "-NaN"},
 	{"nan/z with ∞", dec64, "Infinity", "1", "NaN", bid.RoundTiesToEven, "NaN"},
 }
 

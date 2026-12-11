@@ -18,7 +18,7 @@ import (
 // boundaries of the form. It also checks that the path, not the scanner,
 // decides every short numeral of digits and one point, by counting them.
 func TestParseShort(t *testing.T) {
-	alphabet := []byte("019.-+")
+	alphabet := []byte("019.-+_")
 	var corpus []string
 	var gen func(prefix []byte, n int)
 	gen = func(prefix []byte, n int) {
@@ -33,7 +33,7 @@ func TestParseShort(t *testing.T) {
 	for n := 1; n <= 6; n++ {
 		gen(nil, n)
 	}
-	wide := []byte("0123456789.-+eExIn ")
+	wide := []byte("0123456789.-+eExIn _")
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 200_000 {
 		n := 1 + r.IntN(10)
@@ -46,6 +46,19 @@ func TestParseShort(t *testing.T) {
 	corpus = append(corpus, "", ".", "-.", "+.", "5.", ".5", "-.5", "00000000", "99999999", "-99999999", "+99999999",
 		"0.0000000", "12345678", "123456789", "1234567.8", "12345.678", "1E5", "1e5", "Infinity", "-Infinity", "nan", "0.", "-0", "-0.00",
 		strings.Repeat("9", 8)+".", "."+strings.Repeat("9", 7), "1."+strings.Repeat("0", 6), "12..3", "1.2.3", "1 2", "0000000.", "-0000000.")
+	// NaN words: sign, signaling bit and payload, at and around the
+	// payload limits of both widths (Precision-1 digits fit), with leading
+	// zeros, and malformed payloads.
+	for _, w := range []string{"nan", "NaN", "snan", "sNaN", "SNAN"} {
+		for _, p := range []string{"", "0", "007", "1", "42", "18446744073709551616",
+			strings.Repeat("9", 15), "1" + strings.Repeat("0", 15),
+			strings.Repeat("9", 33), "1" + strings.Repeat("0", 33), "000" + strings.Repeat("9", 33),
+			strings.Repeat("7", 39), strings.Repeat("1", 80), "1.5", "-1", " 1", "1e2", "x"} {
+			for _, sign := range []string{"", "+", "-"} {
+				corpus = append(corpus, sign+w+p)
+			}
+		}
+	}
 	short := 0
 	for _, s := range corpus {
 		for _, mode := range []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardZero, bid.RoundTowardNegative} {

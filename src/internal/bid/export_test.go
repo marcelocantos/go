@@ -254,7 +254,7 @@ func ParseLong64(s string, mode RoundingDirection) (uint64, Status) {
 	case scanSyntax:
 		return cNaN64(), Syntax
 	case scanNaN:
-		return cNaN64(), Exact
+		return nanText64(n), Exact
 	case scanInf:
 		return cInf64(n.neg), Exact
 	}
@@ -271,7 +271,7 @@ func ParseLong128(s string, mode RoundingDirection) (Uint128, Status) {
 	case scanSyntax:
 		return Uint128{Hi: NaN128Hi}, Syntax
 	case scanNaN:
-		return Uint128{Hi: NaN128Hi}, Exact
+		return fromUBD(ubdNaNText(n)), Exact
 	case scanInf:
 		return fromUBD(ubdInf(n.neg)), Exact
 	}

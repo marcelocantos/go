@@ -25,8 +25,8 @@ import "math/bits"
 //     adopts and in which the published conformance suites are written;
 //     it is defined in "Values, cohorts and the character form" in the
 //     package documentation. It differs in its thresholds (-6, and none
-//     above), its uppercase "E" with no exponent padding ("1E+2"), and
-//     "Infinity".
+//     above), its uppercase "E" with no exponent padding ("1E+2"),
+//     "Infinity", and a NaN's sign, "sNaN" and payload ("-sNaN42").
 //
 // The exponent and Status rules of Parse are in "Character conversions".
 // Both forms preserve the quantum, so a string converts back to the same
@@ -288,11 +288,16 @@ func putFour(buf *[ShortLen128]byte, i uint, w uint32) {
 // The accepted grammar is that of clause 5.12: an optional sign, then
 // either a decimal numeral (digits with an optional point among them, at
 // least one digit, followed by an optional exponent part "e" or "E", an
-// optional sign and at least one digit) or one of the words "inf",
-// "infinity", "nan" and "snan", all case-insensitive. Nothing else is
-// accepted: no surrounding space, no underscores, no hexadecimal forms, no
-// NaN payload, and no characters after a special word. Callers that
-// accept Go literal syntax normalize it before calling.
+// optional sign and at least one digit), one of the words "inf" and
+// "infinity", or the word "nan" or "snan" followed by an optional payload
+// of decimal digits, the words case-insensitive. As in Go's literal
+// syntax, an underscore may stand between two digits of the numeral, its
+// exponent or a payload ("1_000", "1.000_5", "1e1_0"), and nowhere else.
+// Nothing else is accepted: no surrounding space, no hexadecimal forms
+// (IEEE 754-2019 defines them for binary formats only, clause 5.12.3), and
+// no other characters after a special word. A NaN keeps the sign, the
+// signaling bit of "snan" and the payload, or payload zero when the
+// payload has Precision64 digits or more.
 //
 // The numeral may have any number of digits and an exponent part of any
 // length; the value is rounded once. Status reports Syntax (the result is
@@ -562,20 +567,25 @@ type scanKind uint8
 const (
 	scanSyntax  scanKind = iota // not in the grammar of Parse64
 	scanInf                     // an infinity, of sign numeral.neg
-	scanNaN                     // a NaN, quiet or signaling
+	scanNaN                     // a NaN, of sign numeral.neg, with a payload
 	scanNumeral                 // a decimal numeral
 )
 
 // A numeral is the outcome of scanDecimal. For kind scanNumeral the exact
 // value of the string is (-1)^neg × (mant + f) × 10^exp, with f = 0 unless
 // sticky and otherwise 0 < f < 1, in the form that the rounding routine
-// takes. Only neg is meaningful for scanInf.
+// takes. Only neg is meaningful for scanInf. For scanNaN, signaling is set
+// for "snan", exp is the number of significant digits of the payload (its
+// digits less its leading zeros), and mant is the payload when exp is at
+// most maxScanDigits; a format holds the payload when exp is below its
+// precision (IEEE 754-2019 clause 3.5.2).
 type numeral struct {
-	kind   scanKind
-	neg    bool
-	mant   Uint128
-	exp    int
-	sticky bool
+	kind      scanKind
+	neg       bool
+	signaling bool
+	mant      Uint128
+	exp       int
+	sticky    bool
 }
 
 // scanDecimal parses s in the grammar documented at Parse64, whatever its
@@ -586,6 +596,11 @@ type numeral struct {
 // mant has keep digits, which the caller chooses to be more than the
 // precision, so that the rounding routine sees a round digit and the
 // sticky bit stands only for what lies below it.
+//
+// An underscore between two digits, of the significand, the exponent or a
+// NaN payload, is skipped where it is met (see betweenDigits); any other
+// underscore is a syntax error. The check costs the scan nothing until it
+// meets a byte that is not a digit.
 //
 // Leading zeros are not significant digits and take no room in mant, so
 // "0.000…0001" with any number of zeros keeps its one digit. The exponent
@@ -606,11 +621,10 @@ func scanDecimal(s string, keep int) numeral {
 	}
 	if i < len(s) && s[i] != '.' && s[i]-'0' > 9 {
 		// A word, if anything.
-		switch rest := s[i:]; {
-		case foldEqual(rest, "inf"), foldEqual(rest, "infinity"):
+		if rest := s[i:]; foldEqual(rest, "inf") || foldEqual(rest, "infinity") {
 			r.kind = scanInf
-		case foldEqual(rest, "nan"), foldEqual(rest, "snan"):
-			r.kind = scanNaN
+		} else {
+			r.readNaN(rest)
 		}
 		return r
 	}
@@ -682,6 +696,12 @@ func scanDecimal(s string, keep int) numeral {
 			}
 		}
 		if !run {
+			// An underscore between digits is skipped here, outside the
+			// byte loop, which then resumes after it.
+			if i < len(s) && s[i] == '_' && betweenDigits(s, i) {
+				i++
+				continue
+			}
 			break
 		}
 	}
@@ -700,9 +720,16 @@ func scanDecimal(s string, keep int) numeral {
 			i++
 		}
 		start := i
-		for ; i < len(s) && s[i]-'0' <= 9; i++ {
+		for ; i < len(s); i++ {
+			d := s[i] - '0'
+			if d > 9 {
+				if s[i] == '_' && betweenDigits(s, i) {
+					continue
+				}
+				break
+			}
 			if written < expSaturate {
-				written = written*10 + int64(s[i]-'0')
+				written = written*10 + int64(d)
 			}
 		}
 		if i == start {
@@ -804,6 +831,45 @@ func eightDigitsValue(u uint64) uint64 {
 	u = (u & 0x0F0F0F0F0F0F0F0F) * (10<<8 + 1) >> 8
 	u = (u & 0x00FF00FF00FF00FF) * (100<<16 + 1) >> 16
 	return uint64(uint32((u & 0x0000FFFF0000FFFF) * (10000<<32 + 1) >> 32))
+}
+
+// readNaN reads w, the string after any sign, as a NaN word: "nan" or
+// "snan" in any case, then a payload of any number of decimal digits,
+// possibly none, with underscores between them as in a numeral. It leaves r.kind scanSyntax for anything else.
+func (r *numeral) readNaN(w string) {
+	signaling := len(w) > 0 && w[0]|0x20 == 's'
+	if signaling {
+		w = w[1:]
+	}
+	if len(w) < 3 || !foldEqual(w[:3], "nan") {
+		return
+	}
+	var p Uint128
+	n := 0
+	for i := 3; i < len(w); i++ {
+		d := uint64(w[i] - '0')
+		if d > 9 {
+			if w[i] == '_' && betweenDigits(w, i) {
+				continue
+			}
+			return
+		}
+		if n == 0 && d == 0 {
+			continue // a leading zero
+		}
+		if n++; n <= maxScanDigits {
+			p, _ = u128Mul64(p, 10)
+			p, _ = u128Add(p, Uint128{Lo: d})
+		}
+	}
+	r.kind, r.signaling, r.mant, r.exp = scanNaN, signaling, p, n
+}
+
+// betweenDigits reports whether s[i] lies between two decimal digits, the
+// one place Go's literal syntax allows an underscore: "1_000" and "1.000_5"
+// but not "_1", "1_", "1__0", "1_.5" or "1e_5".
+func betweenDigits(s string, i int) bool {
+	return i > 0 && i+1 < len(s) && s[i-1]-'0' <= 9 && s[i+1]-'0' <= 9
 }
 
 // foldEqual reports whether s is word with each letter in either case.

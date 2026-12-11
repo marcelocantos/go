@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"math/decimal"
 	"math/rand"
+	"regexp"
 	"slices"
 	. "strconv"
 	"strings"
@@ -379,7 +380,9 @@ var atod64Tests = []atodTest{
 
 	// Special words must match whole (audit L14).
 	{"NaNxyz", "0", ErrSyntax},
-	{"nan1", "0", ErrSyntax},
+	{"nan1", "0", ErrSyntax}, // a payload, not accepted, as for ParseFloat
+	{"nan0", "0", ErrSyntax},
+	{"nan1x", "0", ErrSyntax},
 	{"Infoo", "0", ErrSyntax},
 	{"Infinityx", "0", ErrSyntax},
 	{"Infinit", "0", ErrSyntax},
@@ -387,14 +390,16 @@ var atod64Tests = []atodTest{
 	{" Inf", "0", ErrSyntax},
 	{"--Inf", "0", ErrSyntax},
 	{"+-1", "0", ErrSyntax},
-	// A NaN may have a sign (IEEE 754-2019 §5.12.1); there is no signaling
-	// NaN.
+	// A NaN may have a sign (IEEE 754-2019 §5.12.1); as for ParseFloat,
+	// there is no signaling NaN and no payload. TestParseDecimalNaN checks
+	// the bits.
 	{"-NaN", "NaN", nil},
 	{"+nan", "NaN", nil},
 	{"-nan", "NaN", nil},
 	{"snan", "0", ErrSyntax},
 	{"sNaN", "0", ErrSyntax},
 	{"-sNaN", "0", ErrSyntax},
+	{"NaN42", "0", ErrSyntax},
 	{"nan", "NaN", nil},
 	{"INF", "+Inf", nil},
 	{"+INFINITY", "+Inf", nil},
@@ -562,6 +567,8 @@ var atod128Tests = []atodTest{
 	{"+nan", "NaN", nil},
 	{"-nan", "NaN", nil},
 	{"-sNaN", "0", ErrSyntax},
+	{"nan0", "0", ErrSyntax},
+	{"nan123", "0", ErrSyntax},
 	{"1_000.000_001", "1000.000001", nil},
 	{"0x1p-2", "0.25", nil},
 	{"0x1p100", "1.267650600228229401496703205376e+30", nil},
@@ -1393,10 +1400,51 @@ func mulhi64(a, b uint64) uint64 {
 	return a1*b1 + w2 + w1>>32
 }
 
+// TestParseDecimalNaN checks the NaN forms of IEEE 754-2019 clause 5.12.1,
+// which the kernel reads in full. ParseDecimal accepts "nan" with a sign,
+// giving +NaN, the quiet NaN with a positive sign and payload zero, at both
+// sizes; it rejects "snan" and a payload, zero included, as ParseFloat does.
+func TestParseDecimalNaN(t *testing.T) {
+	for _, in := range []string{"nan", "NaN", "+nan", "-NaN", "+NAN"} {
+		for _, bits := range []int{64, 128} {
+			d, err := ParseDecimal(in, bits)
+			if err != nil {
+				t.Errorf("ParseDecimal(%q, %d): %v", in, bits, err)
+				continue
+			}
+			if bits == 64 {
+				if b := decimal.BID64bits(decimal64(d)); b != bid.NaN64 {
+					t.Errorf("ParseDecimal(%q, 64) = %#016x, want %#016x", in, b, bid.NaN64)
+				}
+				continue
+			}
+			if hi, lo := decimal.BID128bits(d); hi != bid.NaN128Hi || lo != 0 {
+				t.Errorf("ParseDecimal(%q, 128) = %#016x%016x, want %#016x%016x", in, hi, lo, bid.NaN128Hi, 0)
+			}
+		}
+	}
+	for _, in := range []string{
+		"snan", "-sNaN", "SNAN", "snan0", "NaN42", "nan123", "nan0", "-NaN00", "nan01", "nan10",
+		"-sNaN007", "nan1_2", "nan1_0",
+		"-nan" + strings.Repeat("9", 40), // a payload too large for either size
+		"nan" + strings.Repeat("9", 34),
+		"sNaN" + strings.Repeat("9", 33),
+		"nan" + strings.Repeat("0", 40),
+		"nan_1", "nan1_", "nan1.5", "nan-1", "nan 1", "nana", "ssnan", "nan0x1",
+	} {
+		for _, bits := range []int{64, 128} {
+			if _, err := ParseDecimal(in, bits); err == nil || err.(*NumError).Err != ErrSyntax {
+				t.Errorf("ParseDecimal(%q, %d) error %v, want ErrSyntax", in, bits, err)
+			}
+		}
+	}
+}
+
 // TestParseDecimalGrammarLikeFloat checks that ParseDecimal accepts exactly
 // the strings ParseFloat accepts, and "nan" with a sign, which IEEE 754-2019
-// §5.12.1 requires and ParseFloat rejects.
+// §5.12.1 allows and ParseFloat rejects.
 func TestParseDecimalGrammarLikeFloat(t *testing.T) {
+	nanForm := regexp.MustCompile(`(?i)^[+-]nan$`)
 	strs := []string{
 		"", "+", "-", ".", "+.", "e5", "1", "+1", "-1", ".5", "5.", "1e5", "1E+5", "1e-5", "1e", "1e+",
 		"1.2.3", "1..2", "--1", "+-1", " 1", "1 ", "1x",
@@ -1404,17 +1452,20 @@ func TestParseDecimalGrammarLikeFloat(t *testing.T) {
 		"0x1p-2", "0x1.8p1", "0X1P+1", "0x1", "0x", "0x.p1", "0x.8p1", "0x_1p0", "0x1_0p0", "0x1p1_0", "0x1_p0",
 		"0x1.Fp+2", "0xp1", "0x1p", "0x1p+", "0x1g1", "-0x1p0", "+0x1p0", "0x1.p0", "0x.1p0", "0x1e1p0", "0x1e1",
 		"0b101", "0o17", "0x1.8", "1.2p4", "1p4",
-		"nan", "NaN", "NAN", "+nan", "-nan", "snan", "sNaN", "+snan", "-SNAN", "--snan", "snan1", "nan1", "nana",
+		"nan", "NaN", "NAN", "+nan", "-nan", "snan", "sNaN", "+snan", "-SNAN", "--snan", "snan1", "nan1", "nan0", "-nan00", "snan0", "nana",
 		"inf", "Inf", "+inf", "-inf", "infinity", "-Infinity", "+INFINITY", "infin", "infinityx", "-in", "i",
 	}
 	for _, s := range strs {
 		_, ferr := ParseFloat(s, 64)
 		for _, bits := range []int{64, 128} {
 			_, derr := ParseDecimal(s, bits)
-			fsyn := ferr != nil && ferr.(*NumError).Err == ErrSyntax
-			if w := strings.TrimLeft(s, "+-"); len(s)-len(w) == 1 && strings.EqualFold(w, "nan") {
-				fsyn = false
+			if nanForm.MatchString(s) {
+				if derr != nil {
+					t.Errorf("ParseDecimal(%q, %d) error %v; want the NaN", s, bits, derr)
+				}
+				continue
 			}
+			fsyn := ferr != nil && ferr.(*NumError).Err == ErrSyntax
 			dsyn := derr != nil && derr.(*NumError).Err == ErrSyntax
 			if fsyn != dsyn {
 				t.Errorf("ParseDecimal(%q, %d) error %v; ParseFloat gives %v", s, bits, derr, ferr)
@@ -1646,9 +1697,8 @@ func TestFormatDecimalFormatsLikeFloat(t *testing.T) {
 }
 
 // TestParseDecimalSignedNaN checks that "nan" with or without a sign
-// parses, at both sizes, to the same quiet NaN (IEEE 754-2019 §5.12.1; the
-// standard does not interpret the sign of a NaN, §6.3), and that "snan" is
-// not accepted.
+// parses, at both sizes, to the same stored quiet NaN (IEEE 754-2019
+// §5.12.1; the standard does not interpret the sign of a NaN, §6.3).
 func TestParseDecimalSignedNaN(t *testing.T) {
 	quiet := decimal.NaN[decimal128]()
 	want := *(*[2]uint64)(unsafe.Pointer(&quiet))
@@ -1663,7 +1713,7 @@ func TestParseDecimalSignedNaN(t *testing.T) {
 				t.Errorf("ParseDecimal(%q, %d) stored as %#x, want %#x", s, bits, w, want)
 			}
 		}
-		for _, s := range []string{"--nan", "-nan1", "- nan", "snan", "-sNaN", "nans"} {
+		for _, s := range []string{"--nan", "- nan", "nans", "-snan-1"} {
 			if _, err := ParseDecimal(s, bits); err == nil || err.(*NumError).Err != ErrSyntax {
 				t.Errorf("ParseDecimal(%q, %d) error = %v, want ErrSyntax", s, bits, err)
 			}

@@ -122,9 +122,9 @@
 //     that are not NaNs (an invalid operation, clause 7.2) is the
 //     canonical positive quiet NaN: [NaN64], or the decimal128 whose high
 //     word is [NaN128Hi] and whose low word is zero. No operation returns
-//     a signaling NaN except the sign operations, which copy bits, and
+//     a signaling NaN except the sign operations, which copy bits,
 //     [SignalingNaNWithPayload64] and [SignalingNaNWithPayload128], whose
-//     result is one by definition. Infinities keep their sign. Divergence: IEEE 754-2019 clause 7.2
+//     result is one by definition, and Parse of an "snan" word. Infinities keep their sign. Divergence: IEEE 754-2019 clause 7.2
 //     item a and GDA both signal invalid operation for a signaling NaN
 //     operand; this package makes it quiet and reports nothing (see
 //     "Conditions").
@@ -238,13 +238,15 @@
 // remaining digits (no point when there is one digit), then "E", the sign
 // of a (always written) and the decimal digits of |a|. A zero coefficient
 // is written as the single digit 0. A negative sign is written first.
-// Infinities are "Infinity" and "-Infinity". Every NaN is written "NaN"
-// (divergence from GDA and from the recommendation of clause 5.12.1, which
-// allow a sign, "sNaN" and a payload: the character form drops the sign,
-// the signaling bit and the payload of a NaN, so a NaN that arithmetic
-// propagates does not survive it; see "NaN results"). The form preserves
-// the exponent, so Parse reads every value but a NaN back to the same bit
-// pattern:
+// Infinities are "Infinity" and "-Infinity". A NaN is written as in GDA:
+// "-" when its sign is negative, "sNaN" when it is signaling and "NaN"
+// otherwise, then its payload in decimal digits without leading zeros,
+// omitted when it is zero ("NaN", "-sNaN", "NaN42"). Clause 5.12.1 asks for
+// "nan" or "snan" in some case with an optional sign, and leaves the form
+// of a payload suffix to the language, provided that the form written is
+// read back. The form preserves the exponent, and a NaN's sign, signaling
+// bit and payload, so Parse reads every canonical encoding back to the
+// same bit pattern:
 //
 //	Coefficient  Exponent  Written       Coefficient  Exponent  Written
 //	150          -2        1.50          0            0         0
@@ -511,18 +513,19 @@
 //     payload 0 is not an infinity as it would be in binary. The results
 //     are canonical, and Payload(NaNWithPayload(p)) is p at exponent 0 for
 //     every admissible p. SignalingNaNWithPayload is, with the sign
-//     operations, the only function that returns a signaling NaN.
+//     operations and Parse of an "snan" word, the only function that
+//     returns a signaling NaN.
 //
 // Not propagated: the conversions between binary and decimal floating
 // point (a NaN of either radix converts to the canonical quiet NaN of the
-// other; see "Binary floating-point conversions"), Parse (the grammar has
-// no payload, and "sNaN" reads as the canonical quiet NaN) and Append
+// other; see "Binary floating-point conversions") and Append, Go's form
 // (every NaN is "NaN"). TotalOrder and Key read no payload (see
 // "Comparisons and ordering"). The sign operations copy bits and so keep
 // a payload and a signaling bit unchanged. Min and Max propagate as
-// above. Divergence: clause 6.2.3 also recommends propagation across the
-// conversions between radices and to and from character form; this
-// package leaves those NaNs canonical.
+// above. AppendSci writes a NaN's sign, signaling bit and payload, and
+// Parse reads them back ("Values, cohorts and the character form").
+// Divergence: clause 6.2.3 also recommends propagation across the
+// conversions between radices; this package leaves those NaNs canonical.
 //
 // # Remainder and modulo
 //
@@ -575,9 +578,9 @@
 // are the one exception to "every result is canonical", and with
 // SignalingNaNWithPayload the exceptions to "no operation returns a
 // signaling NaN"; a caller that needs a canonical result passes
-// the output through an arithmetic operation. Because
-// Append writes every NaN as "NaN", the character form does not show
-// the sign a sign operation gives a NaN; TotalOrder and Signbit do.
+// the output through an arithmetic operation. Append writes every NaN as
+// "NaN", so Go's form does not show the sign a sign operation gives a NaN;
+// AppendSci, TotalOrder and Signbit do.
 //
 // # Comparisons and ordering
 //
@@ -726,9 +729,11 @@
 // clamping rule applies ("0E+400" is 0E+369, "1E+370" is 10E+369). The
 // Status reports Inexact, Overflow and Underflow as for Round, and
 // Syntax, with result NaN, for a string outside the grammar documented at
-// Parse64. The special words give Infinity, -Infinity and NaN with Status
-// Exact. Divergence: the word "snan" gives the canonical quiet NaN with
-// Status Exact; clause 5.12.1 and GDA convert it to a signaling NaN. A
+// Parse64. The special words give Infinity and -Infinity, and a NaN with
+// the word's sign, signaling bit and payload, with Status Exact. A payload
+// of Precision digits or more does not fit the format and reads as zero,
+// as a payload that large does in an encoding (clause 3.5.2), keeping the
+// sign and the signaling bit; GDA reports a conversion syntax error. A
 // numeral's exponent part may have any number of digits; "1E+99999999999"
 // overflows and "0E+99999999999" is 0E+369.
 //
@@ -743,7 +748,8 @@
 // "1.23456789e+06", as a float64 prints, and 1.5E+3, whose quantum plain
 // notation cannot show, is "1.5e+03". AppendSci64 and AppendSci128 write the character form itself,
 // in which the conformance suites are written. Parse reads both back to
-// the canonical encoding of the operand. They are exact and take no RoundingDirection.
+// the canonical encoding of the operand, except that Go's form of every
+// NaN is "NaN", the canonical quiet NaN. They are exact and take no RoundingDirection.
 //
 // # Rounding from exact parts
 //
@@ -781,10 +787,9 @@
 //	Function(operands, RoundingDirection) = result
 //	Function(operands, RoundingDirection) = result, Status
 //
-// Decimal operands and results are in the character form of AppendSci.
-// Two forms that AppendSci never writes are used for operands and for the
-// results of the sign operations: -NaN is a NaN with the sign bit set and
-// sNaN a signaling NaN (-sNaN both). Binary operands and results of the
+// Decimal operands and results are in the character form of AppendSci, in
+// which -NaN is a NaN with the sign bit set, sNaN a signaling NaN (-sNaN
+// both) and NaN7 a NaN with payload 7. Binary operands and results of the
 // Float functions are Go float64 or float32 literals, the shortest that
 // denote the value, with +Inf, -Inf and NaN for the specials. Round64
 // takes its arguments as Go values in declaration order. Status values
@@ -1620,9 +1625,11 @@
 //	Parse64("-Infinity", RoundTiesToEven) = -Infinity, Exact
 //	Parse64("+INF", RoundTiesToEven) = Infinity, Exact
 //	Parse64("nan", RoundTiesToEven) = NaN, Exact
-//	Parse64("-NaN", RoundTiesToEven) = NaN, Exact
-//	Parse64("snan", RoundTiesToEven) = NaN, Exact
-//	Parse64("sNaN", RoundTiesToEven) = NaN, Exact
+//	Parse64("-NaN", RoundTiesToEven) = -NaN, Exact
+//	Parse64("snan", RoundTiesToEven) = sNaN, Exact
+//	Parse64("-sNaN", RoundTiesToEven) = -sNaN, Exact
+//	Parse64("NaN007", RoundTiesToEven) = NaN7, Exact
+//	Parse64("sNaN1000000000000000", RoundTiesToEven) = sNaN, Exact
 //	Parse64("", RoundTiesToEven) = NaN, Syntax
 //	Parse64("-", RoundTiesToEven) = NaN, Syntax
 //	Parse64(".", RoundTiesToEven) = NaN, Syntax
@@ -1631,10 +1638,12 @@
 //	Parse64("e5", RoundTiesToEven) = NaN, Syntax
 //	Parse64(" 1", RoundTiesToEven) = NaN, Syntax
 //	Parse64("1 ", RoundTiesToEven) = NaN, Syntax
-//	Parse64("1_000", RoundTiesToEven) = NaN, Syntax
+//	Parse64("1_000", RoundTiesToEven) = 1000, Exact
+//	Parse64("1__000", RoundTiesToEven) = NaN, Syntax
+//	Parse64("_1", RoundTiesToEven) = NaN, Syntax
 //	Parse64("0x10", RoundTiesToEven) = NaN, Syntax
 //	Parse64("1.2.3", RoundTiesToEven) = NaN, Syntax
-//	Parse64("nan123", RoundTiesToEven) = NaN, Syntax
+//	Parse64("nan1.5", RoundTiesToEven) = NaN, Syntax
 //	Parse64("infinit", RoundTiesToEven) = NaN, Syntax
 //	Parse64("Infinity1", RoundTiesToEven) = NaN, Syntax
 //	Parse128("0.1000000000000000055511151231257827", RoundTiesToEven) = 0.1000000000000000055511151231257827, Exact

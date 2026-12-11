@@ -7,50 +7,31 @@ package strconv
 import (
 	"internal/bid"
 	"internal/decimal"
-	"internal/stringslite"
 	"math/bits"
 	_ "unsafe"
 )
 
-// This file reads ParseDecimal's syntax into a decimal value: Go's
-// floating-point literals, with underscores between digits, hexadecimal
-// mantissas with a binary exponent, and the words of IEEE 754-2019 clause
-// 5.12.1, "inf", "infinity" and "nan". The kernel's Parse reads the
-// character form of clause 5.12, which has none of the Go syntax; a decimal
-// numeral is passed to it with its underscores removed, and the value of a
-// hexadecimal one is worked out here, exactly, and passed as a decimal
-// numeral that rounds the same way.
+// This file reads text into a decimal value. The kernel's Parse reads the
+// character form of IEEE 754-2019 clause 5.12 with Go's underscores between
+// digits, and every string but a hexadecimal numeral is passed to it as it
+// is. The value of a hexadecimal numeral is worked out here, exactly, and
+// passed as a decimal numeral that rounds the same way.
 
-// readDecimal converts s, in ParseDecimal's syntax, to a decimal value of
-// the given bitSize, rounded once with roundTiesToEven. The status is the
-// kernel's.
+// readDecimal converts s to a decimal value of the given bitSize, rounded
+// once with roundTiesToEven. The kernel reads s, in its grammar: a decimal
+// numeral with Go's underscores, an infinity, or a NaN with a sign, "snan"
+// and a payload, of which kernelParse accepts only "nan" with a sign. Only
+// a hexadecimal numeral is read here. The status is the kernel's.
 func readDecimal(s string, bitSize int) (decimal128, bid.Status) {
 	i := 0
 	if i < len(s) && (s[i] == '+' || s[i] == '-') {
 		i++
 	}
-	rest := s[i:]
-	switch {
-	case len(rest) > 0 && rest[0] != '.' && (rest[0] < '0' || rest[0] > '9'):
-		// A word: "inf", "infinity" or "nan", with an optional sign, as IEEE
-		// 754-2019 §5.12.1 requires. The sign of a NaN is not kept. There is
-		// no signaling NaN.
-		switch {
-		case foldEqual(rest, "inf"), foldEqual(rest, "infinity"), foldEqual(rest, "nan"):
-			return kernelParse(s, bitSize)
-		}
-		return 0, bid.Syntax
-	case len(rest) > 2 && rest[0] == '0' && (rest[1] == 'x' || rest[1] == 'X'):
+	if rest := s[i:]; len(rest) > 2 && rest[0] == '0' && (rest[1] == 'x' || rest[1] == 'X') {
 		if !underscoreOK(s) {
 			return 0, bid.Syntax
 		}
 		return readHexDecimal(i > 0 && s[0] == '-', removeUnderscores(rest[2:]), bitSize)
-	}
-	if stringslite.IndexByte(s, '_') >= 0 {
-		if !underscoreOK(s) {
-			return 0, bid.Syntax
-		}
-		s = removeUnderscores(s)
 	}
 	return kernelParse(s, bitSize)
 }
@@ -284,18 +265,44 @@ func scaledDecimal(neg bool, m nat, e2, q10 int64, bitSize int) (decimal128, bid
 const maxDecimalExp = 6250
 
 // kernelParse is the kernel's Parse of the given bitSize, which reads the
-// character form, to nearest even. A decimal128 is parsed into UBD, which
-// is the stored form where decimal128 is stored as UBD, with no conversion
-// from BID.
+// character form, with roundTiesToEven. A decimal128 is parsed into UBD,
+// which is the stored form, with no conversion from BID.
+//
+// The kernel reads a NaN's sign, signaling bit and payload. ParseDecimal
+// follows ParseFloat there, but for the sign, which IEEE 754-2019 clause
+// 5.12.1 allows: a signaling NaN or a payload is a syntax error, so that no
+// text says something the value would ignore. The payload is found in the
+// text, not the value, which has none for "nan0" or for a payload too large
+// for the format. Every NaN accepted comes back as the quiet NaN with a
+// positive sign and payload zero.
 func kernelParse(s string, bitSize int) (decimal128, bid.Status) {
 	if bitSize == 64 {
 		// Widened straight from BID64 into UBD.
 		x, st := bid.Parse64(s, bid.RoundTiesToEven)
+		if bid.IsNaN64(x) && st&bid.Syntax == 0 {
+			if bid.IsSignaling64(x) || nanPayloadText(s) {
+				return 0, bid.Syntax
+			}
+			x = bid.NaN64
+		}
 		z := bid.UBDWiden128(x)
 		return decimal.UBD128frombits(z.Hi, z.Lo), st
 	}
 	x, st := bid.UBDParse128(s, bid.RoundTiesToEven)
+	if x.Hi>>59 == bid.UBDNaNTag && st&bid.Syntax == 0 {
+		if x.Hi>>58 == bid.UBDSNaNTag || nanPayloadText(s) {
+			return 0, bid.Syntax
+		}
+		x = bid.UBD128{Hi: bid.UBDNaNHi}
+	}
 	return decimal.UBD128frombits(x.Hi, x.Lo), st
+}
+
+// nanPayloadText reports whether s, which the kernel read as a NaN, ends in
+// a digit: it has a payload ("nan42", "nan0").
+func nanPayloadText(s string) bool {
+	c := s[len(s)-1]
+	return '0' <= c && c <= '9'
 }
 
 // underscoreOK reports whether the underscores in s are allowed, as Go's
@@ -354,19 +361,6 @@ func removeUnderscores(s string) string {
 		}
 	}
 	return string(b)
-}
-
-// foldEqual reports whether s is word, a lower-case ASCII word, in any case.
-func foldEqual(s, word string) bool {
-	if len(s) != len(word) {
-		return false
-	}
-	for i := range len(s) {
-		if s[i]|0x20 != word[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // A nat is a natural number, its words least significant first, with no
