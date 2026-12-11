@@ -624,3 +624,146 @@ func rdFloatBits(t *testing.T, s string, c64 decimal64, c128 decimal128, m64 dec
 		t.Errorf("RoundTiesToEven.Decimal128From(%s) = %s, conversion %s", s, rdStr(m128), rdStr(c128))
 	}
 }
+
+// TestComposeDir checks RoundingDirection.Compose in every direction
+// against the exact value: random coefficients of up to 39 digits (128
+// bits) and exponents down into the subnormal range, for both widths. An
+// exact result must have the bits of Compose in every direction, exponent
+// exp included.
+func TestComposeDir(t *testing.T) {
+	rng := rand.New(rand.NewPCG(9, 10))
+	if got, want := decimal.RoundTowardZero.Compose[decimal64](false, 0, 12345678901234567, 0), decimal64(1234567890123456e1); rdBits64(got) != rdBits64(want) {
+		t.Errorf("RoundTowardZero.Compose[decimal64](12345678901234567) = %s, want %s", rdStr(got), rdStr(want))
+	}
+	for range rdTrials() {
+		neg := rng.IntN(2) == 0
+		hi, lo := rng.Uint64(), rng.Uint64()
+		if s := rng.IntN(128); s >= 64 {
+			hi, lo = 0, lo>>(s-64)
+		} else {
+			hi >>= s
+		}
+		// Keep the value below each format's largest: 39 digits at most.
+		composeCheck[decimal64](t, neg, hi, lo, rng.IntN(345+430)-430, 16)
+		composeCheck[decimal128](t, neg, hi, lo, rng.IntN(6105+6220)-6220, 34)
+	}
+	for _, rd := range rdDirs {
+		for _, neg := range []bool{false, true} {
+			x := rd.Compose[decimal64](neg, 0, 1, 385)
+			y := rd.Compose[decimal128](neg, 0, 1, 6145)
+			wantInf := rd == decimal.RoundTiesToEven || rd == decimal.RoundTiesToAway || rd == decimal.RoundAwayFromZero ||
+				(rd == decimal.RoundTowardPositive && !neg) || (rd == decimal.RoundTowardNegative && neg)
+			if decimal.IsInf(x, 0) != wantInf || decimal.IsInf(y, 0) != wantInf || decimal.Signbit(x) != neg || decimal.Signbit(y) != neg {
+				t.Errorf("%v.Compose(neg=%v, 1E+385 / 1E+6145) = %s, %s; want infinity %v", rd, neg, rdStr(x), rdStr(y), wantInf)
+			}
+			if !wantInf && (x != decimal64(decimal.MaxDecimal64)*decimal64(rdSign(neg)) || y != decimal.MaxDecimal128*decimal128(rdSign(neg))) {
+				t.Errorf("%v.Compose(neg=%v) overflow = %s, %s; want the largest finite value", rd, neg, rdStr(x), rdStr(y))
+			}
+		}
+	}
+}
+
+func rdSign(neg bool) int {
+	if neg {
+		return -1
+	}
+	return 1
+}
+
+func composeCheck[D decimal.Decimal](t *testing.T, neg bool, hi, lo uint64, exp, digits int) {
+	t.Helper()
+	c := new(big.Int).Lsh(new(big.Int).SetUint64(hi), 64)
+	c.Or(c, new(big.Int).SetUint64(lo))
+	if neg {
+		c.Neg(c)
+	}
+	exact := new(big.Rat).SetInt(c)
+	p := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(max(exp, -exp))), nil))
+	if exp >= 0 {
+		exact.Mul(exact, p)
+	} else {
+		exact.Quo(exact, p)
+	}
+	var zero D
+	op := "Compose(" + strconv.FormatBool(neg) + ", " + c.String() + "E" + strconv.Itoa(exp) + ")"
+	conv := decimal.Compose[D](neg, hi, lo, exp)
+	rdCheck(t, digits, op, zero, zero, exact, func(rd decimal.RoundingDirection) D { return rd.Compose[D](neg, hi, lo, exp) }, conv)
+	if rdRat(conv).Cmp(exact) == 0 {
+		for _, rd := range rdDirs {
+			if got := rd.Compose[D](neg, hi, lo, exp); !decimal.SameQuantum(got, conv) || decimal.Signbit(got) != decimal.Signbit(conv) || got != conv {
+				t.Errorf("%v.%s = %s, want the exact Compose, %s", rd, op, rdStr(got), rdStr(conv))
+			}
+		}
+	}
+}
+
+// TestLdexpDir checks RoundingDirection.Ldexp in every direction against
+// the exact value: random operands of every length scaled into the
+// subnormal range, across the normal range (where the result is exact and
+// must have Ldexp's bits in every direction) and past the largest value.
+func TestLdexpDir(t *testing.T) {
+	rng := rand.New(rand.NewPCG(11, 12))
+	for _, rd := range []decimal.RoundingDirection{decimal.RoundTiesToEven, decimal.RoundTowardZero, decimal.RoundAwayFromZero} {
+		want := map[decimal.RoundingDirection]decimal64{decimal.RoundTiesToEven: 1e-398, decimal.RoundTowardZero: 1e-398, decimal.RoundAwayFromZero: 2e-398}[rd]
+		if got := rd.Ldexp(decimal64(1.234), -398); rdBits64(got) != rdBits64(want) {
+			t.Errorf("%v.Ldexp(1.234, -398) = %s, want %s", rd, rdStr(got), rdStr(want))
+		}
+	}
+	for i := range rdTrials() {
+		x64 := rdMk[decimal64](rdRand(rng, 16, 30))
+		x128 := rdMk[decimal128](rdRand(rng, 19, 30))
+		if i%2 == 0 {
+			x128 = x128*1e15 + rdMk[decimal128](rdRand(rng, 19, 30))
+		}
+		n64, n128 := rng.IntN(860)-440, rng.IntN(12400)-6220
+		ldexpCheck(t, x64, n64, 16)
+		ldexpCheck(t, x128, n128, 34)
+	}
+	for _, rd := range rdDirs {
+		for _, x := range []decimal64{decimal.Inf[decimal64](1), decimal.Inf[decimal64](-1), decimal.NaN[decimal64]()} {
+			if got, want := rd.Ldexp(x, 5), decimal.Ldexp(x, 5); rdBits64(got) != rdBits64(want) {
+				t.Errorf("%v.Ldexp(%s, 5) = %s, want %s", rd, rdStr(x), rdStr(got), rdStr(want))
+			}
+		}
+		if got := rd.Ldexp(decimal.SignalingNaNWithPayload[decimal128](7), 5); !decimal.IsNaN(got) || decimal.IsSignaling(got) {
+			t.Errorf("%v.Ldexp(sNaN) = %s, want a quiet NaN", rd, rdStr(got))
+		}
+	}
+}
+
+func ldexpCheck[D decimal.Decimal](t *testing.T, x D, n, digits int) {
+	t.Helper()
+	if x == 0 {
+		return
+	}
+	exact := rdRat(x)
+	p := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(max(n, -n))), nil))
+	if n >= 0 {
+		exact.Mul(exact, p)
+	} else {
+		exact.Quo(exact, p)
+	}
+	op := "Ldexp(" + rdStr(x) + ", " + strconv.Itoa(n) + ")"
+	conv := decimal.Ldexp(x, n)
+	if decimal.IsInf(conv, 0) || decimal.Abs(conv) == decimal.Abs(decimal.RoundTowardZero.Ldexp(x, n)) && decimal.IsInf(decimal.RoundAwayFromZero.Ldexp(x, n), 0) {
+		// Overflow: checked by direction.
+		for _, rd := range rdDirs {
+			got := rd.Ldexp(x, n)
+			inf := rd == decimal.RoundTiesToEven || rd == decimal.RoundTiesToAway || rd == decimal.RoundAwayFromZero ||
+				(rd == decimal.RoundTowardPositive) == (x > 0) && (rd == decimal.RoundTowardPositive || rd == decimal.RoundTowardNegative)
+			if decimal.IsInf(got, 0) != inf || decimal.Signbit(got) != decimal.Signbit(x) {
+				t.Errorf("%v.%s = %s, want infinity %v", rd, op, rdStr(got), inf)
+			}
+		}
+		return
+	}
+	var zero D
+	rdCheck(t, digits, op, zero, zero, exact, func(rd decimal.RoundingDirection) D { return rd.Ldexp(x, n) }, conv)
+	if rdRat(conv).Cmp(exact) == 0 {
+		for _, rd := range rdDirs {
+			if got := rd.Ldexp(x, n); !decimal.SameQuantum(got, conv) || got != conv {
+				t.Errorf("%v.%s = %s, want the exact Ldexp, %s", rd, op, rdStr(got), rdStr(conv))
+			}
+		}
+	}
+}

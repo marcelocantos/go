@@ -150,6 +150,33 @@ func (rd RoundingDirection) ToIntegral[D Decimal](x D) D {
 	return impl.ToIntegralDir[D](x, impl.RoundingDirection(rd))
 }
 
+// Compose is [Compose] rounded in direction rd: the value of type D nearest
+// to (-1)^neg × (hi × 2^64 + lo) × 10^exp in that direction. A coefficient
+// with more digits than D holds is rounded once; a value too large is an
+// infinity or the largest finite value of the sign, as rd directs, and one
+// too small rounds to a subnormal or zero. An exact value keeps exp as its
+// exponent in every direction. Compose is RoundTiesToEven.Compose. The type
+// argument is required, as for Compose:
+// RoundTowardZero.Compose[decimal64](false, 0, 12345678901234567, 0) is
+// 1234567890123456E+1.
+func (rd RoundingDirection) Compose[D Decimal](neg bool, hi, lo uint64, exp int) D {
+	return impl.ComposeDir[D](neg, hi, lo, exp, impl.RoundingDirection(rd))
+}
+
+// Ldexp is [Ldexp] rounded in direction rd: frac × 10**exp, the scaleB
+// operation of IEEE 754-2019 clause 5.3.3 with the direction the receiver.
+// The result is exact, and the same in every direction, unless it is
+// beyond the format's range: a result too large is an infinity or the
+// largest finite value of the sign of frac, as rd directs, and one too
+// small is rounded to a subnormal or zero, keeping as many digits as the
+// format allows. Ldexp is RoundTiesToEven.Ldexp. For example,
+// Ldexp(decimal64(1.234), -398) and RoundTowardZero.Ldexp of the same
+// operands are 1E-398, the least subnormal decimal64, and
+// RoundAwayFromZero.Ldexp gives 2E-398.
+func (rd RoundingDirection) Ldexp[D Decimal](frac D, exp int) D {
+	return impl.LdexpDir[D](frac, exp, impl.RoundingDirection(rd))
+}
+
 // Decimal64FromDecimal128 returns x converted to decimal64, rounded in
 // direction rd: the convertFormat operation of IEEE 754-2019 clause
 // 5.4.2, with the direction the receiver. The conversion decimal64(x) is

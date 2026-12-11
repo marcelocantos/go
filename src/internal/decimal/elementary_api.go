@@ -172,6 +172,25 @@ func Ldexp[D Decimal](frac D, exp int) D {
 	return D(scaleB128(decimal128(frac), exp))
 }
 
+// LdexpDir is Ldexp rounded in direction rd, math/decimal's
+// RoundingDirection.Ldexp. scaleBDec only moves the exponent; a result
+// rounds only when packing it overflows or underflows, so only the
+// packing differs.
+func LdexpDir[D Decimal](frac D, exp int, rd RoundingDirection) D {
+	if is64(frac) {
+		b := BID64bits(decimal64(frac))
+		if bid.IsNaN64(b) {
+			return D(scaleB64(decimal64(frac), exp))
+		}
+		return D(BID64frombits(format64.scaleBDec(unpack64(b), int64(exp)).pack64Dir(rd.direction())))
+	}
+	x := decimal128(frac)
+	if isNaN128(x) {
+		return D(nanResult128(x, x))
+	}
+	return D(format128.scaleBDec(unpackDec128(x), int64(exp)).decimal128Dir(rd.direction()))
+}
+
 func scaleB64(x decimal64, n int) decimal64 { return count64(x, n, false, (*format).scaleBDec) }
 func scaleB128(x decimal128, n int) decimal128 {
 	return count128(x, n, false, (*format).scaleBDec)

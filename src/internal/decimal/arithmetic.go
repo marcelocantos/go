@@ -555,17 +555,27 @@ func decompose128(x decimal128) (neg bool, hi, lo uint64, exp int, ok bool) {
 func Compose[D Decimal](neg bool, hi, lo uint64, exp int) D {
 	var zero D
 	if is64(zero) {
-		return D(compose64(neg, hi, lo, exp))
+		return D(compose64(neg, hi, lo, exp, bid.RoundTiesToEven))
 	}
-	return D(compose128(neg, hi, lo, exp))
+	return D(compose128(neg, hi, lo, exp, bid.RoundTiesToEven))
 }
 
-func compose64(neg bool, hi, lo uint64, exp int) decimal64 {
-	b, _ := bid.RoundWide64(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
+// ComposeDir is Compose rounded in direction rd, math/decimal's
+// RoundingDirection.Compose.
+func ComposeDir[D Decimal](neg bool, hi, lo uint64, exp int, rd RoundingDirection) D {
+	var zero D
+	if is64(zero) {
+		return D(compose64(neg, hi, lo, exp, rd.direction()))
+	}
+	return D(compose128(neg, hi, lo, exp, rd.direction()))
+}
+
+func compose64(neg bool, hi, lo uint64, exp int, mode bid.RoundingDirection) decimal64 {
+	b, _ := bid.RoundWide64(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, mode)
 	return BID64frombits(b)
 }
-func compose128(neg bool, hi, lo uint64, exp int) decimal128 {
-	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, bid.RoundTiesToEven)
+func compose128(neg bool, hi, lo uint64, exp int, mode bid.RoundingDirection) decimal128 {
+	r, _ := bid.UBDRound128(neg, bid.Uint128{Hi: hi, Lo: lo}, exp, false, mode)
 	return fromUBD(r)
 }
 
