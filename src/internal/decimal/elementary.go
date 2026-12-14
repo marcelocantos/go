@@ -1187,7 +1187,9 @@ func (f *format) compoundDec(x dec, n int64) result {
 		if n < 0 {
 			return resInf(false) // 0^n, a division by zero
 		}
-		return resZero(false, 0)
+		// An exact zero, with the preferred exponent of an exact result
+		// (IEEE 754-2019 9.2.2): n × min(0, Q(x)).
+		return resZero(false, mulExp(min(x.e, 0), n))
 	}
 	b, eb, short := onePlus(x)
 	if short {
