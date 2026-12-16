@@ -864,6 +864,7 @@ type eval struct {
 	e2    int
 	bit   int  // evalCompoundFar: 2|n|/x is below 2^bit
 	exact bool // evalCompoundFar: x^n is a short decimal
+	base  int  // evalExp, evalExpm1, evalLog1p: 2 or 10, or 0 for e
 }
 
 type evalOp uint8
@@ -879,6 +880,12 @@ const (
 	evalCompound                  // (1+x)^n as e^(n ln(1+x))
 	evalRootn                     // the nth root of c × 10^e
 	evalPow                       // (c × 10^e)^(±c2 × 10^e2)
+	evalLog2                      // |log2(c × 10^e)|
+	evalExpm1                     // |base^(±c × 10^e) - 1|
+	evalLog1p                     // |log_base(1 + x)|
+	evalRSqrt                     // 1/√c
+	evalHypot                     // √(c² + (c2 × 10^e2)²)
+	evalJustAbove                 // just above near: see ziv
 )
 
 // run computes the value in n words, with a relative error below
@@ -888,13 +895,26 @@ func (v *eval) run(a *arena, n int) (mpf, int) {
 	switch v.op {
 	case evalSqrt:
 		return mpSqrt(a, n, mpInt(a, n, v.c.Hi, v.c.Lo)), evValue
-	case evalLog, evalLog10:
+	case evalLog, evalLog10, evalLog2:
 		r := mpLn(a, n, v.c, v.e)
-		if v.op == evalLog10 {
+		switch v.op {
+		case evalLog10:
 			r = mpDiv(a, n, r, mpLn10(a, n))
+		case evalLog2:
+			r = mpDiv(a, n, r, mpLn2(a, n))
 		}
 		r.neg = false
 		return r, evValue
+	case evalExpm1:
+		return v.runExpm1(a, n)
+	case evalLog1p:
+		return v.runLog1p(a, n)
+	case evalRSqrt:
+		return mpDiv(a, n, mpWord(a, n, 1), mpSqrt(a, n, mpInt(a, n, v.c.Hi, v.c.Lo))), evValue
+	case evalHypot:
+		return v.runHypot(a, n), evValue
+	case evalJustAbove:
+		return mpf{}, evAbove
 	case evalPowInt:
 		return mpPowInt(a, n, mpDec(a, n, false, v.c, v.e), v.n)
 	case evalCompoundFar:
@@ -917,6 +937,9 @@ func (v *eval) run(a *arena, n int) (mpf, int) {
 		}
 	case evalExp:
 		t = mpDec(a, n, v.neg, v.c, v.e)
+		if v.base != 0 {
+			t = mpMul(a, n, t, mpLnBase(a, n, v.base))
+		}
 	case evalPowLn:
 		t = mpMulInt(a, n, mpLn(a, n, v.c, v.e), v.n)
 	case evalCompound:

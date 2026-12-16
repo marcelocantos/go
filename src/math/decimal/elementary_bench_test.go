@@ -153,3 +153,63 @@ func BenchmarkElementary(b *testing.B) {
 		moneySink128 = s
 	})
 }
+
+// BenchmarkExponential measures the exponentials, logarithms and powers
+// of IEEE 754-2019 clause 9.2 that follow Exp and Log, on rates and
+// amounts. A row named exact has a result that is found from the
+// operands.
+func BenchmarkExponential(b *testing.B) {
+	const m = 7
+	rates := []decimal128{0.0125, 0.0450, 0.0001, 0.0875, 0.0025, 0.0650, 0.1200, 0.0399}
+	amounts := money128
+	ints := []decimal128{3, 10, -2, 7, 12, -5, 1, 20}
+	legs := []decimal128{3, 4, 5, 12, 8, 15, 7, 24}
+	unary := []struct {
+		name string
+		f    func(decimal128) decimal128
+		xs   []decimal128
+	}{
+		{"Expm1/128", decimal.Expm1[decimal128], rates},
+		{"Exp2/128", decimal.Exp2[decimal128], rates},
+		{"Exp2/128/exact", decimal.Exp2[decimal128], ints},
+		{"Exp2m1/128", decimal.Exp2m1[decimal128], rates},
+		{"Exp10/128", decimal.Exp10[decimal128], rates},
+		{"Exp10/128/exact", decimal.Exp10[decimal128], ints},
+		{"Exp10m1/128", decimal.Exp10m1[decimal128], rates},
+		{"Log2/128", decimal.Log2[decimal128], amounts},
+		{"Log1p/128", decimal.Log1p[decimal128], rates},
+		{"Log2p1/128", decimal.Log2p1[decimal128], rates},
+		{"Log10p1/128", decimal.Log10p1[decimal128], rates},
+		{"RSqrt/128", decimal.RSqrt[decimal128], amounts},
+	}
+	for _, u := range unary {
+		b.Run(u.name, func(b *testing.B) {
+			var s decimal128
+			for i := 0; i < b.N; i++ {
+				s = u.f(u.xs[i&m])
+			}
+			moneySink128 = s
+		})
+	}
+	b.Run("Hypot/128", func(b *testing.B) {
+		var s decimal128
+		for i := 0; i < b.N; i++ {
+			s = decimal.Hypot(amounts[i&m], amounts[(i+3)&m])
+		}
+		moneySink128 = s
+	})
+	b.Run("Hypot/128/exact", func(b *testing.B) {
+		var s decimal128
+		for i := 0; i < b.N; i++ {
+			s = decimal.Hypot(legs[i&6], legs[i&6|1]) // (3, 4), (5, 12), (8, 15), (7, 24)
+		}
+		moneySink128 = s
+	})
+	b.Run("Powr/128", func(b *testing.B) {
+		var s decimal128
+		for i := 0; i < b.N; i++ {
+			s = decimal.Powr(amounts[i&m], rates[(i+3)&m])
+		}
+		moneySink128 = s
+	})
+}

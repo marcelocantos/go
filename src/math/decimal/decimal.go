@@ -554,6 +554,158 @@ func Compound[D Decimal](x D, n int) D { return impl.Compound[D](x, n) }
 //	Rootn(NaN, n) = NaN
 func Rootn[D Decimal](x D, n int) D { return impl.Rootn[D](x, n) }
 
+// Expm1 returns e**x - 1, correctly rounded (the expm1 operation of IEEE
+// 754-2019 clause 9.2). It is more accurate than Exp(x) - 1 when x is
+// near zero.
+//
+// Special cases are:
+//
+//	Expm1(+Inf) = +Inf
+//	Expm1(-Inf) = -1
+//	Expm1(±0) = ±0
+//	Expm1(NaN) = NaN
+//
+// Very large values overflow to +Inf.
+func Expm1[D Decimal](x D) D { return impl.Expm1[D](x) }
+
+// Exp2 returns 2**x, the base-2 exponential of x, correctly rounded (the
+// exp2 operation of IEEE 754-2019 clause 9.2). A result that is exact has
+// the exponent nearest to 0: Exp2(10) is 1024 and Exp2(-2) is 0.25.
+//
+// Special cases are:
+//
+//	Exp2(+Inf) = +Inf
+//	Exp2(-Inf) = 0
+//	Exp2(±0) = 1
+//	Exp2(NaN) = NaN
+//
+// Very large values overflow to +Inf and very small values underflow to
+// 0.
+func Exp2[D Decimal](x D) D { return impl.Exp2[D](x) }
+
+// Exp2m1 returns 2**x - 1, correctly rounded (the exp2m1 operation of
+// IEEE 754-2019 clause 9.2). It is more accurate than Exp2(x) - 1 when x
+// is near zero.
+//
+// Special cases are:
+//
+//	Exp2m1(+Inf) = +Inf
+//	Exp2m1(-Inf) = -1
+//	Exp2m1(±0) = ±0
+//	Exp2m1(NaN) = NaN
+//
+// Very large values overflow to +Inf.
+func Exp2m1[D Decimal](x D) D { return impl.Exp2m1[D](x) }
+
+// Exp10 returns 10**x, the base-10 exponential of x, correctly rounded
+// (the exp10 operation of IEEE 754-2019 clause 9.2). The exponential of
+// an integer is exact, with the exponent nearest to 0: Exp10(3) is 1000
+// and Exp10(-2) is 0.01.
+//
+// Special cases are:
+//
+//	Exp10(+Inf) = +Inf
+//	Exp10(-Inf) = 0
+//	Exp10(±0) = 1
+//	Exp10(NaN) = NaN
+//
+// Very large values overflow to +Inf and very small values underflow to
+// 0.
+func Exp10[D Decimal](x D) D { return impl.Exp10[D](x) }
+
+// Exp10m1 returns 10**x - 1, correctly rounded (the exp10m1 operation of
+// IEEE 754-2019 clause 9.2). It is more accurate than Exp10(x) - 1 when x
+// is near zero.
+//
+// Special cases are:
+//
+//	Exp10m1(+Inf) = +Inf
+//	Exp10m1(-Inf) = -1
+//	Exp10m1(±0) = ±0
+//	Exp10m1(NaN) = NaN
+//
+// Very large values overflow to +Inf.
+func Exp10m1[D Decimal](x D) D { return impl.Exp10m1[D](x) }
+
+// Log2 returns the binary logarithm of x, correctly rounded (the log2
+// operation of IEEE 754-2019 clause 9.2). The logarithm of a power of two
+// is exact: Log2(1024) is 10 and Log2(0.125) is -3. The special cases are
+// the same as for [Log].
+func Log2[D Decimal](x D) D { return impl.Log2[D](x) }
+
+// Log1p returns the natural logarithm of 1 plus x, correctly rounded (the
+// logp1 operation of IEEE 754-2019 clause 9.2). It is exact about the sum
+// 1+x, which Log(1+x) is not when x is small.
+//
+// Special cases are:
+//
+//	Log1p(+Inf) = +Inf
+//	Log1p(±0) = ±0
+//	Log1p(-1) = -Inf
+//	Log1p(x < -1) = NaN
+//	Log1p(NaN) = NaN
+func Log1p[D Decimal](x D) D { return impl.Log1p[D](x) }
+
+// Log2p1 returns the binary logarithm of 1 plus x, correctly rounded (the
+// log2p1 operation of IEEE 754-2019 clause 9.2). It is exact when 1+x is
+// a power of two: Log2p1(7) is 3. The special cases are the same as for
+// [Log1p].
+func Log2p1[D Decimal](x D) D { return impl.Log2p1[D](x) }
+
+// Log10p1 returns the decimal logarithm of 1 plus x, correctly rounded
+// (the log10p1 operation of IEEE 754-2019 clause 9.2). It is exact when
+// 1+x is a power of ten: Log10p1(99) is 2 and Log10p1(-0.9) is -1. The
+// special cases are the same as for [Log1p].
+func Log10p1[D Decimal](x D) D { return impl.Log10p1[D](x) }
+
+// Hypot returns Sqrt(x*x + y*y), correctly rounded and computed without
+// intermediate overflow or underflow (the hypot operation of IEEE
+// 754-2019 clause 9.2). A result that is exact has the exponent nearest
+// to the lesser of those of x and y: Hypot(3, 4.0) is 5.0.
+//
+// Special cases are:
+//
+//	Hypot(±Inf, y) = +Inf, even for a NaN y
+//	Hypot(x, ±Inf) = +Inf, even for a NaN x
+//	Hypot(NaN, y) = NaN
+//	Hypot(x, NaN) = NaN
+func Hypot[D Decimal](x, y D) D { return impl.Hypot[D](x, y) }
+
+// RSqrt returns 1/Sqrt(x), correctly rounded (the rSqrt operation of IEEE
+// 754-2019 clause 9.2). A result that is exact has the exponent nearest
+// to minus half that of x: RSqrt(0.25) is 2 and RSqrt(400) is 0.05.
+//
+// Special cases are:
+//
+//	RSqrt(+Inf) = +0
+//	RSqrt(±0) = ±Inf
+//	RSqrt(x < 0) = NaN
+//	RSqrt(NaN) = NaN
+func RSqrt[D Decimal](x D) D { return impl.RSqrt[D](x) }
+
+// Powr returns x**y defined as e**(y×ln x), correctly rounded (the powr
+// operation of IEEE 754-2019 clause 9.2). It is [Pow] for a positive x,
+// but its domain has no negative x, and the cases that Pow defines by
+// limits or by integer exponents are invalid.
+//
+// Special cases are (in order):
+//
+//	Powr(x, y) = NaN for a NaN x or y
+//	Powr(x < 0, y) = NaN, x = -Inf included
+//	Powr(±0, ±0) = NaN
+//	Powr(+Inf, ±0) = NaN
+//	Powr(x, ±0) = 1 for finite x > 0
+//	Powr(±0, y) = +Inf for y < 0, y = -Inf included
+//	Powr(±0, y) = +0 for y > 0
+//	Powr(1, ±Inf) = NaN
+//	Powr(x, +Inf) = +Inf for x > 1
+//	Powr(x, -Inf) = +0 for x > 1
+//	Powr(x, +Inf) = +0 for 0 < x < 1
+//	Powr(x, -Inf) = +Inf for 0 < x < 1
+//	Powr(+Inf, y) = +Inf for y > 0
+//	Powr(+Inf, y) = +0 for y < 0
+func Powr[D Decimal](x, y D) D { return impl.Powr[D](x, y) }
+
 // Ldexp returns frac × 10**exp, the inverse of [Logb] as [math.Ldexp] is
 // of math.Logb, with the radix of the format, ten (the scaleB operation of
 // IEEE 754-2019 clause 5.3.3). It moves the decimal point and changes no

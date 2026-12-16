@@ -270,3 +270,138 @@ func (r result) decimal128() decimal128 {
 	x, _ := bid.UBDRound128(r.neg, r.c, r.e, r.sticky, bid.RoundTiesToEven)
 	return fromUBD(x)
 }
+
+// The operations of exponential.go.
+
+func Expm1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), expm1E))
+	}
+	return D(unary128(decimal128(x), expm1E))
+}
+
+func Exp2[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), exp2))
+	}
+	return D(unary128(decimal128(x), exp2))
+}
+
+func Exp2m1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), expm1Two))
+	}
+	return D(unary128(decimal128(x), expm1Two))
+}
+
+func Exp10[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), exp10))
+	}
+	return D(unary128(decimal128(x), exp10))
+}
+
+func Exp10m1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), expm1Ten))
+	}
+	return D(unary128(decimal128(x), expm1Ten))
+}
+
+func Log2[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), (*format).log2Dec))
+	}
+	return D(unary128(decimal128(x), (*format).log2Dec))
+}
+
+func Log1p[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), logp1E))
+	}
+	return D(unary128(decimal128(x), logp1E))
+}
+
+func Log2p1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), logp1Two))
+	}
+	return D(unary128(decimal128(x), logp1Two))
+}
+
+func Log10p1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), logp1Ten))
+	}
+	return D(unary128(decimal128(x), logp1Ten))
+}
+
+func RSqrt[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), (*format).rSqrtDec))
+	}
+	return D(unary128(decimal128(x), (*format).rSqrtDec))
+}
+
+func exp2(f *format, x dec) result     { return f.expBaseDec(x, 2) }
+func exp10(f *format, x dec) result    { return f.expBaseDec(x, 10) }
+func expm1E(f *format, x dec) result   { return f.expm1Dec(x, 0) }
+func expm1Two(f *format, x dec) result { return f.expm1Dec(x, 2) }
+func expm1Ten(f *format, x dec) result { return f.expm1Dec(x, 10) }
+func logp1E(f *format, x dec) result   { return f.logp1Dec(x, 0) }
+func logp1Two(f *format, x dec) result { return f.logp1Dec(x, 2) }
+func logp1Ten(f *format, x dec) result { return f.logp1Dec(x, 10) }
+
+func Hypot[D Decimal](x, y D) D {
+	if is64(x) {
+		return D(hypot64(decimal64(x), decimal64(y)))
+	}
+	return D(hypot128(decimal128(x), decimal128(y)))
+}
+
+// hypot64 is hypot, whose infinity with a quiet NaN is an infinity.
+func hypot64(x, y decimal64) decimal64 {
+	bx, by := BID64bits(x), BID64bits(y)
+	xNaN, yNaN := bid.IsNaN64(bx), bid.IsNaN64(by)
+	if xNaN || yNaN {
+		ux, uy := unpack64(bx), unpack64(by)
+		if !bid.IsSignaling64(bx) && !bid.IsSignaling64(by) && (ux.kind == bid.KindInf || uy.kind == bid.KindInf) {
+			return BID64frombits(bid.Inf64)
+		}
+		return BID64frombits(bid.Add64(bx, by, bid.RoundTiesToEven))
+	}
+	return BID64frombits(format64.hypotDec(unpack64(bx), unpack64(by)).pack64())
+}
+
+func hypot128(x, y decimal128) decimal128 {
+	ux, uy := unpackDec128(x), unpackDec128(y)
+	if ux.kind == bid.KindNaN || uy.kind == bid.KindNaN {
+		if !isSignaling128(x) && !isSignaling128(y) && (ux.kind == bid.KindInf || uy.kind == bid.KindInf) {
+			return resInf(false).decimal128()
+		}
+		return nanResult128(x, y)
+	}
+	return format128.hypotDec(ux, uy).decimal128()
+}
+
+func Powr[D Decimal](x, y D) D {
+	if is64(x) {
+		return D(powr64(decimal64(x), decimal64(y)))
+	}
+	return D(powr128(decimal128(x), decimal128(y)))
+}
+
+func powr64(x, y decimal64) decimal64 {
+	bx, by := BID64bits(x), BID64bits(y)
+	if bid.IsNaN64(bx) || bid.IsNaN64(by) {
+		return BID64frombits(bid.Add64(bx, by, bid.RoundTiesToEven))
+	}
+	return BID64frombits(format64.powrDec(unpack64(bx), unpack64(by)).pack64())
+}
+
+func powr128(x, y decimal128) decimal128 {
+	if isNaN128(x) || isNaN128(y) {
+		return nanResult128(x, y)
+	}
+	return format128.powrDec(unpackDec128(x), unpackDec128(y)).decimal128()
+}

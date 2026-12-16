@@ -84,6 +84,18 @@ pkg math/decimal, func Pow[$0 Decimal]($0, $0) $0 #19787
 pkg math/decimal, func Pown[$0 Decimal]($0, int) $0 #19787
 pkg math/decimal, func Rootn[$0 Decimal]($0, int) $0 #19787
 pkg math/decimal, func Sqrt[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Exp10[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Exp10m1[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Exp2[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Exp2m1[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Expm1[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Hypot[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, func Log10p1[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Log1p[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Log2[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Log2p1[$0 Decimal]($0) $0 #19787
+pkg math/decimal, func Powr[$0 Decimal]($0, $0) $0 #19787
+pkg math/decimal, func RSqrt[$0 Decimal]($0) $0 #19787
 pkg math/decimal, const MaxDecimal128 = 1e+6145  // 0x.9805d09148475c224817fa9d4b5e2e16b522ca188b8d3c7678671ecd451dad39eeab26d39e118a7b76c37986887f9b8e232283b33ed0731dad5c53c5a7228ea7p+20414 #19787
 pkg math/decimal, const MaxDecimal128 ideal-float #19787
 pkg math/decimal, const MaxDecimal64 = 1e+385  // 9999999999999999000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 #19787

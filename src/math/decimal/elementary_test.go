@@ -19,7 +19,8 @@ import (
 )
 
 // These tests check Sqrt, Exp, Log, Log10, Pow, Pown, Compound, Rootn,
-// Ldexp, Logb and Nextafter toward each infinity (IEEE 754-2019's nextUp
+// Expm1, Exp2, Exp2m1, Exp10, Exp10m1, Log2, Log1p, Log2p1, Log10p1,
+// Hypot, RSqrt, Powr, Ldexp, Logb and Nextafter toward each infinity (IEEE 754-2019's nextUp
 // and nextDown, which the reference names) against a reference that shares
 // nothing with their implementation.
 //
@@ -501,6 +502,253 @@ func powPref(x, y dval) int {
 	return pref
 }
 
+// refTiny is the magnitude, as a power of two, below which the reference
+// takes a value that differs from a short decimal by a relative 2^refTiny
+// or less to be that decimal: what snap cannot tell from it.
+const refTiny = -(refPrec - refSlack - 50)
+
+var refLn2, refLn10 *big.Float
+
+// refLnBase returns ln 2 or ln 10.
+func refLnBase(base int) *big.Float {
+	if refLn2 == nil {
+		refLn2, refLn10 = refLog(fint(2)), refLog(fint(10))
+	}
+	if base == 2 {
+		return refLn2
+	}
+	return refLn10
+}
+
+// ratOf returns the finite v as a rational.
+func ratOf(v dval) *big.Rat {
+	r := new(big.Rat).SetInt(v.coeff)
+	if v.exp >= 0 {
+		r.Mul(r, new(big.Rat).SetInt(pow10(v.exp)))
+	} else {
+		r.Quo(r, new(big.Rat).SetInt(pow10(-v.exp)))
+	}
+	return r
+}
+
+// nudged returns the result for a value that is the finite, nonzero x
+// and a little more in magnitude (up), or a little less, by far less
+// than half a unit of the format: x itself, inexact, so with all the
+// digits the format and its exponent range give it.
+func (w dfmt) nudged(x dval, up bool) dval {
+	r := ratOf(x)
+	eps := new(big.Rat).SetFrac(big.NewInt(1), pow10(2*w.prec+10))
+	if !up {
+		eps.Neg(eps)
+	}
+	r.Mul(r, eps.Add(eps, big.NewRat(1, 1)))
+	return w.roundRat(r, x.neg)
+}
+
+// refExpm1 returns e^t - 1 for |t| below 1, by its series.
+func refExpm1(t *big.Float) *big.Float {
+	sum, term := newf(), fint(1)
+	for i := int64(1); ; i++ {
+		term.Mul(term, t)
+		term.Quo(term, fint(i))
+		sum.Add(sum, term)
+		if small(newf().Quo(term, t), -(refPrec + 20)) {
+			return sum
+		}
+	}
+}
+
+func (w dfmt) wantExpBase(x dval, base int) dval {
+	switch {
+	case x.kind == bid.KindNaN:
+		return nanVal()
+	case x.kind == bid.KindInf:
+		if x.neg {
+			return zero(false, 0)
+		}
+		return x
+	case x.isZero():
+		return w.one()
+	}
+	v, tiny := refExp(newf().Mul(ffrom(x), refLnBase(base)))
+	return w.finish(v, tiny, false, 0)
+}
+
+// wantExpm1 is the reference for base^x - 1, with base 0 for e.
+func (w dfmt) wantExpm1(x dval, base int) dval {
+	switch {
+	case x.kind == bid.KindNaN:
+		return nanVal()
+	case x.kind == bid.KindInf:
+		if x.neg {
+			return dval{neg: true, coeff: big.NewInt(1)}
+		}
+		return x
+	case x.isZero():
+		return zero(x.neg, 0)
+	}
+	t := ffrom(x)
+	if base != 0 {
+		t.Mul(t, refLnBase(base))
+	} else if small(t, refTiny) {
+		return w.nudged(x, !x.neg) // x + x²/2
+	}
+	var v *big.Float
+	if small(t, 0) {
+		v = refExpm1(t)
+	} else {
+		e, _ := refExp(t)
+		if x.neg && small(e, refTiny) {
+			return w.finish(fint(1), -1, true, 0) // -1 and a bit
+		}
+		v = e.Sub(e, fint(1))
+	}
+	return w.finish(v.Abs(v), 0, x.neg, 0)
+}
+
+func (w dfmt) wantLog2(x dval) dval {
+	switch {
+	case x.kind == bid.KindNaN:
+		return nanVal()
+	case x.isZero():
+		return inf(true)
+	case x.neg:
+		return nanVal()
+	case x.kind == bid.KindInf:
+		return x
+	}
+	if cmpOne(x) == 0 {
+		return zero(false, 0)
+	}
+	v := refLog(ffrom(x))
+	v.Quo(v, refLnBase(2))
+	neg := v.Sign() < 0
+	return w.finish(v.Abs(v), 0, neg, 0)
+}
+
+// wantLogp1 is the reference for the logarithm of 1+x to base, with base
+// 0 for e.
+func (w dfmt) wantLogp1(x dval, base int) dval {
+	switch {
+	case x.kind == bid.KindNaN:
+		return nanVal()
+	case x.kind == bid.KindInf:
+		if x.neg {
+			return nanVal()
+		}
+		return x
+	case x.isZero():
+		return zero(x.neg, 0)
+	case x.neg && cmpOne(x) > 0:
+		return nanVal()
+	case x.neg && cmpOne(x) == 0:
+		return inf(true)
+	}
+	if base == 0 && small(ffrom(x), refTiny) {
+		return w.nudged(x, x.neg) // x - x²/2
+	}
+	if !x.neg && !small(ffrom(x), -refTiny) {
+		// x is so large that 1+x is x to all the bits of the reference,
+		// and log(1+x) is log x and a little more. Where log x is a
+		// short decimal, the reference would take the sum for it.
+		v := refLog(ffrom(x))
+		if base != 0 {
+			v.Quo(v, refLnBase(base))
+		}
+		if c, e, ok := snap(v); ok {
+			return w.nudged(dval{coeff: c, exp: e}, true)
+		}
+		return w.finish(v, 0, false, 0)
+	}
+	v := refLog1p(x)
+	if base != 0 {
+		v.Quo(v, refLnBase(base))
+	}
+	return w.finish(v.Abs(v), 0, x.neg, 0)
+}
+
+func (w dfmt) wantRSqrt(x dval) dval {
+	switch {
+	case x.kind == bid.KindNaN:
+		return nanVal()
+	case x.isZero():
+		return inf(x.neg)
+	case x.neg:
+		return nanVal()
+	case x.kind == bid.KindInf:
+		return zero(false, 0)
+	}
+	v := newf().Sqrt(ffrom(x))
+	return w.finish(v.Quo(fint(1), v), 0, false, -floorDiv(x.exp, 2))
+}
+
+func (w dfmt) wantHypot(x, y dval) dval {
+	switch {
+	case x.kind == bid.KindInf || y.kind == bid.KindInf:
+		return inf(false) // even with a quiet NaN
+	case x.kind == bid.KindNaN || y.kind == bid.KindNaN:
+		return nanVal()
+	}
+	pref := min(x.exp, y.exp)
+	switch {
+	case x.isZero() && y.isZero():
+		return w.clampZero(false, pref)
+	case x.isZero():
+		x, y = y, x
+		fallthrough
+	case y.isZero():
+		f := ffrom(x)
+		return w.finish(f.Abs(f), 0, false, pref)
+	}
+	fx, fy := ffrom(x), ffrom(y)
+	fx.Abs(fx)
+	fy.Abs(fy)
+	if fx.Cmp(fy) < 0 {
+		x, fx, fy = y, fy, fx
+	}
+	if small(newf().Quo(fy, fx), -400) {
+		// x(1 + (y/x)²/2), a difference that the reference would take
+		// for its own error.
+		x.neg = false
+		return w.nudged(x, true)
+	}
+	v := newf().Mul(fx, fx)
+	v.Add(v, newf().Mul(fy, fy))
+	return w.finish(v.Sqrt(v), 0, false, pref)
+}
+
+func (w dfmt) wantPowr(x, y dval) dval {
+	xOne := x.kind == bid.KindFinite && !x.isZero() && !x.neg && cmpOne(x) == 0
+	switch {
+	case x.kind == bid.KindNaN || y.kind == bid.KindNaN:
+		return nanVal()
+	case x.neg && !x.isZero():
+		return nanVal()
+	case y.isZero():
+		if x.isZero() || x.kind == bid.KindInf {
+			return nanVal()
+		}
+		return w.one()
+	case x.isZero():
+		switch {
+		case y.neg:
+			return inf(false)
+		case y.kind == bid.KindInf:
+			return zero(false, 0)
+		}
+		return w.clampZero(false, powPref(x, y))
+	case y.kind == bid.KindInf:
+		switch {
+		case xOne:
+			return nanVal()
+		case (x.kind == bid.KindFinite && cmpOne(x) < 0) == y.neg:
+			return inf(false)
+		}
+		return zero(false, 0)
+	}
+	return w.wantPow(x, y)
+}
+
 func (w dfmt) wantLdexp(x dval, n int) dval {
 	if x.kind != bid.KindFinite {
 		return x
@@ -585,10 +833,11 @@ func (w dfmt) wantNextDown(x dval) dval {
 
 // An elem holds the functions under test at one width, on bit patterns.
 type elem struct {
-	w     *dwidth
-	unary map[string]func(bid.Uint128) bid.Uint128
-	count map[string]func(bid.Uint128, int) bid.Uint128
-	pow   func(x, y bid.Uint128) bid.Uint128
+	w      *dwidth
+	unary  map[string]func(bid.Uint128) bid.Uint128
+	count  map[string]func(bid.Uint128, int) bid.Uint128
+	pow    func(x, y bid.Uint128) bid.Uint128
+	binary map[string]func(x, y bid.Uint128) bid.Uint128 // Pow among them
 }
 
 func elems() []*elem {
@@ -620,12 +869,22 @@ func elems() []*elem {
 				"Log": un64(decimal.Log[decimal64]), "Log10": un64(decimal.Log10[decimal64]),
 				"Logb": un64(decimal.Logb[decimal64]), "NextUp": un64(nextUp[decimal64]),
 				"NextDown": un64(nextDown[decimal64]),
+				"Expm1":    un64(decimal.Expm1[decimal64]), "Exp2": un64(decimal.Exp2[decimal64]),
+				"Exp2m1": un64(decimal.Exp2m1[decimal64]), "Exp10": un64(decimal.Exp10[decimal64]),
+				"Exp10m1": un64(decimal.Exp10m1[decimal64]), "Log2": un64(decimal.Log2[decimal64]),
+				"Log1p": un64(decimal.Log1p[decimal64]), "Log2p1": un64(decimal.Log2p1[decimal64]),
+				"Log10p1": un64(decimal.Log10p1[decimal64]), "RSqrt": un64(decimal.RSqrt[decimal64]),
 			},
 			count: map[string]func(bid.Uint128, int) bid.Uint128{
 				"Pown": cn64(decimal.Pown[decimal64]), "Compound": cn64(decimal.Compound[decimal64]),
 				"Rootn": cn64(decimal.Rootn[decimal64]), "Ldexp": cn64(decimal.Ldexp[decimal64]),
 			},
 			pow: func(x, y bid.Uint128) bid.Uint128 { return t64(decimal.Pow(f64(x), f64(y))) },
+			binary: map[string]func(x, y bid.Uint128) bid.Uint128{
+				"Pow":   func(x, y bid.Uint128) bid.Uint128 { return t64(decimal.Pow(f64(x), f64(y))) },
+				"Hypot": func(x, y bid.Uint128) bid.Uint128 { return t64(decimal.Hypot(f64(x), f64(y))) },
+				"Powr":  func(x, y bid.Uint128) bid.Uint128 { return t64(decimal.Powr(f64(x), f64(y))) },
+			},
 		},
 		{
 			w: ws[1],
@@ -634,12 +893,22 @@ func elems() []*elem {
 				"Log": un128(decimal.Log[decimal128]), "Log10": un128(decimal.Log10[decimal128]),
 				"Logb": un128(decimal.Logb[decimal128]), "NextUp": un128(nextUp[decimal128]),
 				"NextDown": un128(nextDown[decimal128]),
+				"Expm1":    un128(decimal.Expm1[decimal128]), "Exp2": un128(decimal.Exp2[decimal128]),
+				"Exp2m1": un128(decimal.Exp2m1[decimal128]), "Exp10": un128(decimal.Exp10[decimal128]),
+				"Exp10m1": un128(decimal.Exp10m1[decimal128]), "Log2": un128(decimal.Log2[decimal128]),
+				"Log1p": un128(decimal.Log1p[decimal128]), "Log2p1": un128(decimal.Log2p1[decimal128]),
+				"Log10p1": un128(decimal.Log10p1[decimal128]), "RSqrt": un128(decimal.RSqrt[decimal128]),
 			},
 			count: map[string]func(bid.Uint128, int) bid.Uint128{
 				"Pown": cn128(decimal.Pown[decimal128]), "Compound": cn128(decimal.Compound[decimal128]),
 				"Rootn": cn128(decimal.Rootn[decimal128]), "Ldexp": cn128(decimal.Ldexp[decimal128]),
 			},
 			pow: func(x, y bid.Uint128) bid.Uint128 { return t128(decimal.Pow(f128(x), f128(y))) },
+			binary: map[string]func(x, y bid.Uint128) bid.Uint128{
+				"Pow":   func(x, y bid.Uint128) bid.Uint128 { return t128(decimal.Pow(f128(x), f128(y))) },
+				"Hypot": func(x, y bid.Uint128) bid.Uint128 { return t128(decimal.Hypot(f128(x), f128(y))) },
+				"Powr":  func(x, y bid.Uint128) bid.Uint128 { return t128(decimal.Powr(f128(x), f128(y))) },
+			},
 		},
 	}
 }
@@ -663,6 +932,39 @@ func (el *elem) wantUnary(op string, x dval) dval {
 		return w.wantNextUp(x)
 	case "NextDown":
 		return w.wantNextDown(x)
+	case "Expm1":
+		return w.wantExpm1(x, 0)
+	case "Exp2":
+		return w.wantExpBase(x, 2)
+	case "Exp2m1":
+		return w.wantExpm1(x, 2)
+	case "Exp10":
+		return w.wantExpBase(x, 10)
+	case "Exp10m1":
+		return w.wantExpm1(x, 10)
+	case "Log2":
+		return w.wantLog2(x)
+	case "Log1p":
+		return w.wantLogp1(x, 0)
+	case "Log2p1":
+		return w.wantLogp1(x, 2)
+	case "Log10p1":
+		return w.wantLogp1(x, 10)
+	case "RSqrt":
+		return w.wantRSqrt(x)
+	}
+	panic(op)
+}
+
+func (el *elem) wantBinary(op string, x, y dval) dval {
+	w := el.fmt()
+	switch op {
+	case "Pow":
+		return w.wantPow(x, y)
+	case "Hypot":
+		return w.wantHypot(x, y)
+	case "Powr":
+		return w.wantPowr(x, y)
 	}
 	panic(op)
 }
@@ -708,6 +1010,16 @@ func (el *elem) checkPow(t *testing.T, x, y dval) {
 		t.Fatalf("decimal%s: cannot pack %v, %v", el.w.name, x, y)
 	}
 	check(t, el.w, fmt.Sprintf("Pow(%v, %v)", x, y), el.pow(bx, by), el.fmt().wantPow(x, y))
+}
+
+func (el *elem) checkBinary(t *testing.T, op string, x, y dval) {
+	t.Helper()
+	bx, ok1 := el.w.pack(x)
+	by, ok2 := el.w.pack(y)
+	if !ok1 || !ok2 {
+		t.Fatalf("decimal%s: cannot pack %v, %v", el.w.name, x, y)
+	}
+	check(t, el.w, fmt.Sprintf("%s(%v, %v)", op, x, y), el.binary[op](bx, by), el.wantBinary(op, x, y))
 }
 
 // A gen draws operands.
@@ -832,9 +1144,128 @@ func TestElementaryAgainstBig(t *testing.T) {
 				el.checkUnary(t, "NextDown", x)
 				el.checkCount(t, "Ldexp", x, g.IntN(4*el.w.maxExp)-2*el.w.maxExp)
 				el.checkCount(t, "Ldexp", g.mag(g.IntN(21)-10, g.IntN(2) == 0), g.IntN(41)-20)
+
+				el.exponentialCases(t, g, i)
 			}
 		})
 	}
+}
+
+// exponentialCases checks the operations of IEEE 754-2019 clause 9.2
+// that follow Exp and Log: ordinary arguments, the tiny ones where the
+// "m1" and "p1" forms are wanted, the ends of the range, and the exact
+// results.
+func (el *elem) exponentialCases(t *testing.T, g gen, i int) {
+	t.Helper()
+	p := el.w.prec
+	sign := func() bool { return g.IntN(2) == 0 }
+	// pow2 returns 2^k as a decimal of at most p digits, if there is one.
+	pow2 := func(k int) (dval, bool) {
+		if k >= 0 {
+			c := new(big.Int).Lsh(big.NewInt(1), uint(k))
+			return dval{coeff: c}, len(c.String()) <= p
+		}
+		c := new(big.Int).Exp(big.NewInt(5), big.NewInt(int64(-k)), nil)
+		return dval{coeff: c, exp: k}, len(c.String()) <= p
+	}
+	minus1 := func(v dval) dval { // v - 1, for v a power of 2 or 10
+		r := ratOf(v)
+		r.Sub(r, big.NewRat(1, 1))
+		e := min(v.exp, 0)
+		c := new(big.Int).Mul(r.Num(), pow10(-e))
+		c.Quo(c, r.Denom())
+		return dval{neg: c.Sign() < 0, coeff: c.Abs(c), exp: e}
+	}
+
+	for _, op := range []string{"Expm1", "Exp2m1", "Exp10m1", "Exp2", "Exp10"} {
+		el.checkUnary(t, op, g.mag(g.IntN(8)-4, sign()))
+		el.checkUnary(t, op, g.mag(-g.IntN(3*p), sign()))
+		el.checkUnary(t, op, dval{neg: sign(), coeff: big.NewInt(int64(1 + g.IntN(130)))})
+		if i%8 == 0 {
+			el.checkUnary(t, op, g.val(el.w.minExp, el.w.minExp+3*p, sign()))
+			el.checkUnary(t, op, g.mag(3+g.IntN(3), sign())) // the ends of the range
+		}
+	}
+	// Integers written with a point, and halves.
+	el.checkUnary(t, "Exp2", dval{neg: sign(), coeff: big.NewInt(int64(10 * (1 + g.IntN(60)))), exp: -1})
+	el.checkUnary(t, "Exp10", dval{neg: sign(), coeff: big.NewInt(int64(5 * (1 + g.IntN(60)))), exp: -1})
+	el.checkUnary(t, "Exp2m1", dval{neg: true, coeff: big.NewInt(int64(40 + g.IntN(20)))})
+
+	for _, op := range []string{"Log2", "Log1p", "Log2p1", "Log10p1"} {
+		el.checkUnary(t, op, g.val(el.w.minExp, el.w.maxExp, false))
+		el.checkUnary(t, op, g.mag(g.IntN(7)-3, false))
+		el.checkUnary(t, op, g.nearOne(1+g.IntN(p)))
+	}
+	for _, op := range []string{"Log1p", "Log2p1", "Log10p1"} {
+		el.checkUnary(t, op, g.mag(-g.IntN(3*p), sign()))
+		el.checkUnary(t, op, g.mag(-1-g.IntN(3), true))
+		k := 1 + g.IntN(p-1) // just above -1
+		c := pow10(k)
+		el.checkUnary(t, op, dval{neg: true, coeff: c.Sub(c, big.NewInt(int64(1+g.IntN(9)))), exp: -k})
+		if i%8 == 0 {
+			el.checkUnary(t, op, g.val(el.w.minExp, el.w.minExp+3*p, sign()))
+		}
+	}
+	if v, ok := pow2(g.IntN(240) - 120); ok {
+		el.checkUnary(t, "Log2", v)
+		v.exp, v.coeff = v.exp-2, new(big.Int).Mul(v.coeff, big.NewInt(100))
+		if len(v.coeff.String()) <= p {
+			el.checkUnary(t, "Log2", v) // with trailing zeros
+		}
+	}
+	if v, ok := pow2(g.IntN(240) - 120); ok {
+		if x := minus1(v); len(x.coeff.String()) <= p {
+			el.checkUnary(t, "Log2p1", x)
+		}
+	}
+	if k := g.IntN(2*p+1) - p; k != 0 {
+		el.checkUnary(t, "Log10p1", minus1(dval{coeff: big.NewInt(1), exp: k}))
+	}
+
+	el.checkUnary(t, "RSqrt", g.val(el.w.minExp, el.w.maxExp, false))
+	el.checkUnary(t, "RSqrt", g.mag(g.IntN(9)-4, false))
+	el.checkUnary(t, "RSqrt", g.nearOne(1+g.IntN(p)))
+	s := g.coeff(p / 2)
+	el.checkUnary(t, "RSqrt", dval{coeff: s.Mul(s, s), exp: g.IntN(41) - 20})
+	if v, ok := pow2(2 * (g.IntN(80) - 40)); ok {
+		v.exp += 2 * (g.IntN(9) - 4)
+		el.checkUnary(t, "RSqrt", v)
+	}
+
+	// Hypot: near magnitudes, far ones, and Pythagorean triples scaled.
+	el.checkBinary(t, "Hypot", g.mag(g.IntN(9)-4, sign()), g.mag(g.IntN(9)-4, sign()))
+	el.checkBinary(t, "Hypot", g.val(el.w.minExp, el.w.maxExp, sign()), g.val(el.w.minExp, el.w.maxExp, sign()))
+	m := g.IntN(60)
+	el.checkBinary(t, "Hypot", g.mag(m, sign()), g.mag(m-30-g.IntN(30), sign()))
+	if i%8 == 0 {
+		el.checkBinary(t, "Hypot", g.mag(el.w.maxExp+p-1-g.IntN(3), false), g.mag(el.w.maxExp+p-1-g.IntN(3), false))
+		el.checkBinary(t, "Hypot", g.mag(el.w.minExp+g.IntN(p), false), g.mag(el.w.minExp+g.IntN(p), false))
+	}
+	{
+		a, b := int64(2+g.IntN(1000)), int64(1+g.IntN(1000))
+		if a <= b {
+			a, b = b+1, a
+		}
+		k := g.coeff(max(p-8, 1))
+		x := new(big.Int).Mul(k, big.NewInt(a*a-b*b))
+		y := new(big.Int).Mul(k, big.NewInt(2*a*b))
+		if len(x.String()) <= p && len(y.String()) <= p {
+			ex := g.IntN(21) - 10
+			// Write one leg with trailing zeros at a lesser exponent.
+			z := g.IntN(3)
+			if len(y.String())+z <= p {
+				y.Mul(y, pow10(z))
+			}
+			el.checkBinary(t, "Hypot", dval{neg: sign(), coeff: x, exp: ex}, dval{neg: sign(), coeff: y, exp: ex - z})
+		}
+	}
+
+	// Powr: as Pow for a positive x, and the cases where it is not.
+	el.checkBinary(t, "Powr", g.mag(g.IntN(9)-4, false), g.mag(g.IntN(5)-3, sign()))
+	el.checkBinary(t, "Powr", g.val(el.w.minExp, el.w.maxExp, false), g.mag(-g.IntN(5), sign()))
+	el.checkBinary(t, "Powr", g.nearOne(1+g.IntN(p)), g.mag(g.IntN(2*p), sign()))
+	el.checkBinary(t, "Powr", dval{coeff: g.coeff(3), exp: g.IntN(5) - 3}, dval{neg: sign(), coeff: big.NewInt(int64(g.IntN(30))), exp: -1})
+	el.checkBinary(t, "Powr", g.mag(g.IntN(9)-4, true), g.mag(g.IntN(5)-3, sign()))
 }
 
 // TestElementarySpecial checks the special cases the documentation lists
@@ -894,7 +1325,9 @@ func TestElementarySpecial(t *testing.T) {
 				}
 			}
 			for _, y := range vals[:powYs] {
-				el.checkPow(t, x, y)
+				for op := range el.binary {
+					el.checkBinary(t, op, x, y)
+				}
 			}
 		}
 	}
@@ -923,6 +1356,20 @@ func TestElementaryExamples(t *testing.T) {
 		{"Rootn", "4", "-2", "0.5"}, {"Rootn", "16", "4", "2"}, {"Rootn", "2", "1", "2"}, {"Rootn", "1000000", "3", "100"},
 		{"Ldexp", "1.50", "2", "150"}, {"Ldexp", "150", "-2", "1.50"}, {"Ldexp", "0", "5", "0E+5"},
 		{"Logb", "250", "", "2"}, {"Logb", "0.025", "", "-2"}, {"Logb", "1", "", "0"}, {"Logb", "9.99", "", "0"},
+		{"Expm1", "0", "", "0"}, {"Expm1", "-0.00", "", "-0"},
+		{"Exp2", "10", "", "1024"}, {"Exp2", "-2", "", "0.25"}, {"Exp2", "3.0", "", "8"}, {"Exp2", "0.0", "", "1"},
+		{"Exp2m1", "10", "", "1023"}, {"Exp2m1", "-1", "", "-0.5"}, {"Exp2m1", "-3", "", "-0.875"}, {"Exp2m1", "-0", "", "-0"},
+		{"Exp10", "3", "", "1000"}, {"Exp10", "-2", "", "0.01"}, {"Exp10", "2.0", "", "100"}, {"Exp10", "0.5", "", "3.162277660168379331998893544432719"},
+		{"Exp10m1", "2", "", "99"}, {"Exp10m1", "-2", "", "-0.99"}, {"Exp10m1", "1E+1", "", "9999999999"},
+		{"Log2", "1024", "", "10"}, {"Log2", "0.125", "", "-3"}, {"Log2", "1.00", "", "0"}, {"Log2", "8.000", "", "3"},
+		{"Log1p", "0", "", "0"}, {"Log1p", "-0.00", "", "-0"},
+		{"Log2p1", "7", "", "3"}, {"Log2p1", "-0.5", "", "-1"}, {"Log2p1", "-0.875", "", "-3"}, {"Log2p1", "1.0", "", "1"},
+		{"Log10p1", "99", "", "2"}, {"Log10p1", "-0.9", "", "-1"}, {"Log10p1", "9.0", "", "1"}, {"Log10p1", "-0.999", "", "-3"},
+		{"RSqrt", "0.25", "", "2"}, {"RSqrt", "400", "", "0.05"}, {"RSqrt", "4", "", "0.5"}, {"RSqrt", "0.0001", "", "1E+2"},
+		{"RSqrt", "1.00", "", "1"}, {"RSqrt", "2", "", "0.7071067811865475244008443621048490"},
+		{"Hypot", "3", "4.0", "5.0"}, {"Hypot", "0.3", "0.4", "0.5"}, {"Hypot", "5", "-12", "13"}, {"Hypot", "0", "-7", "7"},
+		{"Hypot", "0.00", "5", "5.00"}, {"Hypot", "-0", "0", "0"}, {"Hypot", "3E+2", "4E+2", "5E+2"}, {"Hypot", "1", "1", "1.414213562373095048801688724209698"},
+		{"Powr", "4", "0.5", "2"}, {"Powr", "2", "10", "1024"}, {"Powr", "0.00", "2", "0.0000"}, {"Powr", "1.5", "2", "2.25"},
 	}
 	for _, el := range elems() {
 		for _, e := range examples {
@@ -934,10 +1381,10 @@ func TestElementaryExamples(t *testing.T) {
 			var got bid.Uint128
 			var what string
 			switch {
-			case e.op == "Pow":
+			case el.binary[e.op] != nil:
 				y := parseDval(t, e.arg)
 				by, _ := el.w.pack(y)
-				got, what = el.pow(b, by), fmt.Sprintf("Pow(%s, %s)", e.x, e.arg)
+				got, what = el.binary[e.op](b, by), fmt.Sprintf("%s(%s, %s)", e.op, e.x, e.arg)
 			case e.arg != "":
 				var n int
 				fmt.Sscanf(e.arg, "%d", &n)
@@ -962,6 +1409,10 @@ func TestElementarySignaling(t *testing.T) {
 		"Pow(sNaN, 0)": decimal.Pow(s, 0), "Pow(1, sNaN)": decimal.Pow(one, s),
 		"Sqrt(sNaN)": decimal.Sqrt(s), "Exp(NaN)": decimal.Exp(q), "Pow(NaN, 2)": decimal.Pow(q, 2),
 		"Ldexp(sNaN, 3)": decimal.Ldexp(s, 3), "Rootn(NaN, 0)": decimal.Rootn(q, 0),
+		"Expm1(sNaN)": decimal.Expm1(s), "Exp2(NaN)": decimal.Exp2(q), "Log2p1(sNaN)": decimal.Log2p1(s),
+		"RSqrt(NaN)": decimal.RSqrt(q), "Hypot(sNaN, Inf)": decimal.Hypot(s, decimal.Inf[decimal128](1)),
+		"Hypot(Inf, sNaN)": decimal.Hypot(decimal.Inf[decimal128](-1), s), "Hypot(NaN, 2)": decimal.Hypot(q, 2),
+		"Powr(1, NaN)": decimal.Powr(one, q), "Powr(sNaN, 0)": decimal.Powr(s, 0),
 	} {
 		if !decimal.IsNaN(got) || decimal.Payload(got) != p {
 			t.Errorf("%s = %v with payload %v, want a NaN with payload 42", name, got, decimal.Payload(got))
@@ -976,6 +1427,13 @@ func TestElementarySignaling(t *testing.T) {
 	} {
 		if got != 1 {
 			t.Errorf("%s = %v, want 1", name, got)
+		}
+	}
+	for name, got := range map[string]decimal128{
+		"Hypot(Inf, NaN)": decimal.Hypot(decimal.Inf[decimal128](1), q), "Hypot(NaN, -Inf)": decimal.Hypot(q, decimal.Inf[decimal128](-1)),
+	} {
+		if !decimal.IsInf(got, 1) {
+			t.Errorf("%s = %v, want +Inf", name, got)
 		}
 	}
 }
@@ -1018,6 +1476,21 @@ func allocs[D decimal.Decimal](t *testing.T, maxExp int) {
 		check("Nextafter(%v, -Inf)", func() { sink = decimal.Nextafter(x, decimal.Inf[D](-1)) }, x)
 		check("Nextafter(%v, 1)", func() { sink = decimal.Nextafter(x, 1) }, x)
 		check("Ilogb(%v)", func() { sink = D(decimal.Ilogb(x)) }, x)
+		for _, s := range []D{x, -x} {
+			check("Expm1(%v)", func() { sink = decimal.Expm1(s) }, s)
+			check("Exp2(%v)", func() { sink = decimal.Exp2(s) }, s)
+			check("Exp2m1(%v)", func() { sink = decimal.Exp2m1(s) }, s)
+			check("Exp10(%v)", func() { sink = decimal.Exp10(s) }, s)
+			check("Exp10m1(%v)", func() { sink = decimal.Exp10m1(s) }, s)
+			check("Log1p(%v)", func() { sink = decimal.Log1p(s) }, s)
+			check("Log2p1(%v)", func() { sink = decimal.Log2p1(s) }, s)
+			check("Log10p1(%v)", func() { sink = decimal.Log10p1(s) }, s)
+		}
+		check("Log2(%v)", func() { sink = decimal.Log2(x) }, x)
+		check("RSqrt(%v)", func() { sink = decimal.RSqrt(x) }, x)
+		for _, y := range xs {
+			check("Hypot(%v, %v)", func() { sink = decimal.Hypot(x, y) }, x, y)
+		}
 		for _, n := range counts {
 			check("Pown(%v, %d)", func() { sink = decimal.Pown(x, n) }, x, n)
 			check("Pown(%v, %d)", func() { sink = decimal.Pown(-x, n) }, -x, n)
@@ -1027,6 +1500,7 @@ func allocs[D decimal.Decimal](t *testing.T, maxExp int) {
 		}
 		for _, y := range powers {
 			check("Pow(%v, %v)", func() { sink = decimal.Pow(x, y) }, x, y)
+			check("Powr(%v, %v)", func() { sink = decimal.Powr(x, y) }, x, y)
 		}
 	}
 	for _, r := range rates {
