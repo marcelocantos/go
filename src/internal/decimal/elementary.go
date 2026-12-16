@@ -16,13 +16,14 @@ import (
 //
 // A function here unpacks its operands, decides the special cases and
 // the exact results from the coefficients, and for the rest computes the
-// value in the multiple-precision arithmetic of mp.go and rounds it once
-// with internal/bid's rounding routine. See ziv for how a result that is
-// not exact is made certain before it is rounded.
+// value in the multiple-precision arithmetic of multiprecision.go and
+// rounds it once with internal/bid's rounding routine. See ziv for how a
+// result that is not exact is made certain before it is rounded.
 //
 // These functions are written to be right first. They were not tuned as
 // the arithmetic of internal/bid was, but a first evaluation, which is
-// nearly always the only one, allocates nothing (see arena in mp.go).
+// nearly always the only one, allocates nothing (see arena in
+// multiprecision.go).
 
 type u128 = bid.Uint128
 

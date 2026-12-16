@@ -4,8 +4,8 @@
 
 package decimal
 
-// The multiple-precision arithmetic of mp.go and the integer helpers of
-// elementary.go, for the tests.
+// The multiple-precision arithmetic of multiprecision.go and the integer
+// helpers of elementary.go, for the tests.
 
 type Mpf = mpf
 
