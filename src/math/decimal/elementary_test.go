@@ -383,7 +383,9 @@ func (w dfmt) wantCompound(x dval, n int) dval {
 		return x
 	case x.neg && cmpOne(x) > 0:
 		return nanVal()
-	case n == 0 || x.isZero():
+	case x.isZero():
+		return w.finish(fint(1), 0, false, n*min(x.exp, 0))
+	case n == 0:
 		return w.one()
 	case x.neg && cmpOne(x) == 0:
 		if n < 0 {
@@ -1352,6 +1354,8 @@ func TestElementaryExamples(t *testing.T) {
 		{"Pow", "0E+2", "1.5", "0E+3"}, {"Pown", "0.00", "2", "0.0000"}, {"Pown", "-0.0", "3", "-0.000"}, {"Pown", "0E+3", "2", "0E+6"},
 		{"Compound", "0.05", "2", "1.1025"}, {"Compound", "-0.5", "2", "0.25"}, {"Compound", "1", "10", "1024"},
 		{"Compound", "0.25", "-1", "0.8"}, {"Compound", "3", "-2", "0.0625"}, {"Compound", "0.05", "1", "1.05"},
+		{"Compound", "0.00", "2", "1.0000"}, {"Compound", "-0.0", "3", "1.000"}, {"Compound", "0", "5", "1"},
+		{"Compound", "0E+3", "2", "1"}, {"Compound", "0.00", "-2", "1"}, {"Compound", "0.00", "0", "1"},
 		{"Rootn", "27", "3", "3"}, {"Rootn", "-27", "3", "-3"}, {"Rootn", "1E+6", "3", "1E+2"}, {"Rootn", "0.001", "3", "0.1"},
 		{"Rootn", "4", "-2", "0.5"}, {"Rootn", "16", "4", "2"}, {"Rootn", "2", "1", "2"}, {"Rootn", "1000000", "3", "100"},
 		{"Ldexp", "1.50", "2", "150"}, {"Ldexp", "150", "-2", "1.50"}, {"Ldexp", "0", "5", "0E+5"},

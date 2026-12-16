@@ -1170,6 +1170,12 @@ func (f *format) compoundDec(x dec, n int64) result {
 				return resNaN() // x < -1, even for n = 0
 			}
 		}
+		if x.isZero() {
+			// An exact 1 with the preferred exponent, floor(n ×
+			// min(0, Q(x))), as for any exact compound (IEEE 754-2019
+			// clause 9.2.2).
+			return f.exact(false, u128{Lo: 1}, 0, mulExp(min(x.e, 0), n))
+		}
 		return resOne()
 	}
 	// x is finite and not zero, and n is not zero.

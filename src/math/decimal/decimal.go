@@ -520,7 +520,10 @@ func Pown[D Decimal](x D, n int) D { return impl.Pown[D](x, n) }
 // Compound returns (1+x)**n, correctly rounded (the compound operation
 // of IEEE 754-2019 clause 9.2): the growth of one unit at the rate x
 // over n periods. It is exact about the sum 1+x, which Pown(1+x, n) is
-// not when x is a small rate whose digits the sum would lose.
+// not when x is a small rate whose digits the sum would lose. A result
+// that is exact has the exponent nearest to n times the lesser of 0 and
+// the exponent of x: Compound(0.05, 2) is 1.1025 and Compound(0.00, 2) is
+// 1.0000.
 //
 // Special cases are:
 //
