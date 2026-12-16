@@ -475,8 +475,8 @@ func Log10[D Decimal](x D) D { return impl.Log10[D](x) }
 
 // Pow returns x**y, the base-x exponential of y, correctly rounded. A
 // result that is exact has the exponent nearest to y times that of x, as
-// repeated multiplication would give it: Pow(1.5, 2) is 2.25 and
-// Pow(2.25, 0.5) is 1.5.
+// repeated multiplication would give it: Pow(1.5, 2) is 2.25,
+// Pow(2.25, 0.5) is 1.5 and Pow(0.00, 2) is 0.0000.
 //
 // Special cases are (in order):
 //

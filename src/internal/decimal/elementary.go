@@ -1255,10 +1255,15 @@ func (f *format) powDec(x, y dec) result {
 	neg := x.neg && yOdd
 	switch {
 	case x.isZero():
-		if y.neg {
+		switch {
+		case y.neg:
 			return resInf(neg)
+		case y.kind == bid.KindInf:
+			return resZero(neg, 0)
 		}
-		return resZero(neg, 0)
+		// An exact zero: the preferred exponent, floor(y × Q(x)), as
+		// for any exact power (IEEE 754-2019 clause 9.2.2).
+		return resZero(neg, prefPow(y, x.e))
 	case y.kind == bid.KindInf:
 		switch {
 		case xOne: // x is -1

@@ -449,10 +449,13 @@ func (w dfmt) wantPow(x, y dval) dval {
 	neg := x.neg && yOdd
 	switch {
 	case x.isZero():
-		if y.neg {
+		switch {
+		case y.neg:
 			return inf(neg)
+		case y.kind == bid.KindInf:
+			return zero(neg, 0)
 		}
-		return zero(neg, 0)
+		return w.clampZero(neg, powPref(x, y))
 	case y.kind == bid.KindInf:
 		switch {
 		case xOne:
@@ -469,7 +472,17 @@ func (w dfmt) wantPow(x, y dval) dval {
 	case x.neg && !yInt:
 		return nanVal()
 	}
-	// floor(y × Q(x)), the preferred exponent of an exact power.
+	pref := powPref(x, y)
+	if xOne {
+		return w.finish(fint(1), 0, neg, pref)
+	}
+	f := ffrom(x)
+	return w.power(refLog(f.Abs(f)), ffrom(y), neg, pref)
+}
+
+// powPref returns floor(y × Q(x)), the preferred exponent of an exact
+// power, limited to ±2^30.
+func powPref(x, y dval) int {
 	p := new(big.Int).Mul(y.coeff, big.NewInt(int64(x.exp)))
 	if y.neg {
 		p.Neg(p)
@@ -485,11 +498,7 @@ func (w dfmt) wantPow(x, y dval) dval {
 	} else if p.Sign() < 0 {
 		pref = -pref
 	}
-	if xOne {
-		return w.finish(fint(1), 0, neg, pref)
-	}
-	f := ffrom(x)
-	return w.power(refLog(f.Abs(f)), ffrom(y), neg, pref)
+	return pref
 }
 
 func (w dfmt) wantLdexp(x dval, n int) dval {
@@ -906,6 +915,8 @@ func TestElementaryExamples(t *testing.T) {
 		{"Pow", "2.25", "0.5", "1.5"}, {"Pow", "4", "1.5", "8"}, {"Pow", "100", "0.5", "10"}, {"Pow", "0.25", "-0.5", "2"},
 		{"Pow", "32", "0.2", "2"}, {"Pow", "1E+2", "0.5", "1E+1"}, {"Pow", "1.0", "3", "1.000"}, {"Pow", "10", "2.0", "100"},
 		{"Pow", "1.5", "2", "2.25"}, {"Pow", "0.001", "-0.5", "31.62277660168379331998893544432719"},
+		{"Pow", "0.00", "2", "0.0000"}, {"Pow", "-0.0", "3", "-0.000"}, {"Pow", "0E+3", "0.5", "0E+1"}, {"Pow", "0.000", "2.5", "0E-8"},
+		{"Pow", "0E+2", "1.5", "0E+3"}, {"Pown", "0.00", "2", "0.0000"}, {"Pown", "-0.0", "3", "-0.000"}, {"Pown", "0E+3", "2", "0E+6"},
 		{"Compound", "0.05", "2", "1.1025"}, {"Compound", "-0.5", "2", "0.25"}, {"Compound", "1", "10", "1024"},
 		{"Compound", "0.25", "-1", "0.8"}, {"Compound", "3", "-2", "0.0625"}, {"Compound", "0.05", "1", "1.05"},
 		{"Rootn", "27", "3", "3"}, {"Rootn", "-27", "3", "-3"}, {"Rootn", "1E+6", "3", "1E+2"}, {"Rootn", "0.001", "3", "0.1"},
