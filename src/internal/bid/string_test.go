@@ -527,11 +527,6 @@ func TestIsAscii8Digits(t *testing.T) {
 	t.Logf("%d strings", n)
 }
 
-// checkNonexponential8Digits checks RenderDecimal8Digits128 and
-// AsciiDecimal8Digits128 on x, a value IsNonexponential8Digits128 accepts,
-// against the nonexponential form built from its digits: plain notation
-// with all of them and as many places as the exponent gives, and no byte
-// written after it.
 // checkDPD8Digits checks DPDDecimal8DigitsParts128 on the DPD encoding of
 // the canonical BID x: it accepts x exactly when IsDecimal8Digits128, or
 // with nonexponential IsNonexponential8Digits128, does (eightDigits), with
@@ -576,6 +571,12 @@ func checkDPD8Digits(t *testing.T, x bits, eightDigits, nonexponential bool) {
 	}
 }
 
+// checkNonexponential8Digits checks RenderDecimal8Digits128 and
+// AsciiDecimal8Digits128, or AsciiNonexponential8Digits128 when x has eight
+// places or more, on x, a value IsNonexponential8Digits128 accepts, against
+// the nonexponential form built from its digits: plain notation with all of
+// them and as many places as the exponent gives, and no byte written after
+// it.
 func checkNonexponential8Digits(t *testing.T, x bits, v value) {
 	t.Helper()
 	digits := v.coeff.String()
