@@ -6,25 +6,27 @@ package bid
 
 import "math/bits"
 
-// The long values: a finite canonical decimal128 with a coefficient of
-// nine digits or more, which is every coefficient RenderDecimal8Digits128 does not
-// take. RenderDecimalGeneral128 writes Go's canonical form of one straight into the
-// caller's buffer; see "Digit conversion" in the package documentation.
+// The values on the general path: a finite canonical decimal128 with a
+// coefficient of nine digits or more, which is every coefficient
+// RenderDecimal8Digits128 does not take. RenderDecimalGeneral128 writes
+// Go's canonical form of one straight into the caller's buffer; see "Digit
+// conversion" in the package documentation.
 
-// DecimalGeneralLen128 is the room RenderDecimalGeneral128 is given: the longest form it writes,
-// a sign, 34 digits, a point and "e+6111", which is MaxLen128.
+// DecimalGeneralLen128 is the room RenderDecimalGeneral128 is given: the
+// longest form it writes, a sign, 34 digits, a point and "e+6111", which is
+// MaxLen128.
 const DecimalGeneralLen128 = 42
 
 // longBody is the form after its sign, and longDigits the room for the
-// digits before they are laid out: forty characters, and slack that lets
+// digits before they are laid out: forty ASCII digits, and slack that lets
 // an offset of six bits be a proof.
 const (
 	longBody   = DecimalGeneralLen128 - 1
 	longDigits = 72
 )
 
-// IsDecimalGeneral128 reports whether x is finite and canonical with a coefficient of
-// at least 10^8: a value RenderDecimalGeneral128 formats.
+// IsDecimalGeneral128 reports whether x is finite and canonical with a
+// coefficient of at least 10^8: a value RenderDecimalGeneral128 formats.
 func IsDecimalGeneral128(x Uint128) bool {
 	c, first := generalCoeff128(x)
 	if !first {
@@ -36,15 +38,15 @@ func IsDecimalGeneral128(x Uint128) bool {
 	return !u128GtMaxCoeff(c)
 }
 
-// RenderDecimalGeneral128 writes the character form of x, as Append128 gives it, to the
-// start of buf and returns its length, for an x that IsDecimalGeneral128 (or
-// UBDIsDecimalGeneral128 on UBD) accepts, given as its parts: the sign, 0 or 1; the
-// exponent; and the coefficient. The caller decodes them from its own
-// encoding (generalParts128 and generalCoeff128 for BID), so both encodings share
-// this layout without a call between. For parts of any other x what it
-// writes is unspecified. It writes exactly the bytes of
-// the result, none after them, so buf may be the spare capacity of a buffer
-// whose later bytes are in use.
+// RenderDecimalGeneral128 writes the character form of x, as Append128
+// gives it, to the start of buf and returns its length, for an x that
+// IsDecimalGeneral128 (or UBDIsDecimalGeneral128 on UBD) accepts, given as
+// its parts: the sign, 0 or 1; the exponent; and the coefficient. The
+// caller decodes them from its own encoding (generalParts128 and
+// generalCoeff128 for BID), so both encodings share this layout without a
+// call between. For parts of any other x what it writes is unspecified. It
+// writes exactly the bytes of the result, none after them, so buf may be
+// the spare capacity of a buffer whose later bytes are in use.
 //
 // Three branches depend on the value, and operands of one kind take each
 // one way: whether the coefficient fits sixteen digits, whether the form is
@@ -52,11 +54,11 @@ func IsDecimalGeneral128(x Uint128) bool {
 // three parts.
 //
 // Digits. The coefficient is cut into five lanes of eight digits, the first
-// holding at most two, and ascii8DigitsByTable converts each: the forty characters
-// of the coefficient with zeros on its left, stored in d. A coefficient of
-// n digits is the last n of them, so its character i is d[40-n+i], and any
-// eight consecutive characters are one load. A coefficient of sixteen
-// digits or fewer is the last two lanes alone.
+// holding at most two, and ascii8DigitsByTable converts each: the forty
+// ASCII digits of the coefficient with zeros on its left, stored in d. A
+// coefficient of n digits is the last n of them, so its ASCII digit i is
+// d[40-n+i], and any eight consecutive ASCII digits are one load. A
+// coefficient of sixteen digits or fewer is the last two lanes alone.
 //
 // Layout. The form is a sign, in plain notation below one a lead of "0."
 // and zeros, the digits with a point after the first p of them, and in
@@ -72,33 +74,35 @@ func IsDecimalGeneral128(x Uint128) bool {
 // after it from the right, as the lanes themselves, which end where the
 // digits end, and the eight that follow the point. A word that would cross
 // an end of its part is not stored there: it goes to a scratch buffer by a
-// selected address, and the bytes it would have supplied come from the
-// last word stored, the final eight bytes of the digits, which holds the
-// end of each part that reaches it: the last lane's characters after the
-// point, and the same lane a byte further on before it. The point is
-// stored after the words it overlaps.
+// selected address, and the bytes it would have supplied come from the last
+// word stored, the final eight bytes of the digits, which holds the end of
+// each part that reaches it: the last lane's ASCII digits after the point,
+// and the same lane a byte further on before it. The point is stored after
+// the words it overlaps.
 func RenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128) int {
 	return renderGeneral128(buf, sign, exp, c, false)
 }
 
-// RenderFixedGeneral128 is RenderDecimalGeneral128 for the fixed form at full precision,
-// strconv's 'f' with a precision of -1: all the digits in plain notation,
-// with no exponent. It writes the form of a value whose exponent is zero
-// or negative and whose leading digit's exponent is -4 or more, and
-// returns its length; for any other value it writes nothing and returns 0,
-// and the caller formats it another way. In the window of RenderDecimalGeneral128's
-// plain notation the two forms are the same; above it, a point after the
-// sixth digit or further on, only RenderFixedGeneral128 writes plain notation.
+// RenderFixedGeneral128 is RenderDecimalGeneral128 for the fixed form at
+// full precision, strconv's 'f' with a precision of -1: all the digits in
+// plain notation, with no exponent. It writes the form of a value whose
+// exponent is zero or negative and whose leading digit's exponent is -4 or
+// more, and returns its length; for any other value it writes nothing and
+// returns 0, and the caller formats it another way. In the window of
+// RenderDecimalGeneral128's plain notation the two forms are the same;
+// above it, a point after the sixth digit or further on, only
+// RenderFixedGeneral128 writes plain notation.
 func RenderFixedGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128) int {
 	return renderGeneral128(buf, sign, exp, c, true)
 }
 
-// DPDRenderDecimalGeneral128 is RenderDecimalGeneral128 for x given as its DPD encoding, without
-// the zero mask (decimal.DPD128bits): on a target where decimal128 is stored
-// as DPD (NativeDPD), strconv formats the long values from it with no
-// conversion to UBD. It writes the form of a finite x whose coefficient
-// has nine digits or more and returns its length; for any other x it
-// writes nothing and returns 0, and the caller formats it another way.
+// DPDRenderDecimalGeneral128 is RenderDecimalGeneral128 for x given as its
+// DPD encoding, without the zero mask (decimal.DPD128bits): on a target
+// where decimal128 is stored as DPD (NativeDPD), strconv formats the values
+// on the general path from it with no conversion to UBD. It writes the form
+// of a finite x whose coefficient has nine digits or more and returns its
+// length; for any other x it writes nothing and returns 0, and the caller
+// formats it another way.
 func DPDRenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int {
 	if dpdUnderNineDigits128(x) {
 		return 0
@@ -106,8 +110,9 @@ func DPDRenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int 
 	return dpdRenderGeneral128(buf, x, false)
 }
 
-// DPDRenderFixedGeneral128 is RenderFixedGeneral128 for x given as its DPD encoding,
-// as DPDRenderDecimalGeneral128 is RenderDecimalGeneral128: it returns 0 for what either refuses.
+// DPDRenderFixedGeneral128 is RenderFixedGeneral128 for x given as its DPD
+// encoding, as DPDRenderDecimalGeneral128 is RenderDecimalGeneral128: it
+// returns 0 for what either refuses.
 func DPDRenderFixedGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int {
 	if dpdUnderNineDigits128(x) {
 		return 0
@@ -126,26 +131,27 @@ func dpdUnderNineDigits128(x Uint128) bool {
 // DPDUnderTenDigits128 reports whether x is finite with a coefficient of
 // nine digits or fewer: its leading digit is zero, which the combination
 // field gives as 000 in its low three bits under leading bits other than
-// 11, and so is every declet above the third. It is the test that sends
-// the short values on in strconv before it calls anything: they are most
-// of what is formatted. An infinity or a NaN, with leading bits 11, is not
-// under ten digits here; dpdRenderGeneral128 refuses it.
+// 11, and so is every declet above the third. It is the test that sends the
+// values on the 8-digit path on in strconv before it calls anything: they
+// are most of what is formatted. An infinity or a NaN, with leading bits
+// 11, is not under ten digits here; dpdRenderGeneral128 refuses it.
 func DPDUnderTenDigits128(x Uint128) bool {
 	return x.Hi&(7<<dpdCombShift|dpdTrailingMask128Hi) == 0 && x.Hi>>(dpdCombShift+3)&3 != 3 && x.Lo>>30 == 0
 }
 
-// dpdRenderGeneral128 is DPDRenderDecimalGeneral128, and DPDRenderFixedGeneral128 when fixed, for
-// an x that dpdUnderNineDigits128 refuses. Where decimal128 is not stored
-// as DPD it converts x to UBD and formats that with renderGeneral128, which only
-// its tests do. Where it is (NativeDPD), it is renderGeneral128 with the DPD
-// form of the generator: it decodes the declets to BCD (DFP Decode DPD To
-// BCD) and spreads the BCD digits to characters, with no division.
+// dpdRenderGeneral128 is DPDRenderDecimalGeneral128, and
+// DPDRenderFixedGeneral128 when fixed, for an x that dpdUnderNineDigits128
+// refuses. Where decimal128 is not stored as DPD it converts x to UBD and
+// formats that with renderGeneral128, which only its tests do. Where it is
+// (NativeDPD), it is renderGeneral128 with the DPD form of the generator:
+// it decodes the declets to BCD (DFP Decode DPD To BCD) and spreads the BCD
+// digits to ASCII digits, with no division.
 //
-// The layout is renderGeneral128's, repeated, not shared: a call between the
-// generator and the layout costs every long value, and one function with
-// both generators takes which one as an argument, which every binary
-// caller pays (2.8% on sixteen digits on arm64) and, on ppc64le, a branch.
-// The tests check that the two give the same characters.
+// The layout is renderGeneral128's, repeated, not shared: a call between
+// the generator and the layout costs every value on the general path, and
+// one function with both generators takes which one as an argument, which
+// every binary caller pays (2.8% on sixteen digits on arm64) and, on
+// ppc64le, a branch. The tests check that the two give the same characters.
 func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool) int {
 	be := dpdBiasedExp128(x) // negative for an infinity or a NaN
 	if be < 0 {
@@ -270,22 +276,23 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	return int(sign + s1)
 }
 
-// renderGeneral128 is RenderDecimalGeneral128, and RenderFixedGeneral128 when fixed.
+// renderGeneral128 is RenderDecimalGeneral128, and RenderFixedGeneral128
+// when fixed.
 //
 // It is in two parts. The first, allDigitsASCII, generates the digits of
-// the coefficient: it writes them to d as five lanes of eight characters,
-// as ascii8DigitsByTable packs them, the coefficient right-aligned in the forty with
-// zeros on its left, and sets n, the count of its digits; last, the lane
-// d[32:40], which the layout reads from the register; and wide, whether
-// the coefficient has more than sixteen digits, so that the three lanes
-// before the last two hold digits (a coefficient of sixteen digits or
+// the coefficient: it writes them to d as five lanes of eight ASCII digits,
+// as ascii8DigitsByTable packs them, the coefficient right-aligned in the
+// forty with zeros on its left, and sets n, the count of its digits; last,
+// the lane d[32:40], which the layout reads from the register; and wide,
+// whether the coefficient has more than sixteen digits, so that the three
+// lanes before the last two hold digits (a coefficient of sixteen digits or
 // fewer writes the last two lanes alone, and the layout reads no other).
-// The second lays out what the first gives. dpdRenderGeneral128 has the same
-// layout after a generator from DPD.
+// The second lays out what the first gives. dpdRenderGeneral128 has the
+// same layout after a generator from DPD.
 //
-// The generator is written in place, not called: on arm64 a call to it
-// cost the long values 2 to 10% (amount11, eleven digits, 9.6%), and
-// taking wide from n rather than from the coefficient 1.3% more.
+// The generator is written in place, not called: on arm64 a call to it cost
+// the values on the general path 2 to 10% (amount11, eleven digits, 9.6%),
+// and taking wide from n rather than from the coefficient 1.3% more.
 func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128, fixed bool) int {
 	// allDigitsASCII: the digits of the binary coefficient c.
 	const (
@@ -424,11 +431,11 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 }
 
 // ascii8BCDDigits returns the eight BCD digits of v, the first in the top
-// nibble, as ascii8DigitsByTable packs eight digits: the first digit in the low
-// byte. Each step moves the high half of every group to
-// the low half of a group twice as wide and the low half to its high half,
-// which spreads the nibbles to bytes in the order of the characters; '0'
-// in every byte then makes them characters.
+// nibble, as ascii8DigitsByTable packs eight digits: the first digit in the
+// low byte. Each step moves the high half of every group to the low half of
+// a group twice as wide and the low half to its high half, which spreads
+// the nibbles to bytes in the order of the digits; '0' in every byte then
+// makes them ASCII digits.
 func ascii8BCDDigits(v uint32) uint64 {
 	x := uint64(v>>16) | uint64(v&0xFFFF)<<32
 	x = x>>8&0x0000_00FF_0000_00FF | x&0x0000_00FF_0000_00FF<<16
@@ -436,12 +443,13 @@ func ascii8BCDDigits(v uint32) uint64 {
 	return x | 0x3030_3030_3030_3030
 }
 
-// ascii2DigitTable[p] is the two characters of p, below 100, the tens in the low
-// byte: a pair as storeEightAt stores it, for the two leading digits of a
-// long coefficient and for an exponent. The entries from 100 are never
-// read; they make an index of seven bits a proof. It is a literal, not
-// computed, so that it is data in the binary: the runtime prints with it
-// before any package is initialized. TestPairTab recomputes it.
+// ascii2DigitTable[p] is the two ASCII digits of p, below 100, the tens in
+// the low byte: a pair as storeEightAt stores it, for the two leading
+// digits of a coefficient on the general path and for an exponent. The
+// entries from 100 are never read; they make an index of seven bits a
+// proof. It is a literal, not computed, so that it is data in the binary:
+// the runtime prints with it before any package is initialized. TestPairTab
+// recomputes it.
 var ascii2DigitTable = [128]uint16{
 	0x3030, 0x3130, 0x3230, 0x3330, 0x3430, 0x3530, 0x3630, 0x3730, 0x3830, 0x3930,
 	0x3031, 0x3131, 0x3231, 0x3331, 0x3431, 0x3531, 0x3631, 0x3731, 0x3831, 0x3931,
@@ -455,21 +463,23 @@ var ascii2DigitTable = [128]uint16{
 	0x3039, 0x3139, 0x3239, 0x3339, 0x3439, 0x3539, 0x3639, 0x3739, 0x3839, 0x3939,
 }
 
-// ascii8DigitsByTable returns the eight decimal digits of v, which is below 10^8,
-// packed as ascii8DigitsBySWAR packs them: v is cut once, into its two halves of
-// four digits, and each half is its four characters by ascii4DigitTable.
+// ascii8DigitsByTable returns the eight decimal digits of v, which is below
+// 10^8, packed as ascii8DigitsBySWAR packs them: v is cut once, into its
+// two halves of four digits, and each half is its four ASCII digits by
+// ascii4DigitTable.
 //
 // The quotient is that of a 32-bit division by a constant: for v below
 // 2^32, v / 10^4 = (v × 3518437209) >> 45, the multiplier the ceiling of
 // 2^45 / 10^4 and the product below 2^64. The halves are below 10^4 for a v
 // below 10^8, which the compiler cannot see: the two bounds checks stand,
-// and are never taken. TestAscii8DigitsByTable checks every value below 10^8
-// against ascii8DigitsBySWAR, and the table against the digits of each index.
+// and are never taken. TestAscii8DigitsByTable checks every value below
+// 10^8 against ascii8DigitsBySWAR, and the table against the digits of each
+// index.
 //
 // A table of pairs of digits, 200 bytes, did this with three quotients and
-// four loads; ascii4DigitTable is 40 KB and takes one quotient and two loads. See
-// "Digit conversion" in the package documentation for what that bought and
-// where it was measured.
+// four loads; ascii4DigitTable is 40 KB and takes one quotient and two
+// loads. See "Digit conversion" in the package documentation for what that
+// bought and where it was measured.
 func ascii8DigitsByTable(v uint64) uint64 {
 	a := v * 3518437209 >> 45
 	return uint64(ascii4DigitTable[a]) | uint64(ascii4DigitTable[v-a*10000])<<32
@@ -498,7 +508,7 @@ func pick(a, b *[longBody]byte, c bool) *[longBody]byte {
 	return b
 }
 
-// storeLane stores w, eight characters, at d[i:i+8].
+// storeLane stores w, eight ASCII digits, at d[i:i+8].
 func storeLane(d *[longDigits]byte, i uint, w uint64) {
 	i &= 63
 	storeEight(d[i:i+8], w)

@@ -389,8 +389,9 @@ var prodTab64 = [75]prodRound64{
 	{pow: Uint128{Hi: 0x0000000000000000, Lo: 0x002386f26fc10000}, d1: 10, m1: 0x1999999999999999, d0: 0, m0: 0x0000000000000000, j: 1, s: 0, u: 0},                                    // 74
 }
 
-// ascii4DigitTable[n] is the four characters of n, below 10^4, with leading zeros,
-// the thousands in the low byte: four digits as storeEight stores them.
+// ascii4DigitTable[n] is the four ASCII digits of n, below 10^4, with
+// leading zeros, the thousands in the low byte: four digits as storeEight
+// stores them.
 var ascii4DigitTable = [10000]uint32{
 	0x30303030, 0x31303030, 0x32303030, 0x33303030, 0x34303030, 0x35303030, 0x36303030, 0x37303030,
 	0x38303030, 0x39303030, 0x30313030, 0x31313030, 0x32313030, 0x33313030, 0x34313030, 0x35313030,

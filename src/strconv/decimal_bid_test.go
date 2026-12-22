@@ -904,17 +904,17 @@ func TestAppendDecimalCanonicalCapacity(t *testing.T) {
 	}
 }
 
-// TestAppendDecimal8Digits drives the short values, a coefficient below 10^8
-// at an exponent from -4 to 0, which the kernel lays out in registers and
-// stores straight into the buffer: every coefficient length, with the
-// point at each place inside the digits and to their left, zeros of each
-// quantum, both signs and the values just outside the range. Each is
-// appended with no spare capacity, with less than the short path needs,
-// with exactly that and with more, to an empty and a prefixed buffer, in
-// every notation and also at a precision, which the general path rounds
-// and lays out; the expected text comes from the independent formatter,
-// and every byte after the result must be untouched, because a buffer's
-// spare capacity may hold the caller's data.
+// TestAppendDecimal8Digits drives the values on the 8-digit path, a
+// coefficient below 10^8 at an exponent from -4 to 0, which the kernel lays
+// out in registers and stores straight into the buffer: every coefficient
+// length, with the point at each place inside the digits and to their left,
+// zeros of each quantum, both signs and the values just outside the range.
+// Each is appended with no spare capacity, with less than the 8-digit path
+// needs, with exactly that and with more, to an empty and a prefixed
+// buffer, in every notation and also at a precision, which the rounding
+// path rounds and lays out; the expected text comes from the independent
+// formatter, and every byte after the result must be untouched, because a
+// buffer's spare capacity may hold the caller's data.
 func TestAppendDecimal8Digits(t *testing.T) {
 	coeffs := []string{"0", "1", "5", "9", "10", "12", "99", "100", "123", "999", "1000", "1234", "9999",
 		"12345", "99999", "100000", "123456", "999999", "1234567", "9999999", "10000000", "12345678", "99999999",
@@ -935,8 +935,8 @@ func TestAppendDecimal8Digits(t *testing.T) {
 							switch {
 							case scientific && coeff == "0":
 								// The reference has no exponent form of
-								// zero, and neither has the short path:
-								// the general path's result stands.
+								// zero, and neither has the 8-digit path:
+								// the fallback's result stands.
 								want = string(AppendDecimal(nil, x, format, prec, 128))
 							case scientific:
 								want = refFormat(neg, coeff, exp, 'e', n-1)
@@ -1271,7 +1271,7 @@ func TestFormatDecimalCanonicalNotation(t *testing.T) {
 		{"1.234567890123456789012", "1.234567890123456789012"},
 		{"-123456789012345678901.2345678901234", "-1.234567890123456789012345678901234e+20"},
 		// The upper threshold, a float64's, in each of the kernel's paths:
-		// the short values, the long ones and the general one.
+		// the 8-digit path, the general path and the fallback.
 		{"999999", "999999"},
 		{"1000000", "1.000000e+06"},
 		{"-999999", "-999999"},

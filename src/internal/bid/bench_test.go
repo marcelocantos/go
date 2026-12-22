@@ -873,7 +873,7 @@ func benchRowList() benchRows {
 	rs.add("AppendSci", "128", "mixed", "AppendSci128", func(b *testing.B) {
 		loop1(b, mixed.x128, func(x bits) int { return len(bid.AppendSci128(buf[:0], x)) })
 	})
-	// The short form: money and small quantities, the lengths and the
+	// The 8-digit path: money and small quantities, the lengths and the
 	// places of the point mixed so that a branch on either would show.
 	var shorts []bits
 	for _, str := range []string{"0", "0.00", "0.05", "7", "17", "250", "1.5", "12.34", "1234.56", "-3.25", "12345.67", "999999.99", "1000", "123456", "-42", "0.0001"} {
@@ -937,7 +937,7 @@ func benchRowList() benchRows {
 	rs.add("Append", "128", "short", "Append128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int { return len(bid.Append128(buf[:0], x)) })
 	})
-	// The long form: coefficients of nine digits and more, the lengths,
+	// The general path: coefficients of nine digits and more, the lengths,
 	// the places of the point and the notations mixed, and the two ends
 	// alone: an amount of eleven digits and a coefficient of thirty-four.
 	var longs []bits

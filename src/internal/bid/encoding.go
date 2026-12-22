@@ -318,22 +318,25 @@ func fixedExp128(x Uint128) uint64 {
 	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+fixedMinExp)<<ExpShift128, 64-ExpShift128)
 }
 
-// decimal8DigitsParts128 returns the sign of a short x as 0 or 1 and the number of
-// its digits after the point, the negation of its exponent: the fields
-// RenderDecimal8Digits128 lays out, with the coefficient in the low word.
+// decimal8DigitsParts128 returns the sign of an x on the 8-digit path as 0
+// or 1 and the number of its digits after the point, the negation of its
+// exponent: the fields RenderDecimal8Digits128 lays out, with the
+// coefficient in the low word.
 func decimal8DigitsParts128(x Uint128) (sign, frac uint) {
 	return uint(x.Hi >> 63), uint(Bias128 - int(x.Hi>>ExpShift128&ExpMask128))
 }
 
 // generalCoeff128 returns the coefficient of x and whether x is a finite
 // encoding of the first form, the one a canonical decimal128 has: what
-// IsDecimalGeneral128 tests, and the coefficient RenderDecimalGeneral128 formats.
+// IsDecimalGeneral128 tests, and the coefficient RenderDecimalGeneral128
+// formats.
 func generalCoeff128(x Uint128) (c Uint128, first bool) {
 	return Uint128{Hi: x.Hi & CoeffMask128Hi, Lo: x.Lo}, x.Hi&Form2Mask128Hi != Form2Mask128Hi
 }
 
-// generalParts128 returns the sign of a long x as 0 or 1 and its exponent:
-// the fields RenderDecimalGeneral128 lays out beside the coefficient of generalCoeff128.
+// generalParts128 returns the sign of an x on the general path as 0 or 1
+// and its exponent: the fields RenderDecimalGeneral128 lays out beside the
+// coefficient of generalCoeff128.
 func generalParts128(x Uint128) (sign uint, exp int) {
 	return uint(x.Hi >> 63), int(x.Hi>>ExpShift128&ExpMask128) - Bias128
 }

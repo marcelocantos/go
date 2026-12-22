@@ -51,8 +51,8 @@ const (
 func Append64(dst []byte, x uint64) []byte {
 	// A coefficient of nine digits or more is formatted as the decimal128
 	// with the same sign, coefficient and exponent, which has the same
-	// form. The shorter ones stay with the digit loop of append64: this
-	// width has no short form of its own.
+	// form. Those of eight digits or fewer stay with the digit loop of
+	// append64: this width has no 8-digit path of its own.
 	if _, c, _, ok := unpackWordCanon64(x); ok && c >= shortCoeff {
 		w := Widen(x)
 		c, _ := generalCoeff128(w)
@@ -84,108 +84,113 @@ func AppendSci64(dst []byte, x uint64) []byte {
 	return append64(dst, x, true)
 }
 
-// AppendSci128 is AppendSci64 for decimal128. The short values have the
-// same plain notation in both forms.
+// AppendSci128 is AppendSci64 for decimal128. The values on the 8-digit
+// path have the same plain notation in both forms.
 func AppendSci128(dst []byte, x Uint128) []byte {
 	return ubdAppendSci128(dst, toUBD(x))
 }
 
-// The short values, which dominate formatting (money and quantities): a
-// coefficient below shortCoeff, of at most eight digits, which ascii8DigitsByTable
-// converts as one word, at an exponent from shortMinExp to 0, and a
-// magnitude below 10^canonicalMaxExp. Their character form is plain
-// notation in both forms ("Values, cohorts and the character form"): the
-// digits, with a point inside them or after a leading "0." and zeros.
-// The magnitude bound excludes only coefficients of seven and eight
-// digits at an exponent of -1 or 0, which the canonical form writes in
-// exponential notation (1.2345678e+07); every coefficient below shortCoeff
-// with two places or more after the point is below it.
+// The values on the 8-digit path, which dominate formatting (money and
+// quantities): a coefficient below shortCoeff, of at most eight digits,
+// which ascii8DigitsByTable converts as one word, at an exponent from
+// shortMinExp to 0, and a magnitude below 10^canonicalMaxExp. Their
+// character form is plain notation in both forms ("Values, cohorts and the
+// character form"): the digits, with a point inside them or after a leading
+// "0." and zeros. The magnitude bound excludes only coefficients of seven
+// and eight digits at an exponent of -1 or 0, which the canonical form
+// writes in exponential notation (1.2345678e+07); every coefficient below
+// shortCoeff with two places or more after the point is below it.
 const (
 	shortCoeff  = 100_000_000
 	shortMinExp = -4
 
-	// Decimal8DigitsLen128 is the room RenderDecimal8Digits128 is given. The longest canonical
-	// form it writes has ten bytes, a sign, eight digits and a point; the
-	// longest fixed form sixteen, a sign, "0." and thirteen digits.
+	// Decimal8DigitsLen128 is the room RenderDecimal8Digits128 is given.
+	// The longest canonical form it writes has ten bytes, a sign, eight
+	// digits and a point; the longest fixed form sixteen, a sign, "0." and
+	// thirteen digits.
 	Decimal8DigitsLen128 = 16
 )
 
-// IsDecimal8Digits128 reports whether x is finite with a coefficient below 10^8, an
-// exponent from -4 to 0 and a magnitude below 10^6: a value RenderDecimal8Digits128
-// formats. Its leading digit is then at an exponent from -4 to 5, so both
-// character forms write it in plain notation.
+// IsDecimal8Digits128 reports whether x is finite with a coefficient below
+// 10^8, an exponent from -4 to 0 and a magnitude below 10^6: a value
+// RenderDecimal8Digits128 formats. Its leading digit is then at an exponent
+// from -4 to 5, so both character forms write it in plain notation.
 func IsDecimal8Digits128(x Uint128) bool {
 	k := shortExp128(x)
 	return k <= -shortMinExp && x.Lo < shortLimit[k]
 }
 
 // IsFixed8Digits128 reports whether x is finite with a coefficient below
-// 10^8 and an exponent from -13 to 0, of any magnitude: a value RenderDecimal8Digits128
-// formats in the fixed form ('f' at full precision), which writes plain
-// notation where the canonical form is exponential, at a magnitude of
-// 10^6 or more or below 10^-4. It accepts what IsDecimal8Digits128 does, and
-// besides coefficients of seven and eight digits at an exponent of -1 or
-// 0, and every coefficient at five to thirteen places: every such form
-// that fits Decimal8DigitsLen128 with its sign.
+// 10^8 and an exponent from -13 to 0, of any magnitude: a value
+// RenderDecimal8Digits128 formats in the fixed form ('f' at full
+// precision), which writes plain notation where the canonical form is
+// exponential, at a magnitude of 10^6 or more or below 10^-4. It accepts
+// what IsDecimal8Digits128 does, and besides coefficients of seven and
+// eight digits at an exponent of -1 or 0, and every coefficient at five to
+// thirteen places: every such form that fits Decimal8DigitsLen128 with its
+// sign.
 func IsFixed8Digits128(x Uint128) bool {
 	return fixedExp128(x) <= -fixedMinExp && x.Lo < shortCoeff
 }
 
-// fixedMinExp is the least exponent of a short value in the fixed form:
-// thirteen places, whose form below one, "0." and thirteen digits, is
-// fifteen bytes, Decimal8DigitsLen128 with a sign.
+// fixedMinExp is the least exponent of a value on the 8-digit path in the
+// fixed form: thirteen places, whose form below one, "0." and thirteen
+// digits, is fifteen bytes, Decimal8DigitsLen128 with a sign.
 const fixedMinExp = -13
 
-// shortLimit[k] bounds the coefficient of a short value at the exponent
-// shortMinExp + k: shortCoeff, or less where 10^canonicalMaxExp is the
-// lower bound, 10^(canonicalMaxExp - shortMinExp - k).
+// shortLimit[k] bounds the coefficient of a value on the 8-digit path at
+// the exponent shortMinExp + k: shortCoeff, or less where the lower
+// bound is 10^canonicalMaxExp, 10^(canonicalMaxExp - shortMinExp - k).
 var shortLimit = [1 - shortMinExp]uint64{shortCoeff, shortCoeff, shortCoeff, 10_000_000, 1_000_000}
 
-// RenderDecimal8Digits128 writes the character form of x, as Append128 gives it, to
-// the start of buf and returns its length, for an x that IsDecimal8Digits128 (or
-// UBDIsDecimal8Digits128 on UBD) accepts, given as its parts: the sign, 0 or 1; the
-// places after the point, minus the exponent, 0 to 4 (to 7 for the fixed
-// form; AsciiFixed8Digits128 lays out 8 to 13); and the coefficient.
-// The caller decodes them from its own encoding (decimal8DigitsParts128 for BID),
-// so both encodings share this layout without a call between. For parts
-// of any other x what it writes is unspecified. It writes
-// exactly the bytes of the result, none after them, so buf may be the
-// spare capacity of a buffer whose later bytes are in use.
+// RenderDecimal8Digits128 writes the character form of x, as Append128
+// gives it, to the start of buf and returns its length, for an x that
+// IsDecimal8Digits128 (or UBDIsDecimal8Digits128 on UBD) accepts, given as
+// its parts: the sign, 0 or 1; the places after the point, minus the
+// exponent, 0 to 4 (to 7 for the fixed form; AsciiFixed8Digits128 lays out
+// 8 to 13); and the coefficient. The caller decodes them from its own
+// encoding (decimal8DigitsParts128 for BID), so both encodings share this
+// layout without a call between. For parts of any other x what it writes is
+// unspecified. It writes exactly the bytes of the result, none after them,
+// so buf may be the spare capacity of a buffer whose later bytes are in
+// use.
 //
-// Every notation that keeps all the digits of the coefficient and does
-// not ask for an exponent agrees on the form of these values, so strconv
-// calls this for its canonical and its fixed forms. For the fixed form it
-// also takes the values IsFixed8Digits128 (UBDIsFixed8Digits128) adds, which
-// it writes in plain notation, as that form does, to seven places: every
-// digit shown lies within the word ascii8DigitsByTable gives. The caller takes the
-// values at eight places or more to AsciiFixed8Digits128.
+// Every notation that keeps all the digits of the coefficient and does not
+// ask for an exponent agrees on the form of these values, so strconv calls
+// this for its canonical and its fixed forms. For the fixed form it also
+// takes the values IsFixed8Digits128 (UBDIsFixed8Digits128) adds, which it
+// writes in plain notation, as that form does, to seven places: every digit
+// shown lies within the word ascii8DigitsByTable gives. The caller takes
+// the values at eight places or more to AsciiFixed8Digits128.
 //
 // The digits are laid out in a register, and no branch depends on the
-// value. ascii8DigitsByTable gives all eight digits, zeros on the left, with the
-// last in the top byte of a word. The tail of the output, its last eight bytes
-// right-aligned, is the word with the digits before the point moved down
-// a byte to open its place; the head, its first bytes left-aligned, is
-// the word shifted down past the digits not shown, with the digits after
-// the point moved up a byte. A value without a point moves nothing: the
-// distance is the count of points, 0 or 1. The stores write exactly the
-// bytes of the result: three single bytes at the start, the middle and
-// the end cover every length up to three, and three words of four bytes
-// at the same places every length from four to nine. Both sets are always
-// stored; a result too short for words sends them to a scratch buffer
-// instead, by a selected address. The masks on the offsets change no
-// value; they bound each store for the compiler, which then needs no
-// check. See "Digit conversion" in the package documentation.
+// value. ascii8DigitsByTable gives all eight digits, zeros on the left,
+// with the last in the top byte of a word. The tail of the output, its last
+// eight bytes right-aligned, is the word with the digits before the point
+// moved down a byte to open its place; the head, its first bytes
+// left-aligned, is the word shifted down past the digits not shown, with
+// the digits after the point moved up a byte. A value without a point moves
+// nothing: the distance is the count of points, 0 or 1. The stores write
+// exactly the bytes of the result: three single bytes at the start, the
+// middle and the end cover every length up to three, and three words of
+// four bytes at the same places every length from four to nine. Both sets
+// are always stored; a result too short for words sends them to a scratch
+// buffer instead, by a selected address. The masks on the offsets change no
+// value; they bound each store for the compiler, which then needs no check.
+// See "Digit conversion" in the package documentation.
 func RenderDecimal8Digits128(buf *[Decimal8DigitsLen128]byte, sign, frac uint, c uint64) int {
 	return renderDecimal8Digits128(buf, sign, frac, c, false)
 }
 
-// DPDRenderDecimal8Digits128 is RenderDecimal8Digits128 for the parts DPDDecimal8DigitsParts128 gives,
-// whose coefficient is BCD where decimal128 is stored as DPD (NativeDPD).
+// DPDRenderDecimal8Digits128 is RenderDecimal8Digits128 for the parts
+// DPDDecimal8DigitsParts128 gives, whose coefficient is BCD where
+// decimal128 is stored as DPD (NativeDPD).
 func DPDRenderDecimal8Digits128(buf *[Decimal8DigitsLen128]byte, sign, frac uint, c uint64) int {
 	return renderDecimal8Digits128(buf, sign, frac, c, true)
 }
 
-// renderDecimal8Digits128 is RenderDecimal8Digits128, and DPDRenderDecimal8Digits128 when isDPD.
+// renderDecimal8Digits128 is RenderDecimal8Digits128, and
+// DPDRenderDecimal8Digits128 when isDPD.
 func renderDecimal8Digits128(buf *[Decimal8DigitsLen128]byte, sign, frac uint, c uint64, isDPD bool) int {
 	var w uint64
 	var n uint
@@ -230,15 +235,16 @@ func renderDecimal8Digits128(buf *[Decimal8DigitsLen128]byte, sign, frac uint, c
 	return int(sign + total)
 }
 
-// AsciiFixed8Digits128 is AsciiDecimal8Digits128 for the fixed form of a short value at
-// frac places from 8 to 13, which IsFixed8Digits128 accepts and AsciiDecimal8Digits128
-// and RenderDecimal8Digits128 do not lay out: the value is below one, and the form,
-// ten to fifteen bytes after the sign, is "0.", frac-8 zeros and the eight
-// digits of c (zeros on the left). The tail, its last eight bytes, is
+// AsciiFixed8Digits128 is AsciiDecimal8Digits128 for the fixed form of a
+// value on the 8-digit path at frac places from 8 to 13, which
+// IsFixed8Digits128 accepts and AsciiDecimal8Digits128 and
+// RenderDecimal8Digits128 do not lay out: the value is below one, and the
+// form, ten to fifteen bytes after the sign, is "0.", frac-8 zeros and the
+// eight digits of c (zeros on the left). The tail, its last eight bytes, is
 // those digits; the head, its first eight, is the lead with the first
-// digits after it. Its stores are '-' at 0 (overwritten by the first
-// digit unless the sign is set), the head at sign and the tail at
-// sign+total-8, which overlap and cover every such length.
+// digits after it. Its stores are '-' at 0 (overwritten by the first digit
+// unless the sign is set), the head at sign and the tail at sign+total-8,
+// which overlap and cover every such length.
 func AsciiFixed8Digits128(frac uint, c uint64) (head, tail uint64, total uint) {
 	w := ascii8Digits(c)
 	lead := (frac - 6) & 7 // "0." and the zeros, 2 to 7 bytes
@@ -246,9 +252,10 @@ func AsciiFixed8Digits128(frac uint, c uint64) (head, tail uint64, total uint) {
 	return head, w, frac + 2
 }
 
-// DPDAsciiFixed8Digits128 is AsciiFixed8Digits128 for the parts DPDDecimal8DigitsParts128 gives, with
-// the BCD generator: its own body, not a call of one function by both, so
-// that each stays within the inlining budget.
+// DPDAsciiFixed8Digits128 is AsciiFixed8Digits128 for the parts
+// DPDDecimal8DigitsParts128 gives, with the BCD generator: its own body,
+// not a call of one function by both, so that each stays within the
+// inlining budget.
 func DPDAsciiFixed8Digits128(frac uint, c uint64) (head, tail uint64, total uint) {
 	var w uint64
 	if NativeDPD {
@@ -261,27 +268,30 @@ func DPDAsciiFixed8Digits128(frac uint, c uint64) (head, tail uint64, total uint
 	return head, w, frac + 2
 }
 
-// AsciiDecimal8Digits128 is RenderDecimal8Digits128 without its stores, for a caller that
-// allocates the result at its exact length and stores it itself: the head
-// and the tail words, as RenderDecimal8Digits128 lays them out, and total, the length
-// of the form after the sign. The form is sign+total bytes. Its stores are
-// RenderDecimal8Digits128's: '-' at 0 (overwritten by the first digit unless the sign
-// is set), the low byte of head at sign, byte half = total/2 of head at
-// sign+half, the top byte of tail at sign+total-1, and, for a total of
-// four or more, the low four bytes of head at sign, of head >> 8*(t/2) at
-// sign+t/2 and of tail >> 32 at sign+t, t = total-4. Every one lies
-// inside the form. Those stores cover a total of up to nine: frac from 0
-// to 7. The fixed form at eight places or more is AsciiFixed8Digits128's.
+// AsciiDecimal8Digits128 is RenderDecimal8Digits128 without its stores, for
+// a caller that allocates the result at its exact length and stores it
+// itself: the head and the tail words, as RenderDecimal8Digits128 lays them
+// out, and total, the length of the form after the sign. The form is
+// sign+total bytes. Its stores are RenderDecimal8Digits128's: '-' at 0
+// (overwritten by the first digit unless the sign is set), the low byte of
+// head at sign, byte half = total/2 of head at sign+half, the top byte of
+// tail at sign+total-1, and, for a total of four or more, the low four
+// bytes of head at sign, of head >> 8*(t/2) at sign+t/2 and of tail >> 32
+// at sign+t, t = total-4. Every one lies inside the form. Those stores
+// cover a total of up to nine: frac from 0 to 7. The fixed form at eight
+// places or more is AsciiFixed8Digits128's.
 func AsciiDecimal8Digits128(frac uint, c uint64) (head, tail uint64, total uint) {
 	return asciiDecimal8Digits128(frac, c, false)
 }
 
-// DPDAsciiDecimal8Digits128 is AsciiDecimal8Digits128 for the parts DPDDecimal8DigitsParts128 gives.
+// DPDAsciiDecimal8Digits128 is AsciiDecimal8Digits128 for the parts
+// DPDDecimal8DigitsParts128 gives.
 func DPDAsciiDecimal8Digits128(frac uint, c uint64) (head, tail uint64, total uint) {
 	return asciiDecimal8Digits128(frac, c, true)
 }
 
-// asciiDecimal8Digits128 is AsciiDecimal8Digits128, and DPDAsciiDecimal8Digits128 when isDPD.
+// asciiDecimal8Digits128 is AsciiDecimal8Digits128, and
+// DPDAsciiDecimal8Digits128 when isDPD.
 func asciiDecimal8Digits128(frac uint, c uint64, isDPD bool) (head, tail uint64, total uint) {
 	var w uint64
 	var n uint
@@ -303,23 +313,24 @@ func asciiDecimal8Digits128(frac uint, c uint64, isDPD bool) (head, tail uint64,
 	return head, tail, total
 }
 
-// ascii8Digits returns the eight digits of the coefficient c, below
-// 10^8, as ascii8DigitsByTable packs them: zeros on the left, the last digit in the
-// top byte. eightDigitsCount gives the count of its significant digits.
+// ascii8Digits returns the eight digits of the coefficient c, below 10^8,
+// as ascii8DigitsByTable packs them: zeros on the left, the last digit in
+// the top byte. eightDigitsCount gives the count of its significant digits.
 //
-// The two are the digit generator of the short values for a binary
+// The two are the digit generator of the 8-digit path for a binary
 // coefficient (UBD and BID); ascii8BCDDigits and eightBCDCount are the one
 // for BCD, which a target that stores decimal128 as DPD (NativeDPD) has
-// from DFP Decode DPD To BCD. RenderDecimal8Digits128, AsciiDecimal8Digits128 and AsciiFixed8Digits128,
-// and their DPD forms, lay out what either gives. The layout picks the
-// generator by NativeDPD, a constant, and isDPD, so that elsewhere the BCD
-// one is not compiled; one generator holding both forms would be costed
-// with both, over the inlining budget on ppc64le. The digits and the count
-// are two functions so that AsciiFixed8Digits128, which needs no count, stays
-// within the budget too.
+// from DFP Decode DPD To BCD. RenderDecimal8Digits128,
+// AsciiDecimal8Digits128 and AsciiFixed8Digits128, and their DPD forms, lay
+// out what either gives. The layout picks the generator by NativeDPD, a
+// constant, and isDPD, so that elsewhere the BCD one is not compiled; one
+// generator holding both forms would be costed with both, over the inlining
+// budget on ppc64le. The digits and the count are two functions so that
+// AsciiFixed8Digits128, which needs no count, stays within the budget too.
 //
-// ascii8DigitsBySWAR and ascii8DigitsByTable convert a binary value; ascii8Digits is
-// the generator. It is the inverse of the parser's eightDigitsValue.
+// ascii8DigitsBySWAR and ascii8DigitsByTable convert a binary value;
+// ascii8Digits is the generator. It is the inverse of the parser's
+// eightDigitsValue.
 func ascii8Digits(c uint64) uint64 {
 	return ascii8DigitsByTable(c)
 }
@@ -340,16 +351,17 @@ func eightBCDCount(c uint32) uint {
 	return uint(bits.Len32(c|1)+3) / 4
 }
 
-// DPDDecimal8DigitsParts128 returns the parts of x, given as its DPD encoding
-// without the zero mask (decimal.DPD128bits), that DPDRenderDecimal8Digits128,
-// DPDAsciiDecimal8Digits128 and DPDAsciiFixed8Digits128 take, and true, for an x that
-// IsDecimal8Digits128 accepts, or with fixed, IsFixed8Digits128: the sign, 0 or 1;
-// the places after the point; and the coefficient, eight BCD digits in the
-// low 32 bits where decimal128 is stored as DPD (NativeDPD), from DFP
-// Decode DPD To BCD, and binary elsewhere, where only its tests call it.
-// For any other x it returns false, and the caller formats it another way.
-// The exponent comes from DFP Extract Biased Exponent, which also tells
-// an infinity or a NaN.
+// DPDDecimal8DigitsParts128 returns the parts of x, given as its DPD
+// encoding without the zero mask (decimal.DPD128bits), that
+// DPDRenderDecimal8Digits128, DPDAsciiDecimal8Digits128 and
+// DPDAsciiFixed8Digits128 take, and true, for an x that IsDecimal8Digits128
+// accepts, or with fixed, IsFixed8Digits128: the sign, 0 or 1; the places
+// after the point; and the coefficient, eight BCD digits in the low 32 bits
+// where decimal128 is stored as DPD (NativeDPD), from DFP Decode DPD To
+// BCD, and binary elsewhere, where only its tests call it. For any other x
+// it returns false, and the caller formats it another way. The exponent
+// comes from DFP Extract Biased Exponent, which also tells an infinity or a
+// NaN.
 func DPDDecimal8DigitsParts128(x Uint128, fixed bool) (sign, frac uint, c uint64, ok bool) {
 	be := dpdBiasedExp128(x)
 	exp := be - Bias128
@@ -381,8 +393,8 @@ func DPDDecimal8DigitsParts128(x Uint128, fixed bool) (sign, frac uint, c uint64
 	return sign, frac, c, ok
 }
 
-// storeFour stores w little-endian in buf[i:i+4]; the caller bounds i so that
-// the compiler proves the four indexes and emits one store.
+// storeFour stores w little-endian in buf[i:i+4]; the caller bounds i so
+// that the compiler proves the four indexes and emits one store.
 func storeFour(buf *[Decimal8DigitsLen128]byte, i uint, w uint32) {
 	i &= 7
 	buf[i] = byte(w)
@@ -466,10 +478,11 @@ const (
 //
 // The low word holds exactly u64Digits digits, leading zeros included: two
 // chunks of eight below three digits. Each chunk converts on its own
-// (ascii8DigitsBySWAR) and is stored as one word, and the high word converts beside
-// them, so the dependent steps are the two divisions that cut the chunks
-// out, not the nineteen that a digit at a time would take. The chunks pay
-// here because the low word's length is fixed: no branch depends on it.
+// (ascii8DigitsBySWAR) and is stored as one word, and the high word
+// converts beside them, so the dependent steps are the two divisions that
+// cut the chunks out, not the nineteen that a digit at a time would take.
+// The chunks pay here because the low word's length is fixed: no branch
+// depends on it.
 func writeDigits(buf []byte, hi, lo uint64) int {
 	if hi == 0 {
 		return writeWordDigits(buf, lo)
@@ -510,10 +523,10 @@ func writeWordDigits(buf []byte, lo uint64) int {
 	return len(buf) - i
 }
 
-// ascii8DigitsBySWAR returns the eight decimal digits of v, which is below 10^8,
-// as ASCII bytes packed in a word with the most significant digit in the
-// lowest byte, so that storeEight, which stores the word little-endian, lays
-// them out in reading order. Leading zeros are kept.
+// ascii8DigitsBySWAR returns the eight decimal digits of v, which is below
+// 10^8, as ASCII bytes packed in a word with the most significant digit in
+// the lowest byte, so that storeEight, which stores the word little-endian,
+// lays them out in reading order. Leading zeros are kept.
 //
 // It is three multiplications instead of seven divisions: the value is
 // split into halves of four digits, each half into pairs, each pair into
@@ -548,7 +561,8 @@ func writeWordDigits(buf []byte, lo uint64) int {
 //     Tens in the low byte of each lane, units in the high byte, plus '0'
 //     in every byte, is the result.
 //
-// TestAscii8DigitsBySWAR checks every value below 10^8 against the division loop.
+// TestAscii8DigitsBySWAR checks every value below 10^8 against the division
+// loop.
 func ascii8DigitsBySWAR(v uint64) uint64 {
 	t := v * 109951163 >> 40
 	z := t | (v-t*10_000)<<32
@@ -558,7 +572,8 @@ func ascii8DigitsBySWAR(v uint64) uint64 {
 	return tens | (y-tens*10)<<8 | 0x3030_3030_3030_3030
 }
 
-// storeEight stores w little-endian in b[0:8]: the compiler emits one store.
+// storeEight stores w little-endian in b[0:8]: the compiler emits one
+// store.
 func storeEight(b []byte, w uint64) {
 	_ = b[7]
 	b[0] = byte(w)

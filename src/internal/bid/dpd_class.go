@@ -389,10 +389,10 @@ func dpdBCD128(x Uint128) (hi, lo uint64) {
 }
 
 // DPDUnpackDigits128 is UBDUnpackDigits128 for the DPD encoding x: for a
-// finite x, the digits of its coefficient as characters, right-aligned in
-// buf with no leading zeros, their number (zero for a zero coefficient)
-// and the exponent. They come from the BCD of its declets (dpdBCD128,
-// DFP Decode DPD To BCD Quad on ppc64le), with no conversion to UBD.
+// finite x, the digits of its coefficient as ASCII digits, right-aligned in
+// buf with no leading zeros, their number (zero for a zero coefficient) and
+// the exponent. They come from the BCD of its declets (dpdBCD128, DFP
+// Decode DPD To BCD Quad on ppc64le), with no conversion to UBD.
 func DPDUnpackDigits128(buf *[Precision128]byte, x Uint128) (kind Kind, neg bool, n, exp int) {
 	neg = x.Hi>>63 != 0
 	be := dpdBiasedExp128(x) // negative for an infinity or a NaN

@@ -688,8 +688,9 @@ func allocCases() map[string]func() {
 		}),
 		"DPDAsciiFixed8Digits128": func() {
 			for frac := uint(8); frac <= 13; frac++ {
-				// 0x1234: the digits 1234 in BCD, where DPDAsciiFixed8Digits128
-				// takes BCD, and a binary coefficient below 10^8 elsewhere.
+				// 0x1234: the digits 1234 in BCD, where
+				// DPDAsciiFixed8Digits128 takes BCD, and a binary
+				// coefficient below 10^8 elsewhere.
 				h, t, n := bid.DPDAsciiFixed8Digits128(frac, 0x1234)
 				asInt = int(h^t) + int(n)
 			}

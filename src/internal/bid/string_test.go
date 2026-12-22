@@ -151,17 +151,17 @@ func TestParseLongExponentCompensation(t *testing.T) {
 	}
 }
 
-// TestDecimal8Digits128 checks the short form of decimal128 against the reference
-// and against the general formatter: IsDecimal8Digits128 accepts exactly the finite
-// encodings with a coefficient below 10^8, an exponent from -4 to 0 and a
-// magnitude below 10^6;
-// for those, RenderDecimal8Digits128 writes the reference's character form and no byte
+// TestDecimal8Digits128 checks the 8-digit path of decimal128 against the
+// reference and against the general formatter: IsDecimal8Digits128 accepts
+// exactly the finite encodings with a coefficient below 10^8, an exponent
+// from -4 to 0 and a magnitude below 10^6; for those,
+// RenderDecimal8Digits128 writes the reference's character form and no byte
 // after it; and Append128 returns the same string with spare capacity (the
-// short path) and without (the general one). The coefficients are every
+// 8-digit path) and without (the fallback). The coefficients are every
 // value below 2000, every length's bounds and a random sample of each
 // length, at every exponent from -15 to 2 and both signs; the encodings
-// IsDecimal8Digits128 must refuse include those one bit away from a short one, the
-// second form and the special values.
+// IsDecimal8Digits128 must refuse include those one bit away from one it
+// accepts, the second form and the special values.
 func TestDecimal8Digits128(t *testing.T) {
 	f := dec128
 	r := rand.New(rand.NewPCG(*seedFlag, streamSeed("short128")))
@@ -206,7 +206,7 @@ func TestDecimal8Digits128(t *testing.T) {
 		if want && sci != general {
 			t.Fatalf("short value %s: Append128 %q and AppendSci128 %q differ", hex128(x), general, sci)
 		}
-		// Spare capacity from none to more than the short path asks for,
+		// Spare capacity from none to more than the 8-digit path asks for,
 		// with a prefix and with the bytes after the result in use.
 		for _, room := range []int{0, len(general), bid.Decimal8DigitsLen128 - 1, bid.Decimal8DigitsLen128, bid.Decimal8DigitsLen128 + 9} {
 			buf := make([]byte, 2+room+1)
@@ -527,15 +527,16 @@ func TestParseEightDigits(t *testing.T) {
 	t.Logf("%d strings", n)
 }
 
-// checkShortFixed checks RenderDecimal8Digits128 and AsciiDecimal8Digits128 on x, a value
-// IsFixed8Digits128 accepts, against the fixed form built from its digits:
-// plain notation with all of them and as many places as the exponent
-// gives, and no byte written after it.
-// checkDPDShort checks DPDDecimal8DigitsParts128 on the DPD encoding of the
-// canonical BID x: it accepts x exactly when IsDecimal8Digits128, or with fixed
-// IsFixed8Digits128, does (short), with the same sign and places, and the
-// DPD forms lay out its coefficient as RenderDecimal8Digits128, AsciiDecimal8Digits128 and
-// AsciiFixed8Digits128 lay out x's.
+// checkShortFixed checks RenderDecimal8Digits128 and AsciiDecimal8Digits128
+// on x, a value IsFixed8Digits128 accepts, against the fixed form built
+// from its digits: plain notation with all of them and as many places as
+// the exponent gives, and no byte written after it.
+// checkDPDShort checks DPDDecimal8DigitsParts128 on the DPD encoding of
+// the canonical BID x: it accepts x exactly when IsDecimal8Digits128, or
+// with fixed IsFixed8Digits128, does (short), with the same sign and
+// places, and the DPD forms lay out its coefficient as
+// RenderDecimal8Digits128, AsciiDecimal8Digits128 and AsciiFixed8Digits128
+// lay out x's.
 func checkDPDShort(t *testing.T, x bits, short, fixed bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
@@ -594,8 +595,8 @@ func checkShortFixed(t *testing.T, x bits, v value) {
 	}
 	sign, frac := bid.ShortParts128(x)
 	if frac >= 8 {
-		// AsciiFixed8Digits128's stores: '-' at 0, the head at sign, the tail at
-		// sign+total-8.
+		// AsciiFixed8Digits128's stores: '-' at 0, the head at sign, the
+		// tail at sign+total-8.
 		head, tail, total := bid.AsciiFixed8Digits128(frac, x.Lo)
 		n := int(sign + total)
 		if n != len(ref) {

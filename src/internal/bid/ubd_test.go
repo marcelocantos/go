@@ -529,8 +529,8 @@ func TestUBDAppend(t *testing.T) {
 	}
 }
 
-// TestUBDIsFixed8Digits checks UBDIsFixed8Digits128 and UBDIsDecimal8Digits128
-// against the BID functions on the same values.
+// TestUBDIsFixed8Digits checks UBDIsFixed8Digits128 and
+// UBDIsDecimal8Digits128 against the BID functions on the same values.
 func TestUBDIsFixed8Digits(t *testing.T) {
 	xs := ubdPool128(t)
 	r := rand.New(rand.NewPCG(133, 134))

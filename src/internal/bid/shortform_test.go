@@ -9,10 +9,11 @@ import (
 	"testing"
 )
 
-// TestAsciiDecimal8Digits128 makes AsciiDecimal8Digits128's documented stores into a buffer
-// of exactly the form's length and checks the bytes against RenderDecimal8Digits128's,
-// for every coefficient below 10^5 and others to 10^8, at every count of
-// places from 0 to 7 (beyond 4, the fixed form's), of either sign.
+// TestAsciiDecimal8Digits128 makes AsciiDecimal8Digits128's documented
+// stores into a buffer of exactly the form's length and checks the bytes
+// against RenderDecimal8Digits128's, for every coefficient below 10^5 and
+// others to 10^8, at every count of places from 0 to 7 (beyond 4, the fixed
+// form's), of either sign.
 func TestAsciiDecimal8Digits128(t *testing.T) {
 	check := func(sign, frac uint, c uint64) {
 		var want [bid.Decimal8DigitsLen128]byte

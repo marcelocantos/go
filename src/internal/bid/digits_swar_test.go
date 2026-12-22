@@ -12,8 +12,9 @@ import (
 	"testing"
 )
 
-// TestAscii8DigitsBySWAR checks the lane arithmetic of ascii8DigitsBySWAR against the
-// division loop for every value below 10^8 (a stride of 7919 under -short).
+// TestAscii8DigitsBySWAR checks the lane arithmetic of ascii8DigitsBySWAR
+// against the division loop for every value below 10^8 (a stride of 7919
+// under -short).
 func TestAscii8DigitsBySWAR(t *testing.T) {
 	step := uint64(1)
 	if testing.Short() {

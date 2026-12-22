@@ -2517,9 +2517,9 @@
 //
 // A two-word coefficient's low word, which cSplit128 fixes at exactly
 // nineteen digits, is converted to text in chunks of eight digits
-// (writeDigits, ascii8DigitsBySWAR): each chunk is three multiplications over lanes
-// of one word instead of a chain of divisions, the chunks convert
-// independently, and the high word converts beside them. The same
+// (writeDigits, ascii8DigitsBySWAR): each chunk is three multiplications
+// over lanes of one word instead of a chain of divisions, the chunks
+// convert independently, and the high word converts beside them. The same
 // conversion for every word was measured and kept out (2026-11-10, Apple M4
 // Max, interleaved, n=8): on its own the chunked writer is faster from
 // about sixteen digits (16 digits 9.3 → 6.4 ns, 19 digits 11.6 → 7.8) and
@@ -2532,33 +2532,34 @@
 // Replacing the layout's small appends with fixed-size copies was measured
 // in the same pass and did not pay either.
 //
-// The short values, a decimal128 coefficient below 10^8 at an exponent
-// from -4 to 0 and a magnitude below 10^6, where the canonical form turns
-// exponential (money and most quantities), have their own conversion,
-// RenderDecimal8Digits128, and it is the chunk of eight after all, without the branch
-// that sank it above. The eight digits stay in a register; the leading
-// zeros the value does not show are dropped by a shift, the point is
-// opened by another, and the result is stored in overlapping words, three
-// of four bytes for a length from four to nine and three single bytes for
-// a shorter one, both always stored, with the words of a short result
-// sent to a scratch buffer by a selected address. Nothing in it is a
-// branch on the value. Two findings shaped it (Apple M4 Max, 2026-11-10).
+// The values on the 8-digit path, a decimal128 coefficient below 10^8 at an
+// exponent from -4 to 0 and a magnitude below 10^6, where the canonical
+// form turns exponential (money and most quantities), have their own
+// conversion, RenderDecimal8Digits128, and it is the chunk of eight after
+// all, without the branch that sank it above. The eight digits stay in a
+// register; the leading zeros the value does not show are dropped by a
+// shift, the point is opened by another, and the result is stored in
+// overlapping words, three of four bytes for a length from four to nine and
+// three single bytes for a shorter one, both always stored, with the words
+// of a short result sent to a scratch buffer by a selected address. Nothing
+// in it is a branch on the value. Two findings shaped it (Apple M4 Max,
+// 2026-11-10).
 //
 // First, a pool of operands that repeats, as every benchmark here has,
 // trains the branch predictor on the operands themselves: a pool of 4096
-// mixed lengths runs the digit-at-a-time writer's exit branch as if it
-// were predictable. Drawn in an order the predictor cannot learn, that
-// writer and its copies took 12.5 to 16.7 ns on mixed short values against
-// 7.0 on values of one length, and the branch-free form 6.5 to 6.9 on
-// every mix (all include about 1.4 ns of the generator that draws the
+// mixed lengths runs the digit-at-a-time writer's exit branch as if it were
+// predictable. Drawn in an order the predictor cannot learn, that writer
+// and its copies took 12.5 to 16.7 ns on mixed values on the 8-digit path
+// against 7.0 on values of one length, and the branch-free form 6.5 to 6.9
+// on every mix (all include about 1.4 ns of the generator that draws the
 // order). The rows of a repeating pool therefore understate what a
 // data-dependent branch costs on real input, here by a factor of two. The
-// row Append/128/shuffled draws its operands that way. The same routine with
-// branches (on the point, on the nine-byte result, between the two shapes
-// of store) is the faster on values of one shape, 3.8 ns against 5.2 on a
-// walked pool, and the slower on mixed ones, up to 9.4 against 6.9 drawn:
-// the branch-free form was kept because its time does not depend on the
-// data.
+// row Append/128/shuffled draws its operands that way. The same routine
+// with branches (on the point, on the nine-byte result, between the two
+// shapes of store) is the faster on values of one shape, 3.8 ns against 5.2
+// on a walked pool, and the slower on mixed ones, up to 9.4 against 6.9
+// drawn: the branch-free form was kept because its time does not depend on
+// the data.
 //
 // Second, the number of digits must not be read from the converted word,
 // although the zero bytes of the word give it for nothing. Every store
@@ -2572,27 +2573,28 @@
 //
 // Through strconv, the canonical form of a money value fell from 7.4 ns
 // appended and 14.5 as a new string (the numbers are in the commit that
-// added the path); a test for the short encodings is one rotation and two
-// comparisons (IsDecimal8Digits128), the second against a bound loaded from a table
-// of five by the exponent the first has checked, which keeps the values of
-// 10^6 and more, written in exponential notation, out (2026-11-15).
+// added the path); a test for the encodings on the 8-digit path is one
+// rotation and two comparisons (IsDecimal8Digits128), the second against a
+// bound loaded from a table of five by the exponent the first has checked,
+// which keeps the values of 10^6 and more, written in exponential notation,
+// out (2026-11-15).
 //
-// The long values, every finite canonical decimal128 with a coefficient
-// of nine digits or more, have RenderDecimalGeneral128, which writes Go's canonical
-// form in place as RenderDecimal8Digits128 does: a sign, the digits with their point,
-// and an exponent. Its coefficient is cut into lanes of eight digits, two
-// for a coefficient of sixteen digits or fewer and five for a longer one,
-// the lanes are converted side by side and kept in a buffer of forty
-// characters, and the form is stored as whole words: the digits before
-// the point from the left, those after it from the right, a word that
-// would cross an end of its part sent to a scratch buffer by a selected
-// address, and the final eight bytes last. It takes three branches on the
-// value, on the width of the coefficient, on the notation and on an
-// exponent of two digits, which operands of one kind take one way. Append64 formats a coefficient of
-// nine digits or more as the decimal128 of the same value. The counts
-// below are instructions retired and cycles for one call through
-// strconv's canonical form on an Apple M4 Max (2026-11-11), which a
-// loaded machine does not move:
+// The values on the general path, every finite canonical decimal128 with a
+// coefficient of nine digits or more, have RenderDecimalGeneral128, which
+// writes Go's canonical form in place as RenderDecimal8Digits128 does: a
+// sign, the digits with their point, and an exponent. Its coefficient is
+// cut into lanes of eight digits, two for a coefficient of sixteen digits
+// or fewer and five for a longer one, the lanes are converted side by side
+// and kept in a buffer of forty ASCII digits, and the form is stored as
+// whole words: the digits before the point from the left, those after it
+// from the right, a word that would cross an end of its part sent to a
+// scratch buffer by a selected address, and the final eight bytes last. It
+// takes three branches on the value, on the width of the coefficient, on
+// the notation and on an exponent of two digits, which operands of one kind
+// take one way. Append64 formats a coefficient of nine digits or more as
+// the decimal128 of the same value. The counts below are instructions
+// retired and cycles for one call through strconv's canonical form on an
+// Apple M4 Max (2026-11-11), which a loaded machine does not move:
 //
 //	                                    before        after
 //	34 digits, exponential           665 i  80 c   393 i  47 c
@@ -2602,47 +2604,47 @@
 //	11 digits, two decimals          359 i  39 c   284 i  30 c
 //	12 digits, an integer            309 i  34 c   284 i  30 c
 //	15 digits after "0.000"          397 i  51 c   280 i  30 c
-//	money (RenderDecimal8Digits128)              185 i  23.5 c 193 i  21 c
+//	money (RenderDecimal8Digits128)  185 i  23.5 c 193 i  21 c
 //
-// Three findings shaped it. First, the conversion of a lane is by a
-// table of digits, at first of pairs (eightPairs), not by ascii8DigitsBySWAR. ascii8DigitsBySWAR is
-// three multiplications one after another, each waiting for the last, and
-// with five lanes behind a division the chain was long enough that one
-// call could not overlap the next: the 34-digit form took 68 cycles at 6.2
-// instructions a cycle with ascii8DigitsBySWAR and 52 at 8.0 with the table, for
-// the same number of instructions. eightPairs cuts the four pairs out of
-// the lane side by side, one multiplication deep, and reads each pair's two
-// characters from a table of 100 entries. The same change to RenderDecimal8Digits128
-// took a money value from 23.5 cycles to 21 for eight more
-// instructions. Second, the digit-at-a-time writer was the whole cost of
-// the old path: fifteen digits of a high word are fifteen dependent
-// divisions. Third, the form is written where it goes or not at all: an
-// earlier version asked for 72 bytes, so that an index of six bits proved
-// a word store, and otherwise wrote into a buffer of its own and copied.
-// The copy reads what the overlapping stores have just written, and an
-// 11-digit amount took 44 cycles that way against 30 in place, more than
-// the 39 of the path it replaced. The form is laid out after its sign in
-// 41 bytes, in which an index of five bits is the proof, so that
-// MaxLen128 bytes of capacity are enough: fmt's buffer of 68 and a
+// Three findings shaped it. First, the conversion of a lane is by a table
+// of digits, at first of pairs (eightPairs), not by ascii8DigitsBySWAR.
+// ascii8DigitsBySWAR is three multiplications one after another, each
+// waiting for the last, and with five lanes behind a division the chain was
+// long enough that one call could not overlap the next: the 34-digit form
+// took 68 cycles at 6.2 instructions a cycle with ascii8DigitsBySWAR and 52
+// at 8.0 with the table, for the same number of instructions. eightPairs
+// cuts the four pairs out of the lane side by side, one multiplication
+// deep, and reads each pair's two ASCII digits from a table of 100 entries.
+// The same change to RenderDecimal8Digits128 took a money value from 23.5
+// cycles to 21 for eight more instructions. Second, the digit-at-a-time
+// writer was the whole cost of the old path: fifteen digits of a high word
+// are fifteen dependent divisions. Third, the form is written where it goes
+// or not at all: an earlier version asked for 72 bytes, so that an index of
+// six bits proved a word store, and otherwise wrote into a buffer of its
+// own and copied. The copy reads what the overlapping stores have just
+// written, and an 11-digit amount took 44 cycles that way against 30 in
+// place, more than the 39 of the path it replaced. The form is laid out
+// after its sign in 41 bytes, in which an index of five bits is the proof,
+// so that MaxLen128 bytes of capacity are enough: fmt's buffer of 68 and a
 // caller's of 64 take the path in place.
 //
-// The lanes are converted by a table of four digits an entry, ascii4DigitTable
-// (2026-11-12): one quotient and two loads for eight digits, where the
-// table of pairs took three quotients and four loads. The table is 40 KB
-// where the pairs were 200 bytes, and was first set aside on that ground
-// with an estimate of 15 percent of the conversion; measured, it is more.
-// Instructions and cycles through strconv, pairs and then fours: 34 digits
-// 393 and 47.6 to 344 and 37.2; 34 digits drawn at random, so that the
-// entries read have no pattern, 411 and 57.5 to 363 and 43.8; an 11-digit
-// amount 284 and 30.0 to 259 and 26.5; a money amount 193 and 20.9 to 181
-// and 19.4. The application benchmarks, where formatting shares the cache
-// with the rest of a program, read 0.3 to 3 percent lower for the built-in
-// type with the table and within 1.3 percent either way for the library
-// measured beside it as a control. On amd64, where the first level of
-// cache is smaller than the table, both forms on one runner in interleaved
-// rounds (Intel Xeon 8573C): 34 digits 29.4 to 23.4 ns, an 11-digit amount
-// 17.7 to 14.7, short values 15.5 to 14.2 and in no pattern 17.1 to 15.5,
-// no row up.
+// The lanes are converted by a table of four digits an entry,
+// ascii4DigitTable (2026-11-12): one quotient and two loads for eight
+// digits, where the table of pairs took three quotients and four loads. The
+// table is 40 KB where the pairs were 200 bytes, and was first set aside on
+// that ground with an estimate of 15 percent of the conversion; measured,
+// it is more. Instructions and cycles through strconv, pairs and then
+// fours: 34 digits 393 and 47.6 to 344 and 37.2; 34 digits drawn at random,
+// so that the entries read have no pattern, 411 and 57.5 to 363 and 43.8;
+// an 11-digit amount 284 and 30.0 to 259 and 26.5; a money amount 193 and
+// 20.9 to 181 and 19.4. The application benchmarks, where formatting shares
+// the cache with the rest of a program, read 0.3 to 3 percent lower for the
+// built-in type with the table and within 1.3 percent either way for the
+// library measured beside it as a control. On amd64, where the first level
+// of cache is smaller than the table, both forms on one runner in
+// interleaved rounds (Intel Xeon 8573C): 34 digits 29.4 to 23.4 ns, an
+// 11-digit amount 17.7 to 14.7, values on the 8-digit path 15.5 to 14.2 and
+// in no pattern 17.1 to 15.5, no row up.
 //
 // # Examined and left
 //
@@ -2656,10 +2658,10 @@
 //
 // Formatting a money amount: 193 instructions and 21 cycles through
 // strconv, of which 47 are strconv's dispatch and 126 the conversion and
-// the layout with its point. Intel's library takes about a cycle less
-// and writes the coefficient and exponent with no point to place.
-// Splitting strconv's dispatch so that the short form skips the frame of
-// the long ones saved one instruction of the 193 and cost the long forms
+// the layout with its point. Intel's library takes about a cycle less and
+// writes the coefficient and exponent with no point to place. Splitting
+// strconv's dispatch so that the 8-digit path skips the frame of the
+// general path saved one instruction of the 193 and cost the general path
 // 13.
 //
 // Formatting 34 digits: decQuad's encoding holds the digits, three to

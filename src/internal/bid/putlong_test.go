@@ -12,16 +12,16 @@ import (
 	"testing"
 )
 
-// TestDecimalGeneral128 checks the long form of decimal128 against the reference:
-// IsDecimalGeneral128 accepts exactly the finite canonical encodings with a
-// coefficient of at least 10^8, and for those RenderDecimalGeneral128 writes the
-// reference's character form and no byte after it. The coefficients are the
-// bounds of every length from 9 digits to 34, patterns that show a digit
-// out of place (all nines, one digit set, a ramp) and a random sample of
-// each length; the exponents put the point at every place inside the
-// coefficient and beyond each end, cross both thresholds of exponential
-// notation, and reach the limits of the format, where the exponent has
-// four digits. Each sign.
+// TestDecimalGeneral128 checks the general path of decimal128 against the
+// reference: IsDecimalGeneral128 accepts exactly the finite canonical
+// encodings with a coefficient of at least 10^8, and for those
+// RenderDecimalGeneral128 writes the reference's character form and no byte
+// after it. The coefficients are the bounds of every length from 9 digits
+// to 34, patterns that show a digit out of place (all nines, one digit set,
+// a ramp) and a random sample of each length; the exponents put the point
+// at every place inside the coefficient and beyond each end, cross both
+// thresholds of exponential notation, and reach the limits of the format,
+// where the exponent has four digits. Each sign.
 func TestDecimalGeneral128(t *testing.T) {
 	f := dec128
 	r := rand.New(rand.NewPCG(*seedFlag, streamSeed("long128")))
@@ -84,7 +84,8 @@ func TestDecimalGeneral128(t *testing.T) {
 		}
 		checkFixed(t, x, v)
 		// Append128 with a prefix, at each amount of spare capacity around
-		// what the long path asks for, and the bytes after the result in use.
+		// what the general path asks for, and the bytes after the result in
+		// use.
 		for _, room := range []int{0, len(ref), bid.DecimalGeneralLen128 - 1, bid.DecimalGeneralLen128, bid.DecimalGeneralLen128 + 9} {
 			b := make([]byte, 2+room+1)
 			for i := range b {
@@ -129,9 +130,9 @@ func TestDecimalGeneral128(t *testing.T) {
 			}
 		}
 	}
-	// What IsDecimalGeneral128 must refuse or accept at its edges: a coefficient on
-	// each side of 10^8 and of the largest, the second form and the
-	// special values.
+	// What IsDecimalGeneral128 must refuse or accept at its edges: a
+	// coefficient on each side of 10^8 and of the largest, the second form
+	// and the special values.
 	for _, hi := range []uint64{0, 1 << 63, 0x3040 << 48, 0x3040<<48 | 1, 0x3040<<48 | 0x1ED09BEAD87C0, 0x3040<<48 | 0x1ED09BEAD87C1, 0x3040<<48 | 1<<48, 3 << 61, 3<<61 | 1<<60, 0x78 << 56, 0x7c << 56, 0x7e << 56, 0xfc << 56, ^uint64(0)} {
 		for _, lo := range []uint64{0, 1, 99_999_999, 100_000_000, 100_000_001, 0x378D8E63FFFFFFFF, 0x378D8E6400000000, ^uint64(0)} {
 			check(bits{Hi: hi, Lo: lo})
@@ -183,11 +184,11 @@ func TestDPDUnderTenDigits128(t *testing.T) {
 	}
 }
 
-// checkDPDLong checks DPDRenderDecimalGeneral128 and DPDRenderFixedGeneral128 on the DPD
-// encoding of the BID x: when long, which is when x is finite and
-// canonical with ten digits or more, each writes what RenderDecimalGeneral128 and
-// RenderFixedGeneral128 write for x, and no byte after it; otherwise each
-// writes nothing and returns 0.
+// checkDPDLong checks DPDRenderDecimalGeneral128 and
+// DPDRenderFixedGeneral128 on the DPD encoding of the BID x: when long,
+// which is when x is finite and canonical with ten digits or more, each
+// writes what RenderDecimalGeneral128 and RenderFixedGeneral128 write for
+// x, and no byte after it; otherwise each writes nothing and returns 0.
 func checkDPDLong(t *testing.T, x bits, long bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
@@ -225,10 +226,11 @@ func checkDPDLong(t *testing.T, x bits, long bool) {
 	}
 }
 
-// TestAscii8DigitsByTable checks ascii8DigitsByTable against ascii8DigitsBySWAR, which TestAscii8DigitsBySWAR
-// checks against the division loop, for every value below 10^8 (a stride of
-// 7919 under -short), and the tables it and the exponent read against the
-// digits of each index.
+// TestAscii8DigitsByTable checks ascii8DigitsByTable against
+// ascii8DigitsBySWAR, which TestAscii8DigitsBySWAR checks against the
+// division loop, for every value below 10^8 (a stride of 7919 under
+// -short), and the tables it and the exponent read against the digits of
+// each index.
 func TestAscii8DigitsByTable(t *testing.T) {
 	for p, w := range bid.Ascii2DigitTable {
 		want := uint16(0)
@@ -279,11 +281,12 @@ func TestAscii8DigitsByTable(t *testing.T) {
 	}
 }
 
-// TestDecimalGeneral64 checks Append64 on coefficients of nine digits or more, which
-// it formats as the decimal128 of the same value, against the reference: the
-// bounds of every length and a random sample of each, with the point at
-// every place and the exponent across the format's range, each sign, and at
-// each amount of spare capacity around what the long path asks for.
+// TestDecimalGeneral64 checks Append64 on coefficients of nine digits or
+// more, which it formats as the decimal128 of the same value, against the
+// reference: the bounds of every length and a random sample of each, with
+// the point at every place and the exponent across the format's range, each
+// sign, and at each amount of spare capacity around what the general path
+// asks for.
 func TestDecimalGeneral64(t *testing.T) {
 	f := dec64
 	r := rand.New(rand.NewPCG(*seedFlag, streamSeed("long64")))
@@ -337,10 +340,10 @@ func TestDecimalGeneral64(t *testing.T) {
 	t.Logf("%d encodings", count)
 }
 
-// checkFixed checks RenderFixedGeneral128 on x, a long value v, against the fixed
-// form built from its digits: plain notation where the exponent is zero or
-// negative and the leading digit's exponent is -4 or more, and nothing
-// written otherwise.
+// checkFixed checks RenderFixedGeneral128 on x, a value v on the general
+// path, against the fixed form built from its digits: plain notation where
+// the exponent is zero or negative and the leading digit's exponent is -4
+// or more, and nothing written otherwise.
 func checkFixed(t *testing.T, x bits, v value) {
 	t.Helper()
 	digits := v.coeff.String()

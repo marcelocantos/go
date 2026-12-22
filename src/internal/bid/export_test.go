@@ -288,7 +288,8 @@ func Div64ScaleEntry(n int) (p uint64, s int) {
 	return e.p, e.s
 }
 
-// The parts RenderDecimal8Digits128 and RenderDecimalGeneral128 take, decoded from BID.
+// The parts RenderDecimal8Digits128 and RenderDecimalGeneral128 take,
+// decoded from BID.
 func ShortParts128(x Uint128) (sign, frac uint) { return decimal8DigitsParts128(x) }
 func LongParts128(x Uint128) (sign uint, exp int, c Uint128) {
 	c, _ = generalCoeff128(x)
