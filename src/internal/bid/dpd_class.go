@@ -421,11 +421,11 @@ func DPDUnpackDigits128(buf *[Precision128]byte, x Uint128) (kind Kind, neg bool
 	if n > 16 {
 		buf[0] = byte('0' + first)
 		buf[1] = byte('0' + h)
-		putEight(buf[2:10], eightBCDASCII(uint32(bh>>32)))
-		putEight(buf[10:18], eightBCDASCII(uint32(bh)))
+		storeEight(buf[2:10], ascii8BCDDigits(uint32(bh>>32)))
+		storeEight(buf[10:18], ascii8BCDDigits(uint32(bh)))
 	}
-	putEight(buf[18:26], eightBCDASCII(uint32(bl>>32)))
-	putEight(buf[26:34], eightBCDASCII(uint32(bl)))
+	storeEight(buf[18:26], ascii8BCDDigits(uint32(bl>>32)))
+	storeEight(buf[26:34], ascii8BCDDigits(uint32(bl)))
 	return KindFinite, neg, n, be - Bias128
 }
 

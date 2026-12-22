@@ -904,7 +904,7 @@ func TestAppendDecimalCanonicalCapacity(t *testing.T) {
 	}
 }
 
-// TestAppendDecimalShort drives the short values, a coefficient below 10^8
+// TestAppendDecimal8Digits drives the short values, a coefficient below 10^8
 // at an exponent from -4 to 0, which the kernel lays out in registers and
 // stores straight into the buffer: every coefficient length, with the
 // point at each place inside the digits and to their left, zeros of each
@@ -915,7 +915,7 @@ func TestAppendDecimalCanonicalCapacity(t *testing.T) {
 // and lays out; the expected text comes from the independent formatter,
 // and every byte after the result must be untouched, because a buffer's
 // spare capacity may hold the caller's data.
-func TestAppendDecimalShort(t *testing.T) {
+func TestAppendDecimal8Digits(t *testing.T) {
 	coeffs := []string{"0", "1", "5", "9", "10", "12", "99", "100", "123", "999", "1000", "1234", "9999",
 		"12345", "99999", "100000", "123456", "999999", "1234567", "9999999", "10000000", "12345678", "99999999",
 		"100000000", "123456789"}
@@ -956,7 +956,7 @@ func TestAppendDecimalShort(t *testing.T) {
 						// number's: a layout that edits what it appended
 						// must not read them.
 						for _, prefix := range []string{"", "v1.0e5:"} {
-							for _, spare := range []int{0, len(want), bid.ShortLen128 - 1, bid.ShortLen128, bid.ShortLen128 + 1, 64} {
+							for _, spare := range []int{0, len(want), bid.Decimal8DigitsLen128 - 1, bid.Decimal8DigitsLen128, bid.Decimal8DigitsLen128 + 1, 64} {
 								buf := []byte(strings.Repeat("~", len(prefix)+spare+1))
 								copy(buf, prefix)
 								got := AppendDecimal(buf[:len(prefix):len(prefix)+spare], x, format, prec, 128)

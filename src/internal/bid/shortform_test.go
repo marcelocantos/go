@@ -9,17 +9,17 @@ import (
 	"testing"
 )
 
-// TestShortForm128 makes ShortForm128's documented stores into a buffer
-// of exactly the form's length and checks the bytes against PutShort128's,
+// TestAsciiDecimal8Digits128 makes AsciiDecimal8Digits128's documented stores into a buffer
+// of exactly the form's length and checks the bytes against RenderDecimal8Digits128's,
 // for every coefficient below 10^5 and others to 10^8, at every count of
 // places from 0 to 7 (beyond 4, the fixed form's), of either sign.
-func TestShortForm128(t *testing.T) {
+func TestAsciiDecimal8Digits128(t *testing.T) {
 	check := func(sign, frac uint, c uint64) {
-		var want [bid.ShortLen128]byte
-		n := bid.PutShort128(&want, sign, frac, c)
-		head, tail, total := bid.ShortForm128(frac, c)
+		var want [bid.Decimal8DigitsLen128]byte
+		n := bid.RenderDecimal8Digits128(&want, sign, frac, c)
+		head, tail, total := bid.AsciiDecimal8Digits128(frac, c)
 		if int(sign+total) != n {
-			t.Fatalf("sign %d frac %d c %d: length %d, PutShort128 %d", sign, frac, c, sign+total, n)
+			t.Fatalf("sign %d frac %d c %d: length %d, RenderDecimal8Digits128 %d", sign, frac, c, sign+total, n)
 		}
 		got := make([]byte, n)
 		var scratch [16]byte
@@ -38,7 +38,7 @@ func TestShortForm128(t *testing.T) {
 		put(sign+t4/2, uint32(head>>(8*(t4/2))))
 		put(sign+t4, uint32(tail>>32))
 		if string(got) != string(want[:n]) {
-			t.Fatalf("sign %d frac %d c %d: %q, PutShort128 %q", sign, frac, c, got, want[:n])
+			t.Fatalf("sign %d frac %d c %d: %q, RenderDecimal8Digits128 %q", sign, frac, c, got, want[:n])
 		}
 	}
 	for sign := uint(0); sign < 2; sign++ {

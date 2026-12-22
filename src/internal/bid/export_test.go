@@ -29,21 +29,21 @@ const (
 
 // Tables.
 var (
-	Pow10Word          = pow10word
-	Div64Scale         = &div64Scale
-	EightASCII         = eightASCII
-	EightQuads         = eightQuads
-	EightBCDASCII      = eightBCDASCII
-	QuadTab            = &quadTab
-	PairTab            = pairTab
-	WriteDigits        = writeDigits
-	WriteWordDigits    = writeWordDigits
-	Bin2DPD            = bin2dpd
-	DPD2Bin            = dpd2bin
-	DPDDecletCanonical = dpdDecletCanonical
-	Pow10tab128        = pow10tab128
-	Pow10tab256        = pow10tab256
-	Pow10tab64         = pow10tab64
+	Pow10Word           = pow10word
+	Div64Scale          = &div64Scale
+	Ascii8DigitsBySWAR  = ascii8DigitsBySWAR
+	Ascii8DigitsByTable = ascii8DigitsByTable
+	Ascii8BCDDigits     = ascii8BCDDigits
+	Ascii4DigitTable    = &ascii4DigitTable
+	Ascii2DigitTable    = ascii2DigitTable
+	WriteDigits         = writeDigits
+	WriteWordDigits     = writeWordDigits
+	Bin2DPD             = bin2dpd
+	DPD2Bin             = dpd2bin
+	DPDDecletCanonical  = dpdDecletCanonical
+	Pow10tab128         = pow10tab128
+	Pow10tab256         = pow10tab256
+	Pow10tab64          = pow10tab64
 )
 
 // Functions.
@@ -288,11 +288,11 @@ func Div64ScaleEntry(n int) (p uint64, s int) {
 	return e.p, e.s
 }
 
-// The parts PutShort128 and PutLong128 take, decoded from BID.
-func ShortParts128(x Uint128) (sign, frac uint) { return shortParts128(x) }
+// The parts RenderDecimal8Digits128 and RenderDecimalGeneral128 take, decoded from BID.
+func ShortParts128(x Uint128) (sign, frac uint) { return decimal8DigitsParts128(x) }
 func LongParts128(x Uint128) (sign uint, exp int, c Uint128) {
-	c, _ = longCoeff128(x)
-	sign, exp = longParts128(x)
+	c, _ = generalCoeff128(x)
+	sign, exp = generalParts128(x)
 	return sign, exp, c
 }
 

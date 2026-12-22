@@ -359,13 +359,13 @@ func allocCases() map[string]func() {
 	buf := make([]byte, 0, bid.MaxLen128)
 	var digs64 [bid.Precision64]byte
 	var digs128 [bid.Precision128]byte
-	var short128 [bid.ShortLen128]byte
+	var short128 [bid.Decimal8DigitsLen128]byte
 	var shorts []bid.Uint128
 	for _, str := range []string{"0", "-0.00", "0.0001", "7", "1234.56", "-99999999", "999999.99"} {
 		x, _ := bid.Parse128(str, bid.RoundTiesToEven)
 		shorts = append(shorts, x)
 	}
-	var long128 [bid.LongLen128]byte
+	var long128 [bid.DecimalGeneralLen128]byte
 	var longs []bid.Uint128
 	for _, str := range []string{"123456789.12", "-1234567890123456.78", "100000000", "0.000123456789012", "1.2345678901E+30", "1234567890123456789012345678901234", "9876543210987654321098765432109876E-4", "-1E-6143", "9.999999999999999999999999999999999E+6144"} {
 		x, _ := bid.Parse128(str, bid.RoundTiesToEven)
@@ -653,64 +653,64 @@ func allocCases() map[string]func() {
 		"Float32From128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) { asF32 += bid.Float32From128(x, m) }),
 
 		// string.go. dst has the spare capacity the contract requires.
-		"Append64":        each(all64, func(x uint64) { asBuf = bid.Append64(buf[:0], x) }),
-		"Append128":       each(all128, func(x bid.Uint128) { asBuf = bid.Append128(buf[:0], x) }),
-		"AppendSci64":     each(all64, func(x uint64) { asBuf = bid.AppendSci64(buf[:0], x) }),
-		"AppendSci128":    each(all128, func(x bid.Uint128) { asBuf = bid.AppendSci128(buf[:0], x) }),
-		"IsShort128":      each(all128, func(x bid.Uint128) { asBool = bid.IsShort128(x) }),
-		"IsShortFixed128": each(all128, func(x bid.Uint128) { asBool = bid.IsShortFixed128(x) }),
-		"FixedForm128": func() {
+		"Append64":            each(all64, func(x uint64) { asBuf = bid.Append64(buf[:0], x) }),
+		"Append128":           each(all128, func(x bid.Uint128) { asBuf = bid.Append128(buf[:0], x) }),
+		"AppendSci64":         each(all64, func(x uint64) { asBuf = bid.AppendSci64(buf[:0], x) }),
+		"AppendSci128":        each(all128, func(x bid.Uint128) { asBuf = bid.AppendSci128(buf[:0], x) }),
+		"IsDecimal8Digits128": each(all128, func(x bid.Uint128) { asBool = bid.IsDecimal8Digits128(x) }),
+		"IsFixed8Digits128":   each(all128, func(x bid.Uint128) { asBool = bid.IsFixed8Digits128(x) }),
+		"AsciiFixed8Digits128": func() {
 			for frac := uint(8); frac <= 13; frac++ {
-				h, t, n := bid.FixedForm128(frac, 12345678)
+				h, t, n := bid.AsciiFixed8Digits128(frac, 12345678)
 				asInt = int(h^t) + int(n)
 			}
 		},
-		"PutShort128": each(shorts, func(x bid.Uint128) {
+		"RenderDecimal8Digits128": each(shorts, func(x bid.Uint128) {
 			sign, frac := bid.ShortParts128(x)
-			asInt = bid.PutShort128(&short128, sign, frac, x.Lo)
+			asInt = bid.RenderDecimal8Digits128(&short128, sign, frac, x.Lo)
 		}),
-		"ShortForm128": each(shorts, func(x bid.Uint128) {
+		"AsciiDecimal8Digits128": each(shorts, func(x bid.Uint128) {
 			_, frac := bid.ShortParts128(x)
-			h, t, n := bid.ShortForm128(frac, x.Lo)
+			h, t, n := bid.AsciiDecimal8Digits128(frac, x.Lo)
 			asInt = int(h^t) + int(n)
 		}),
-		"DPDShortParts128": each(all128, func(x bid.Uint128) {
-			_, _, _, asBool = bid.DPDShortParts128(bid.DPDFromBID128(x), true)
+		"DPDDecimal8DigitsParts128": each(all128, func(x bid.Uint128) {
+			_, _, _, asBool = bid.DPDDecimal8DigitsParts128(bid.DPDFromBID128(x), true)
 		}),
-		"DPDPutShort128": each(shorts, func(x bid.Uint128) {
-			sign, frac, c, _ := bid.DPDShortParts128(bid.DPDFromBID128(x), false)
-			asInt = bid.DPDPutShort128(&short128, sign, frac, c)
+		"DPDRenderDecimal8Digits128": each(shorts, func(x bid.Uint128) {
+			sign, frac, c, _ := bid.DPDDecimal8DigitsParts128(bid.DPDFromBID128(x), false)
+			asInt = bid.DPDRenderDecimal8Digits128(&short128, sign, frac, c)
 		}),
-		"DPDShortForm128": each(shorts, func(x bid.Uint128) {
-			_, frac, c, _ := bid.DPDShortParts128(bid.DPDFromBID128(x), false)
-			h, t, n := bid.DPDShortForm128(frac, c)
+		"DPDAsciiDecimal8Digits128": each(shorts, func(x bid.Uint128) {
+			_, frac, c, _ := bid.DPDDecimal8DigitsParts128(bid.DPDFromBID128(x), false)
+			h, t, n := bid.DPDAsciiDecimal8Digits128(frac, c)
 			asInt = int(h^t) + int(n)
 		}),
-		"DPDFixedForm128": func() {
+		"DPDAsciiFixed8Digits128": func() {
 			for frac := uint(8); frac <= 13; frac++ {
-				// 0x1234: the digits 1234 in BCD, where DPDFixedForm128
+				// 0x1234: the digits 1234 in BCD, where DPDAsciiFixed8Digits128
 				// takes BCD, and a binary coefficient below 10^8 elsewhere.
-				h, t, n := bid.DPDFixedForm128(frac, 0x1234)
+				h, t, n := bid.DPDAsciiFixed8Digits128(frac, 0x1234)
 				asInt = int(h^t) + int(n)
 			}
 		},
-		"IsLong128": each(all128, func(x bid.Uint128) { asBool = bid.IsLong128(x) }),
-		"PutLong128": each(longs, func(x bid.Uint128) {
+		"IsDecimalGeneral128": each(all128, func(x bid.Uint128) { asBool = bid.IsDecimalGeneral128(x) }),
+		"RenderDecimalGeneral128": each(longs, func(x bid.Uint128) {
 			sign, exp, c := bid.LongParts128(x)
-			asInt = bid.PutLong128(&long128, sign, exp, c)
+			asInt = bid.RenderDecimalGeneral128(&long128, sign, exp, c)
 		}),
-		"PutLongFixed128": each(longs, func(x bid.Uint128) {
+		"RenderFixedGeneral128": each(longs, func(x bid.Uint128) {
 			sign, exp, c := bid.LongParts128(x)
-			asInt = bid.PutLongFixed128(&long128, sign, exp, c)
+			asInt = bid.RenderFixedGeneral128(&long128, sign, exp, c)
 		}),
 		"DPDUnderTenDigits128": each(all128, func(x bid.Uint128) {
 			asBool = bid.DPDUnderTenDigits128(bid.DPDFromBID128(x))
 		}),
-		"DPDPutLong128": each(longs, func(x bid.Uint128) {
-			asInt = bid.DPDPutLong128(&long128, bid.DPDFromBID128(x))
+		"DPDRenderDecimalGeneral128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDRenderDecimalGeneral128(&long128, bid.DPDFromBID128(x))
 		}),
-		"DPDPutLongFixed128": each(longs, func(x bid.Uint128) {
-			asInt = bid.DPDPutLongFixed128(&long128, bid.DPDFromBID128(x))
+		"DPDRenderFixedGeneral128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDRenderFixedGeneral128(&long128, bid.DPDFromBID128(x))
 		}),
 		"UnpackDigits64": each(all64, func(x uint64) {
 			asKind, asBool, asInt, _ = bid.UnpackDigits64(&digs64, x)

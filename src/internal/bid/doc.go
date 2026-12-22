@@ -2517,7 +2517,7 @@
 //
 // A two-word coefficient's low word, which cSplit128 fixes at exactly
 // nineteen digits, is converted to text in chunks of eight digits
-// (writeDigits, eightASCII): each chunk is three multiplications over lanes
+// (writeDigits, ascii8DigitsBySWAR): each chunk is three multiplications over lanes
 // of one word instead of a chain of divisions, the chunks convert
 // independently, and the high word converts beside them. The same
 // conversion for every word was measured and kept out (2026-11-10, Apple M4
@@ -2535,7 +2535,7 @@
 // The short values, a decimal128 coefficient below 10^8 at an exponent
 // from -4 to 0 and a magnitude below 10^6, where the canonical form turns
 // exponential (money and most quantities), have their own conversion,
-// PutShort128, and it is the chunk of eight after all, without the branch
+// RenderDecimal8Digits128, and it is the chunk of eight after all, without the branch
 // that sank it above. The eight digits stay in a register; the leading
 // zeros the value does not show are dropped by a shift, the point is
 // opened by another, and the result is stored in overlapping words, three
@@ -2573,13 +2573,13 @@
 // Through strconv, the canonical form of a money value fell from 7.4 ns
 // appended and 14.5 as a new string (the numbers are in the commit that
 // added the path); a test for the short encodings is one rotation and two
-// comparisons (IsShort128), the second against a bound loaded from a table
+// comparisons (IsDecimal8Digits128), the second against a bound loaded from a table
 // of five by the exponent the first has checked, which keeps the values of
 // 10^6 and more, written in exponential notation, out (2026-11-15).
 //
 // The long values, every finite canonical decimal128 with a coefficient
-// of nine digits or more, have PutLong128, which writes Go's canonical
-// form in place as PutShort128 does: a sign, the digits with their point,
+// of nine digits or more, have RenderDecimalGeneral128, which writes Go's canonical
+// form in place as RenderDecimal8Digits128 does: a sign, the digits with their point,
 // and an exponent. Its coefficient is cut into lanes of eight digits, two
 // for a coefficient of sixteen digits or fewer and five for a longer one,
 // the lanes are converted side by side and kept in a buffer of forty
@@ -2602,17 +2602,17 @@
 //	11 digits, two decimals          359 i  39 c   284 i  30 c
 //	12 digits, an integer            309 i  34 c   284 i  30 c
 //	15 digits after "0.000"          397 i  51 c   280 i  30 c
-//	money (PutShort128)              185 i  23.5 c 193 i  21 c
+//	money (RenderDecimal8Digits128)              185 i  23.5 c 193 i  21 c
 //
 // Three findings shaped it. First, the conversion of a lane is by a
-// table of digits, at first of pairs (eightPairs), not by eightASCII. eightASCII is
+// table of digits, at first of pairs (eightPairs), not by ascii8DigitsBySWAR. ascii8DigitsBySWAR is
 // three multiplications one after another, each waiting for the last, and
 // with five lanes behind a division the chain was long enough that one
 // call could not overlap the next: the 34-digit form took 68 cycles at 6.2
-// instructions a cycle with eightASCII and 52 at 8.0 with the table, for
+// instructions a cycle with ascii8DigitsBySWAR and 52 at 8.0 with the table, for
 // the same number of instructions. eightPairs cuts the four pairs out of
 // the lane side by side, one multiplication deep, and reads each pair's two
-// characters from a table of 100 entries. The same change to PutShort128
+// characters from a table of 100 entries. The same change to RenderDecimal8Digits128
 // took a money value from 23.5 cycles to 21 for eight more
 // instructions. Second, the digit-at-a-time writer was the whole cost of
 // the old path: fifteen digits of a high word are fifteen dependent
@@ -2626,7 +2626,7 @@
 // MaxLen128 bytes of capacity are enough: fmt's buffer of 68 and a
 // caller's of 64 take the path in place.
 //
-// The lanes are converted by a table of four digits an entry, quadTab
+// The lanes are converted by a table of four digits an entry, ascii4DigitTable
 // (2026-11-12): one quotient and two loads for eight digits, where the
 // table of pairs took three quotients and four loads. The table is 40 KB
 // where the pairs were 200 bytes, and was first set aside on that ground

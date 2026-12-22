@@ -151,18 +151,18 @@ func TestParseLongExponentCompensation(t *testing.T) {
 	}
 }
 
-// TestShort128 checks the short form of decimal128 against the reference
-// and against the general formatter: IsShort128 accepts exactly the finite
+// TestDecimal8Digits128 checks the short form of decimal128 against the reference
+// and against the general formatter: IsDecimal8Digits128 accepts exactly the finite
 // encodings with a coefficient below 10^8, an exponent from -4 to 0 and a
 // magnitude below 10^6;
-// for those, PutShort128 writes the reference's character form and no byte
+// for those, RenderDecimal8Digits128 writes the reference's character form and no byte
 // after it; and Append128 returns the same string with spare capacity (the
 // short path) and without (the general one). The coefficients are every
 // value below 2000, every length's bounds and a random sample of each
 // length, at every exponent from -15 to 2 and both signs; the encodings
-// IsShort128 must refuse include those one bit away from a short one, the
+// IsDecimal8Digits128 must refuse include those one bit away from a short one, the
 // second form and the special values.
-func TestShort128(t *testing.T) {
+func TestDecimal8Digits128(t *testing.T) {
 	f := dec128
 	r := rand.New(rand.NewPCG(*seedFlag, streamSeed("short128")))
 	var coeffs []uint64
@@ -181,12 +181,12 @@ func TestShort128(t *testing.T) {
 		v := f.decode(x)
 		want := v.kind == finite && v.coeff.IsUint64() && v.coeff.Uint64() < 100_000_000 && v.exp >= -4 && v.exp <= 0 && bid.IsCanonical128(x) &&
 			len(v.coeff.String())+v.exp <= 6 // below 10^6
-		if got := bid.IsShort128(x); got != want {
-			t.Fatalf("IsShort128(%s) = %t, want %t", hex128(x), got, want)
+		if got := bid.IsDecimal8Digits128(x); got != want {
+			t.Fatalf("IsDecimal8Digits128(%s) = %t, want %t", hex128(x), got, want)
 		}
 		wantFixed := v.kind == finite && v.coeff.IsUint64() && v.coeff.Uint64() < 100_000_000 && v.exp >= -13 && v.exp <= 0 && bid.IsCanonical128(x)
-		if got := bid.IsShortFixed128(x); got != wantFixed {
-			t.Fatalf("IsShortFixed128(%s) = %t, want %t", hex128(x), got, wantFixed)
+		if got := bid.IsFixed8Digits128(x); got != wantFixed {
+			t.Fatalf("IsFixed8Digits128(%s) = %t, want %t", hex128(x), got, wantFixed)
 		}
 		if wantFixed {
 			checkShortFixed(t, x, v)
@@ -208,7 +208,7 @@ func TestShort128(t *testing.T) {
 		}
 		// Spare capacity from none to more than the short path asks for,
 		// with a prefix and with the bytes after the result in use.
-		for _, room := range []int{0, len(general), bid.ShortLen128 - 1, bid.ShortLen128, bid.ShortLen128 + 9} {
+		for _, room := range []int{0, len(general), bid.Decimal8DigitsLen128 - 1, bid.Decimal8DigitsLen128, bid.Decimal8DigitsLen128 + 9} {
 			buf := make([]byte, 2+room+1)
 			for i := range buf {
 				buf[i] = '#'
@@ -228,18 +228,18 @@ func TestShort128(t *testing.T) {
 		if !want {
 			return
 		}
-		var buf [bid.ShortLen128]byte
+		var buf [bid.Decimal8DigitsLen128]byte
 		for i := range buf {
 			buf[i] = '#'
 		}
 		sign, frac := bid.ShortParts128(x)
-		n := bid.PutShort128(&buf, sign, frac, x.Lo)
+		n := bid.RenderDecimal8Digits128(&buf, sign, frac, x.Lo)
 		if n < 0 || n > len(buf) || string(buf[:n]) != general {
-			t.Fatalf("PutShort128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, general)
+			t.Fatalf("RenderDecimal8Digits128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, general)
 		}
 		for i := n; i < len(buf); i++ {
 			if buf[i] != '#' {
-				t.Fatalf("PutShort128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, n, general)
+				t.Fatalf("RenderDecimal8Digits128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, n, general)
 			}
 		}
 	}
@@ -527,50 +527,50 @@ func TestParseEightDigits(t *testing.T) {
 	t.Logf("%d strings", n)
 }
 
-// checkShortFixed checks PutShort128 and ShortForm128 on x, a value
-// IsShortFixed128 accepts, against the fixed form built from its digits:
+// checkShortFixed checks RenderDecimal8Digits128 and AsciiDecimal8Digits128 on x, a value
+// IsFixed8Digits128 accepts, against the fixed form built from its digits:
 // plain notation with all of them and as many places as the exponent
 // gives, and no byte written after it.
-// checkDPDShort checks DPDShortParts128 on the DPD encoding of the
-// canonical BID x: it accepts x exactly when IsShort128, or with fixed
-// IsShortFixed128, does (short), with the same sign and places, and the
-// DPD forms lay out its coefficient as PutShort128, ShortForm128 and
-// FixedForm128 lay out x's.
+// checkDPDShort checks DPDDecimal8DigitsParts128 on the DPD encoding of the
+// canonical BID x: it accepts x exactly when IsDecimal8Digits128, or with fixed
+// IsFixed8Digits128, does (short), with the same sign and places, and the
+// DPD forms lay out its coefficient as RenderDecimal8Digits128, AsciiDecimal8Digits128 and
+// AsciiFixed8Digits128 lay out x's.
 func checkDPDShort(t *testing.T, x bits, short, fixed bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
-	sign, frac, c, ok := bid.DPDShortParts128(dx, fixed)
+	sign, frac, c, ok := bid.DPDDecimal8DigitsParts128(dx, fixed)
 	if ok != short {
-		t.Fatalf("DPDShortParts128(%s, fixed %t) ok = %t, want %t", hex128(dx), fixed, ok, short)
+		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) ok = %t, want %t", hex128(dx), fixed, ok, short)
 	}
 	if !ok {
 		return
 	}
 	wsign, wfrac := bid.ShortParts128(x)
 	if sign != wsign || frac != wfrac {
-		t.Fatalf("DPDShortParts128(%s, fixed %t) = sign %d, places %d, want %d, %d", hex128(dx), fixed, sign, frac, wsign, wfrac)
+		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) = sign %d, places %d, want %d, %d", hex128(dx), fixed, sign, frac, wsign, wfrac)
 	}
 	if frac >= 8 {
-		h, tl, n := bid.DPDFixedForm128(frac, c)
-		wh, wt, wn := bid.FixedForm128(frac, x.Lo)
+		h, tl, n := bid.DPDAsciiFixed8Digits128(frac, c)
+		wh, wt, wn := bid.AsciiFixed8Digits128(frac, x.Lo)
 		if h != wh || tl != wt || n != wn {
-			t.Fatalf("DPDFixedForm128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, n, wh, wt, wn)
+			t.Fatalf("DPDAsciiFixed8Digits128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, n, wh, wt, wn)
 		}
 		return
 	}
-	var got, want [bid.ShortLen128]byte
+	var got, want [bid.Decimal8DigitsLen128]byte
 	for i := range got {
 		got[i], want[i] = '#', '#'
 	}
-	n := bid.DPDPutShort128(&got, sign, frac, c)
-	wn := bid.PutShort128(&want, sign, frac, x.Lo)
+	n := bid.DPDRenderDecimal8Digits128(&got, sign, frac, c)
+	wn := bid.RenderDecimal8Digits128(&want, sign, frac, x.Lo)
 	if n != wn || got != want {
-		t.Fatalf("DPDPutShort128(%s) = %q (n = %d), want %q (n = %d)", hex128(dx), got, n, want, wn)
+		t.Fatalf("DPDRenderDecimal8Digits128(%s) = %q (n = %d), want %q (n = %d)", hex128(dx), got, n, want, wn)
 	}
-	h, tl, total := bid.DPDShortForm128(frac, c)
-	wh, wt, wtotal := bid.ShortForm128(frac, x.Lo)
+	h, tl, total := bid.DPDAsciiDecimal8Digits128(frac, c)
+	wh, wt, wtotal := bid.AsciiDecimal8Digits128(frac, x.Lo)
 	if h != wh || tl != wt || total != wtotal {
-		t.Fatalf("DPDShortForm128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, total, wh, wt, wtotal)
+		t.Fatalf("DPDAsciiDecimal8Digits128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, total, wh, wt, wtotal)
 	}
 }
 
@@ -588,18 +588,18 @@ func checkShortFixed(t *testing.T, x bits, v value) {
 	if v.neg {
 		ref = "-" + ref
 	}
-	var buf [bid.ShortLen128]byte
+	var buf [bid.Decimal8DigitsLen128]byte
 	for i := range buf {
 		buf[i] = '#'
 	}
 	sign, frac := bid.ShortParts128(x)
 	if frac >= 8 {
-		// FixedForm128's stores: '-' at 0, the head at sign, the tail at
+		// AsciiFixed8Digits128's stores: '-' at 0, the head at sign, the tail at
 		// sign+total-8.
-		head, tail, total := bid.FixedForm128(frac, x.Lo)
+		head, tail, total := bid.AsciiFixed8Digits128(frac, x.Lo)
 		n := int(sign + total)
 		if n != len(ref) {
-			t.Fatalf("FixedForm128(%s): length %d, want %d (%q)", hex128(x), n, len(ref), ref)
+			t.Fatalf("AsciiFixed8Digits128(%s): length %d, want %d (%q)", hex128(x), n, len(ref), ref)
 		}
 		got := make([]byte, n)
 		got[0] = '-'
@@ -610,20 +610,20 @@ func checkShortFixed(t *testing.T, x bits, v value) {
 			got[uint(n)-8+k] = byte(tail >> (8 * k))
 		}
 		if string(got) != ref {
-			t.Fatalf("FixedForm128(%s) = %q, want %q", hex128(x), got, ref)
+			t.Fatalf("AsciiFixed8Digits128(%s) = %q, want %q", hex128(x), got, ref)
 		}
 		return
 	}
-	n := bid.PutShort128(&buf, sign, frac, x.Lo)
+	n := bid.RenderDecimal8Digits128(&buf, sign, frac, x.Lo)
 	if n < 0 || n > len(buf) || string(buf[:n]) != ref {
-		t.Fatalf("PutShort128(%s), fixed = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
+		t.Fatalf("RenderDecimal8Digits128(%s), fixed = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
 	}
 	for i := n; i < len(buf); i++ {
 		if buf[i] != '#' {
-			t.Fatalf("PutShort128(%s), fixed, wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
+			t.Fatalf("RenderDecimal8Digits128(%s), fixed, wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
 		}
 	}
-	if _, _, total := bid.ShortForm128(frac, x.Lo); int(sign+total) != n {
-		t.Fatalf("ShortForm128(%s), fixed: length %d, want %d", hex128(x), sign+total, n)
+	if _, _, total := bid.AsciiDecimal8Digits128(frac, x.Lo); int(sign+total) != n {
+		t.Fatalf("AsciiDecimal8Digits128(%s), fixed: length %d, want %d", hex128(x), sign+total, n)
 	}
 }

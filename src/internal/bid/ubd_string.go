@@ -9,31 +9,31 @@ import "math/bits"
 // The character form of a UBD value. Each function is the BID function of
 // the same name without the UBD prefix, with UBD's decoding (Parse128 and
 // Append128 are themselves conversions around UBDParse128 and
-// UBDAppend128); the digit layout is shared (PutShort128 and PutLong128,
+// UBDAppend128); the digit layout is shared (RenderDecimal8Digits128 and RenderDecimalGeneral128,
 // which take the parts of a value, and writeDigits), and nothing converts
 // to BID. strconv formats decimal128 through these where decimal128 is
 // stored as UBD (NativeUBD128).
 
-// UBDIsShort128 is IsShort128 on UBD. Adding 4 to the exponent field and
+// UBDIsDecimal8Digits128 is IsDecimal8Digits128 on UBD. Adding 4 to the exponent field and
 // rotating it to the bottom leaves k, the exponent plus 4, with the
 // coefficient's high word above it: k is at most 4 only for a finite value
 // with a one-word coefficient and an exponent from -4 to 0. A special's
 // tag is an exponent field of 7168 or more.
-func UBDIsShort128(x UBD128) bool {
+func UBDIsDecimal8Digits128(x UBD128) bool {
 	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-shortMinExp)<<UBDExpShift, 64-UBDExpShift)
 	return k <= -shortMinExp && x.Lo < shortLimit[k]
 }
 
-// UBDIsShortFixed128 is IsShortFixed128 on UBD: UBDIsShort128 without the
+// UBDIsFixed8Digits128 is IsFixed8Digits128 on UBD: UBDIsDecimal8Digits128 without the
 // bound on the magnitude, from an exponent of -7.
-func UBDIsShortFixed128(x UBD128) bool {
+func UBDIsFixed8Digits128(x UBD128) bool {
 	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-fixedMinExp)<<UBDExpShift, 64-UBDExpShift)
 	return k <= -fixedMinExp && x.Lo < shortCoeff
 }
 
-// UBDIsLong128 is IsLong128 on UBD: finite with a coefficient of at least
+// UBDIsDecimalGeneral128 is IsDecimalGeneral128 on UBD: finite with a coefficient of at least
 // 10^8. A well-formed finite UBD value is canonical.
-func UBDIsLong128(x UBD128) bool {
+func UBDIsDecimalGeneral128(x UBD128) bool {
 	return x.Hi>>60 != UBDSpecialTag && (x.Hi&UBDCoeffMaskHi != 0 || x.Lo >= shortCoeff)
 }
 
@@ -161,23 +161,23 @@ func UBDParse128(s string, mode RoundingDirection) (UBD128, Status) {
 }
 
 // UBDAppend128 is Append128 on UBD: the character form of x appended to
-// dst, the short and long layouts on the parts of x (PutShort128,
-// PutLong128), and every other value written out from its digits as
+// dst, the short and long layouts on the parts of x (RenderDecimal8Digits128,
+// RenderDecimalGeneral128), and every other value written out from its digits as
 // append64 writes it. It needs MaxLen128 bytes of spare capacity to avoid
 // allocating. The runtime prints decimal128 with it, where decimal128 is
 // stored as UBD.
 func UBDAppend128(dst []byte, x UBD128) []byte {
 	sign := uint(x.Hi >> UBDSignShift & 1)
-	if i := len(dst); UBDIsShort128(x) && cap(dst)-i >= ShortLen128 {
-		return dst[:i+PutShort128((*[ShortLen128]byte)(dst[i:i+ShortLen128]), sign, uint(-(int64(x.Hi)>>UBDExpShift)), x.Lo)]
+	if i := len(dst); UBDIsDecimal8Digits128(x) && cap(dst)-i >= Decimal8DigitsLen128 {
+		return dst[:i+RenderDecimal8Digits128((*[Decimal8DigitsLen128]byte)(dst[i:i+Decimal8DigitsLen128]), sign, uint(-(int64(x.Hi)>>UBDExpShift)), x.Lo)]
 	}
-	if UBDIsLong128(x) {
+	if UBDIsDecimalGeneral128(x) {
 		exp, c := int(int64(x.Hi)>>UBDExpShift), Uint128{Hi: x.Hi & UBDCoeffMaskHi, Lo: x.Lo}
-		if i := len(dst); cap(dst)-i >= LongLen128 {
-			return dst[:i+PutLong128((*[LongLen128]byte)(dst[i:i+LongLen128]), sign, exp, c)]
+		if i := len(dst); cap(dst)-i >= DecimalGeneralLen128 {
+			return dst[:i+RenderDecimalGeneral128((*[DecimalGeneralLen128]byte)(dst[i:i+DecimalGeneralLen128]), sign, exp, c)]
 		}
-		var buf [LongLen128]byte
-		return append(dst, buf[:PutLong128(&buf, sign, exp, c)]...)
+		var buf [DecimalGeneralLen128]byte
+		return append(dst, buf[:RenderDecimalGeneral128(&buf, sign, exp, c)]...)
 	}
 	return ubdAppendRest128(dst, x, false)
 }
@@ -186,9 +186,9 @@ func UBDAppend128(dst []byte, x UBD128) []byte {
 // General Decimal Arithmetic specification (AppendSci128). The short values
 // have the same plain notation in both forms.
 func ubdAppendSci128(dst []byte, x UBD128) []byte {
-	if i := len(dst); UBDIsShort128(x) && cap(dst)-i >= ShortLen128 {
+	if i := len(dst); UBDIsDecimal8Digits128(x) && cap(dst)-i >= Decimal8DigitsLen128 {
 		sign := uint(x.Hi >> UBDSignShift & 1)
-		return dst[:i+PutShort128((*[ShortLen128]byte)(dst[i:i+ShortLen128]), sign, uint(-(int64(x.Hi)>>UBDExpShift)), x.Lo)]
+		return dst[:i+RenderDecimal8Digits128((*[Decimal8DigitsLen128]byte)(dst[i:i+Decimal8DigitsLen128]), sign, uint(-(int64(x.Hi)>>UBDExpShift)), x.Lo)]
 	}
 	return ubdAppendRest128(dst, x, true)
 }

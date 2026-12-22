@@ -194,8 +194,8 @@ package bid
 	sb.WriteString("}\n")
 
 	// The four characters of each number below 10^4, the thousands in
-	// the low byte, as eightQuads reads them (putlong.go).
-	sb.WriteString("\n// quadTab[n] is the four characters of n, below 10^4, with leading zeros,\n// the thousands in the low byte: four digits as putEight stores them.\nvar quadTab = [10000]uint32{")
+	// the low byte, as ascii8DigitsByTable reads them (putlong.go).
+	sb.WriteString("\n// ascii4DigitTable[n] is the four characters of n, below 10^4, with leading zeros,\n// the thousands in the low byte: four digits as storeEight stores them.\nvar ascii4DigitTable = [10000]uint32{")
 	for n := 0; n < 10000; n++ {
 		if n%8 == 0 {
 			sb.WriteString("\n\t")

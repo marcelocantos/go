@@ -12,16 +12,16 @@ import (
 	"testing"
 )
 
-// TestEightASCII checks the lane arithmetic of eightASCII against the
+// TestAscii8DigitsBySWAR checks the lane arithmetic of ascii8DigitsBySWAR against the
 // division loop for every value below 10^8 (a stride of 7919 under -short).
-func TestEightASCII(t *testing.T) {
+func TestAscii8DigitsBySWAR(t *testing.T) {
 	step := uint64(1)
 	if testing.Short() {
 		step = 7919
 	}
 	var want [8]byte
 	for v := uint64(0); v < 100_000_000; v += step {
-		w := bid.EightASCII(v)
+		w := bid.Ascii8DigitsBySWAR(v)
 		x := v
 		for j := 7; j >= 0; j-- {
 			want[j] = byte('0' + x%10)
@@ -29,19 +29,19 @@ func TestEightASCII(t *testing.T) {
 		}
 		for j := range want {
 			if got := byte(w >> (8 * j)); got != want[j] {
-				t.Fatalf("eightASCII(%d) byte %d = %q, want %q", v, j, got, want[j])
+				t.Fatalf("ascii8DigitsBySWAR(%d) byte %d = %q, want %q", v, j, got, want[j])
 			}
 		}
 	}
 	// The bounds the proof names: the largest value of each level.
 	for _, v := range []uint64{0, 9, 10, 99, 100, 9_999, 10_000, 99_999_999} {
-		w := bid.EightASCII(v)
+		w := bid.Ascii8DigitsBySWAR(v)
 		var got [8]byte
 		for j := range got {
 			got[j] = byte(w >> (8 * j))
 		}
 		if string(got[:]) != strconv.FormatUint(v+100_000_000, 10)[1:] {
-			t.Fatalf("eightASCII(%d) = %q", v, got[:])
+			t.Fatalf("ascii8DigitsBySWAR(%d) = %q", v, got[:])
 		}
 	}
 }

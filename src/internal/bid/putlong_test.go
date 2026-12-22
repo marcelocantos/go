@@ -12,9 +12,9 @@ import (
 	"testing"
 )
 
-// TestLong128 checks the long form of decimal128 against the reference:
-// IsLong128 accepts exactly the finite canonical encodings with a
-// coefficient of at least 10^8, and for those PutLong128 writes the
+// TestDecimalGeneral128 checks the long form of decimal128 against the reference:
+// IsDecimalGeneral128 accepts exactly the finite canonical encodings with a
+// coefficient of at least 10^8, and for those RenderDecimalGeneral128 writes the
 // reference's character form and no byte after it. The coefficients are the
 // bounds of every length from 9 digits to 34, patterns that show a digit
 // out of place (all nines, one digit set, a ramp) and a random sample of
@@ -22,7 +22,7 @@ import (
 // coefficient and beyond each end, cross both thresholds of exponential
 // notation, and reach the limits of the format, where the exponent has
 // four digits. Each sign.
-func TestLong128(t *testing.T) {
+func TestDecimalGeneral128(t *testing.T) {
 	f := dec128
 	r := rand.New(rand.NewPCG(*seedFlag, streamSeed("long128")))
 	ten := big.NewInt(10)
@@ -60,32 +60,32 @@ func TestLong128(t *testing.T) {
 		t.Helper()
 		v := f.decode(x)
 		want := v.kind == finite && bid.IsCanonical128(x) && v.coeff.Cmp(pow(8)) >= 0
-		if got := bid.IsLong128(x); got != want {
-			t.Fatalf("IsLong128(%s) = %t, want %t", hex128(x), got, want)
+		if got := bid.IsDecimalGeneral128(x); got != want {
+			t.Fatalf("IsDecimalGeneral128(%s) = %t, want %t", hex128(x), got, want)
 		}
 		checkDPDLong(t, x, want)
 		if !want {
 			return
 		}
 		ref := f.formatGo(x)
-		var buf [bid.LongLen128]byte
+		var buf [bid.DecimalGeneralLen128]byte
 		for i := range buf {
 			buf[i] = '#'
 		}
 		sign, exp, c := bid.LongParts128(x)
-		n := bid.PutLong128(&buf, sign, exp, c)
+		n := bid.RenderDecimalGeneral128(&buf, sign, exp, c)
 		if n < 0 || n > len(buf) || string(buf[:n]) != ref {
-			t.Fatalf("PutLong128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
+			t.Fatalf("RenderDecimalGeneral128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
 		}
 		for i := n; i < len(buf); i++ {
 			if buf[i] != '#' {
-				t.Fatalf("PutLong128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
+				t.Fatalf("RenderDecimalGeneral128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
 			}
 		}
 		checkFixed(t, x, v)
 		// Append128 with a prefix, at each amount of spare capacity around
 		// what the long path asks for, and the bytes after the result in use.
-		for _, room := range []int{0, len(ref), bid.LongLen128 - 1, bid.LongLen128, bid.LongLen128 + 9} {
+		for _, room := range []int{0, len(ref), bid.DecimalGeneralLen128 - 1, bid.DecimalGeneralLen128, bid.DecimalGeneralLen128 + 9} {
 			b := make([]byte, 2+room+1)
 			for i := range b {
 				b[i] = '#'
@@ -129,7 +129,7 @@ func TestLong128(t *testing.T) {
 			}
 		}
 	}
-	// What IsLong128 must refuse or accept at its edges: a coefficient on
+	// What IsDecimalGeneral128 must refuse or accept at its edges: a coefficient on
 	// each side of 10^8 and of the largest, the second form and the
 	// special values.
 	for _, hi := range []uint64{0, 1 << 63, 0x3040 << 48, 0x3040<<48 | 1, 0x3040<<48 | 0x1ED09BEAD87C0, 0x3040<<48 | 0x1ED09BEAD87C1, 0x3040<<48 | 1<<48, 3 << 61, 3<<61 | 1<<60, 0x78 << 56, 0x7c << 56, 0x7e << 56, 0xfc << 56, ^uint64(0)} {
@@ -183,10 +183,10 @@ func TestDPDUnderTenDigits128(t *testing.T) {
 	}
 }
 
-// checkDPDLong checks DPDPutLong128 and DPDPutLongFixed128 on the DPD
+// checkDPDLong checks DPDRenderDecimalGeneral128 and DPDRenderFixedGeneral128 on the DPD
 // encoding of the BID x: when long, which is when x is finite and
-// canonical with ten digits or more, each writes what PutLong128 and
-// PutLongFixed128 write for x, and no byte after it; otherwise each
+// canonical with ten digits or more, each writes what RenderDecimalGeneral128 and
+// RenderFixedGeneral128 write for x, and no byte after it; otherwise each
 // writes nothing and returns 0.
 func checkDPDLong(t *testing.T, x bits, long bool) {
 	t.Helper()
@@ -194,54 +194,54 @@ func checkDPDLong(t *testing.T, x bits, long bool) {
 	for _, fixed := range []bool{false, true} {
 		var want string
 		if long {
-			var ref [bid.LongLen128]byte
+			var ref [bid.DecimalGeneralLen128]byte
 			sign, exp, c := bid.LongParts128(x)
 			var n int
 			if fixed {
-				n = bid.PutLongFixed128(&ref, sign, exp, c)
+				n = bid.RenderFixedGeneral128(&ref, sign, exp, c)
 			} else {
-				n = bid.PutLong128(&ref, sign, exp, c)
+				n = bid.RenderDecimalGeneral128(&ref, sign, exp, c)
 			}
 			want = string(ref[:n])
 		}
-		var buf [bid.LongLen128]byte
+		var buf [bid.DecimalGeneralLen128]byte
 		for i := range buf {
 			buf[i] = '#'
 		}
 		var n int
 		if fixed {
-			n = bid.DPDPutLongFixed128(&buf, dx)
+			n = bid.DPDRenderFixedGeneral128(&buf, dx)
 		} else {
-			n = bid.DPDPutLong128(&buf, dx)
+			n = bid.DPDRenderDecimalGeneral128(&buf, dx)
 		}
 		if n < 0 || n > len(buf) || string(buf[:n]) != want {
-			t.Fatalf("DPDPutLong128(%s, fixed %t) = %q (n = %d), want %q", hex128(dx), fixed, buf[:max(0, min(n, len(buf)))], n, want)
+			t.Fatalf("DPDRenderDecimalGeneral128(%s, fixed %t) = %q (n = %d), want %q", hex128(dx), fixed, buf[:max(0, min(n, len(buf)))], n, want)
 		}
 		for i := n; i < len(buf); i++ {
 			if buf[i] != '#' {
-				t.Fatalf("DPDPutLong128(%s, fixed %t) wrote byte %d, after its %d-byte result", hex128(dx), fixed, i, n)
+				t.Fatalf("DPDRenderDecimalGeneral128(%s, fixed %t) wrote byte %d, after its %d-byte result", hex128(dx), fixed, i, n)
 			}
 		}
 	}
 }
 
-// TestEightQuads checks eightQuads against eightASCII, which TestEightASCII
+// TestAscii8DigitsByTable checks ascii8DigitsByTable against ascii8DigitsBySWAR, which TestAscii8DigitsBySWAR
 // checks against the division loop, for every value below 10^8 (a stride of
 // 7919 under -short), and the tables it and the exponent read against the
 // digits of each index.
-func TestEightQuads(t *testing.T) {
-	for p, w := range bid.PairTab {
+func TestAscii8DigitsByTable(t *testing.T) {
+	for p, w := range bid.Ascii2DigitTable {
 		want := uint16(0)
 		if p < 100 {
 			want = uint16('0'+p/10) | uint16('0'+p%10)<<8
 		}
 		if w != want {
-			t.Fatalf("pairTab[%d] = %#04x, want %#04x", p, w, want)
+			t.Fatalf("ascii2DigitTable[%d] = %#04x, want %#04x", p, w, want)
 		}
 	}
-	for n, w := range bid.QuadTab {
+	for n, w := range bid.Ascii4DigitTable {
 		if want := uint32('0'+n/1000) | uint32('0'+n/100%10)<<8 | uint32('0'+n/10%10)<<16 | uint32('0'+n%10)<<24; w != want {
-			t.Fatalf("quadTab[%d] = %#08x, want %#08x", n, w, want)
+			t.Fatalf("ascii4DigitTable[%d] = %#08x, want %#08x", n, w, want)
 		}
 	}
 	step := uint64(1)
@@ -249,16 +249,16 @@ func TestEightQuads(t *testing.T) {
 		step = 7919
 	}
 	for v := uint64(0); v < 100_000_000; v += step {
-		if got, want := bid.EightQuads(v), bid.EightASCII(v); got != want {
-			t.Fatalf("eightQuads(%d) = %#016x, want %#016x", v, got, want)
+		if got, want := bid.Ascii8DigitsByTable(v), bid.Ascii8DigitsBySWAR(v); got != want {
+			t.Fatalf("ascii8DigitsByTable(%d) = %#016x, want %#016x", v, got, want)
 		}
 	}
 	for _, v := range []uint64{0, 9, 10, 99, 100, 9_999, 10_000, 19_999, 999_999, 1_000_000, 99_990_000, 99_999_999} {
-		if got, want := bid.EightQuads(v), bid.EightASCII(v); got != want {
-			t.Fatalf("eightQuads(%d) = %#016x, want %#016x", v, got, want)
+		if got, want := bid.Ascii8DigitsByTable(v), bid.Ascii8DigitsBySWAR(v); got != want {
+			t.Fatalf("ascii8DigitsByTable(%d) = %#016x, want %#016x", v, got, want)
 		}
 	}
-	// eightBCDASCII on the BCD of each value.
+	// ascii8BCDDigits on the BCD of each value.
 	bcd := func(v uint64) uint64 {
 		var b uint64
 		for i := 0; i < 8; i++ {
@@ -268,23 +268,23 @@ func TestEightQuads(t *testing.T) {
 		return b
 	}
 	for v := uint64(0); v < 100_000_000; v += step {
-		if got, want := bid.EightBCDASCII(uint32(bcd(v))), bid.EightQuads(v); got != want {
-			t.Fatalf("eightBCDASCII(BCD of %d) = %#016x, want %#016x", v, got, want)
+		if got, want := bid.Ascii8BCDDigits(uint32(bcd(v))), bid.Ascii8DigitsByTable(v); got != want {
+			t.Fatalf("ascii8BCDDigits(BCD of %d) = %#016x, want %#016x", v, got, want)
 		}
 	}
 	for _, v := range []uint64{0, 9, 10, 12_345_678, 87_654_321, 99_999_999} {
-		if got, want := bid.EightBCDASCII(uint32(bcd(v))), bid.EightQuads(v); got != want {
-			t.Fatalf("eightBCDASCII(BCD of %d) = %#016x, want %#016x", v, got, want)
+		if got, want := bid.Ascii8BCDDigits(uint32(bcd(v))), bid.Ascii8DigitsByTable(v); got != want {
+			t.Fatalf("ascii8BCDDigits(BCD of %d) = %#016x, want %#016x", v, got, want)
 		}
 	}
 }
 
-// TestLong64 checks Append64 on coefficients of nine digits or more, which
+// TestDecimalGeneral64 checks Append64 on coefficients of nine digits or more, which
 // it formats as the decimal128 of the same value, against the reference: the
 // bounds of every length and a random sample of each, with the point at
 // every place and the exponent across the format's range, each sign, and at
 // each amount of spare capacity around what the long path asks for.
-func TestLong64(t *testing.T) {
+func TestDecimalGeneral64(t *testing.T) {
 	f := dec64
 	r := rand.New(rand.NewPCG(*seedFlag, streamSeed("long64")))
 	var coeffs []uint64
@@ -313,7 +313,7 @@ func TestLong64(t *testing.T) {
 			for _, neg := range []bool{false, true} {
 				x := f.encode(value{kind: finite, neg: neg, coeff: new(big.Int).SetUint64(c), exp: exp}).Lo
 				ref := f.formatGo(bits{Lo: x})
-				for _, room := range []int{0, len(ref), bid.LongLen128 - 1, bid.LongLen128, bid.LongLen128 + 9} {
+				for _, room := range []int{0, len(ref), bid.DecimalGeneralLen128 - 1, bid.DecimalGeneralLen128, bid.DecimalGeneralLen128 + 9} {
 					b := make([]byte, 2+room+1)
 					for i := range b {
 						b[i] = '#'
@@ -337,7 +337,7 @@ func TestLong64(t *testing.T) {
 	t.Logf("%d encodings", count)
 }
 
-// checkFixed checks PutLongFixed128 on x, a long value v, against the fixed
+// checkFixed checks RenderFixedGeneral128 on x, a long value v, against the fixed
 // form built from its digits: plain notation where the exponent is zero or
 // negative and the leading digit's exponent is -4 or more, and nothing
 // written otherwise.
@@ -359,18 +359,18 @@ func checkFixed(t *testing.T, x bits, v value) {
 			ref = "-" + ref
 		}
 	}
-	var buf [bid.LongLen128]byte
+	var buf [bid.DecimalGeneralLen128]byte
 	for i := range buf {
 		buf[i] = '#'
 	}
 	sign, exp, c := bid.LongParts128(x)
-	got := bid.PutLongFixed128(&buf, sign, exp, c)
+	got := bid.RenderFixedGeneral128(&buf, sign, exp, c)
 	if got < 0 || got > len(buf) || string(buf[:got]) != ref {
-		t.Fatalf("PutLongFixed128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(got, len(buf)))], got, ref)
+		t.Fatalf("RenderFixedGeneral128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(got, len(buf)))], got, ref)
 	}
 	for i := got; i < len(buf); i++ {
 		if buf[i] != '#' {
-			t.Fatalf("PutLongFixed128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, got, ref)
+			t.Fatalf("RenderFixedGeneral128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, got, ref)
 		}
 	}
 }

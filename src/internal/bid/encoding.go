@@ -318,23 +318,23 @@ func fixedExp128(x Uint128) uint64 {
 	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+fixedMinExp)<<ExpShift128, 64-ExpShift128)
 }
 
-// shortParts128 returns the sign of a short x as 0 or 1 and the number of
+// decimal8DigitsParts128 returns the sign of a short x as 0 or 1 and the number of
 // its digits after the point, the negation of its exponent: the fields
-// PutShort128 lays out, with the coefficient in the low word.
-func shortParts128(x Uint128) (sign, frac uint) {
+// RenderDecimal8Digits128 lays out, with the coefficient in the low word.
+func decimal8DigitsParts128(x Uint128) (sign, frac uint) {
 	return uint(x.Hi >> 63), uint(Bias128 - int(x.Hi>>ExpShift128&ExpMask128))
 }
 
-// longCoeff128 returns the coefficient of x and whether x is a finite
+// generalCoeff128 returns the coefficient of x and whether x is a finite
 // encoding of the first form, the one a canonical decimal128 has: what
-// IsLong128 tests, and the coefficient PutLong128 formats.
-func longCoeff128(x Uint128) (c Uint128, first bool) {
+// IsDecimalGeneral128 tests, and the coefficient RenderDecimalGeneral128 formats.
+func generalCoeff128(x Uint128) (c Uint128, first bool) {
 	return Uint128{Hi: x.Hi & CoeffMask128Hi, Lo: x.Lo}, x.Hi&Form2Mask128Hi != Form2Mask128Hi
 }
 
-// longParts128 returns the sign of a long x as 0 or 1 and its exponent:
-// the fields PutLong128 lays out beside the coefficient of longCoeff128.
-func longParts128(x Uint128) (sign uint, exp int) {
+// generalParts128 returns the sign of a long x as 0 or 1 and its exponent:
+// the fields RenderDecimalGeneral128 lays out beside the coefficient of generalCoeff128.
+func generalParts128(x Uint128) (sign uint, exp int) {
 	return uint(x.Hi >> 63), int(x.Hi>>ExpShift128&ExpMask128) - Bias128
 }
 

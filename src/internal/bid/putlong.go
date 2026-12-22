@@ -7,26 +7,26 @@ package bid
 import "math/bits"
 
 // The long values: a finite canonical decimal128 with a coefficient of
-// nine digits or more, which is every coefficient PutShort128 does not
-// take. PutLong128 writes Go's canonical form of one straight into the
+// nine digits or more, which is every coefficient RenderDecimal8Digits128 does not
+// take. RenderDecimalGeneral128 writes Go's canonical form of one straight into the
 // caller's buffer; see "Digit conversion" in the package documentation.
 
-// LongLen128 is the room PutLong128 is given: the longest form it writes,
+// DecimalGeneralLen128 is the room RenderDecimalGeneral128 is given: the longest form it writes,
 // a sign, 34 digits, a point and "e+6111", which is MaxLen128.
-const LongLen128 = 42
+const DecimalGeneralLen128 = 42
 
 // longBody is the form after its sign, and longDigits the room for the
 // digits before they are laid out: forty characters, and slack that lets
 // an offset of six bits be a proof.
 const (
-	longBody   = LongLen128 - 1
+	longBody   = DecimalGeneralLen128 - 1
 	longDigits = 72
 )
 
-// IsLong128 reports whether x is finite and canonical with a coefficient of
-// at least 10^8: a value PutLong128 formats.
-func IsLong128(x Uint128) bool {
-	c, first := longCoeff128(x)
+// IsDecimalGeneral128 reports whether x is finite and canonical with a coefficient of
+// at least 10^8: a value RenderDecimalGeneral128 formats.
+func IsDecimalGeneral128(x Uint128) bool {
+	c, first := generalCoeff128(x)
 	if !first {
 		return false
 	}
@@ -36,11 +36,11 @@ func IsLong128(x Uint128) bool {
 	return !u128GtMaxCoeff(c)
 }
 
-// PutLong128 writes the character form of x, as Append128 gives it, to the
-// start of buf and returns its length, for an x that IsLong128 (or
-// UBDIsLong128 on UBD) accepts, given as its parts: the sign, 0 or 1; the
+// RenderDecimalGeneral128 writes the character form of x, as Append128 gives it, to the
+// start of buf and returns its length, for an x that IsDecimalGeneral128 (or
+// UBDIsDecimalGeneral128 on UBD) accepts, given as its parts: the sign, 0 or 1; the
 // exponent; and the coefficient. The caller decodes them from its own
-// encoding (longParts128 and longCoeff128 for BID), so both encodings share
+// encoding (generalParts128 and generalCoeff128 for BID), so both encodings share
 // this layout without a call between. For parts of any other x what it
 // writes is unspecified. It writes exactly the bytes of
 // the result, none after them, so buf may be the spare capacity of a buffer
@@ -52,7 +52,7 @@ func IsLong128(x Uint128) bool {
 // three parts.
 //
 // Digits. The coefficient is cut into five lanes of eight digits, the first
-// holding at most two, and eightQuads converts each: the forty characters
+// holding at most two, and ascii8DigitsByTable converts each: the forty characters
 // of the coefficient with zeros on its left, stored in d. A coefficient of
 // n digits is the last n of them, so its character i is d[40-n+i], and any
 // eight consecutive characters are one load. A coefficient of sixteen
@@ -77,42 +77,42 @@ func IsLong128(x Uint128) bool {
 // end of each part that reaches it: the last lane's characters after the
 // point, and the same lane a byte further on before it. The point is
 // stored after the words it overlaps.
-func PutLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
-	return putLong128(buf, sign, exp, c, false)
+func RenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128) int {
+	return renderGeneral128(buf, sign, exp, c, false)
 }
 
-// PutLongFixed128 is PutLong128 for the fixed form at full precision,
+// RenderFixedGeneral128 is RenderDecimalGeneral128 for the fixed form at full precision,
 // strconv's 'f' with a precision of -1: all the digits in plain notation,
 // with no exponent. It writes the form of a value whose exponent is zero
 // or negative and whose leading digit's exponent is -4 or more, and
 // returns its length; for any other value it writes nothing and returns 0,
-// and the caller formats it another way. In the window of PutLong128's
+// and the caller formats it another way. In the window of RenderDecimalGeneral128's
 // plain notation the two forms are the same; above it, a point after the
-// sixth digit or further on, only PutLongFixed128 writes plain notation.
-func PutLongFixed128(buf *[LongLen128]byte, sign uint, exp int, c Uint128) int {
-	return putLong128(buf, sign, exp, c, true)
+// sixth digit or further on, only RenderFixedGeneral128 writes plain notation.
+func RenderFixedGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128) int {
+	return renderGeneral128(buf, sign, exp, c, true)
 }
 
-// DPDPutLong128 is PutLong128 for x given as its DPD encoding, without
+// DPDRenderDecimalGeneral128 is RenderDecimalGeneral128 for x given as its DPD encoding, without
 // the zero mask (decimal.DPD128bits): on a target where decimal128 is stored
 // as DPD (NativeDPD), strconv formats the long values from it with no
 // conversion to UBD. It writes the form of a finite x whose coefficient
 // has nine digits or more and returns its length; for any other x it
 // writes nothing and returns 0, and the caller formats it another way.
-func DPDPutLong128(buf *[LongLen128]byte, x Uint128) int {
+func DPDRenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int {
 	if dpdUnderNineDigits128(x) {
 		return 0
 	}
-	return dpdPutLong128(buf, x, false)
+	return dpdRenderGeneral128(buf, x, false)
 }
 
-// DPDPutLongFixed128 is PutLongFixed128 for x given as its DPD encoding,
-// as DPDPutLong128 is PutLong128: it returns 0 for what either refuses.
-func DPDPutLongFixed128(buf *[LongLen128]byte, x Uint128) int {
+// DPDRenderFixedGeneral128 is RenderFixedGeneral128 for x given as its DPD encoding,
+// as DPDRenderDecimalGeneral128 is RenderDecimalGeneral128: it returns 0 for what either refuses.
+func DPDRenderFixedGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int {
 	if dpdUnderNineDigits128(x) {
 		return 0
 	}
-	return dpdPutLong128(buf, x, true)
+	return dpdRenderGeneral128(buf, x, true)
 }
 
 // dpdUnderNineDigits128 reports whether x is finite with a coefficient of
@@ -129,24 +129,24 @@ func dpdUnderNineDigits128(x Uint128) bool {
 // 11, and so is every declet above the third. It is the test that sends
 // the short values on in strconv before it calls anything: they are most
 // of what is formatted. An infinity or a NaN, with leading bits 11, is not
-// under ten digits here; dpdPutLong128 refuses it.
+// under ten digits here; dpdRenderGeneral128 refuses it.
 func DPDUnderTenDigits128(x Uint128) bool {
 	return x.Hi&(7<<dpdCombShift|dpdTrailingMask128Hi) == 0 && x.Hi>>(dpdCombShift+3)&3 != 3 && x.Lo>>30 == 0
 }
 
-// dpdPutLong128 is DPDPutLong128, and DPDPutLongFixed128 when fixed, for
+// dpdRenderGeneral128 is DPDRenderDecimalGeneral128, and DPDRenderFixedGeneral128 when fixed, for
 // an x that dpdUnderNineDigits128 refuses. Where decimal128 is not stored
-// as DPD it converts x to UBD and formats that with putLong128, which only
-// its tests do. Where it is (NativeDPD), it is putLong128 with the DPD
+// as DPD it converts x to UBD and formats that with renderGeneral128, which only
+// its tests do. Where it is (NativeDPD), it is renderGeneral128 with the DPD
 // form of the generator: it decodes the declets to BCD (DFP Decode DPD To
 // BCD) and spreads the BCD digits to characters, with no division.
 //
-// The layout is putLong128's, repeated, not shared: a call between the
+// The layout is renderGeneral128's, repeated, not shared: a call between the
 // generator and the layout costs every long value, and one function with
 // both generators takes which one as an argument, which every binary
 // caller pays (2.8% on sixteen digits on arm64) and, on ppc64le, a branch.
 // The tests check that the two give the same characters.
-func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
+func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool) int {
 	be := dpdBiasedExp128(x) // negative for an infinity or a NaN
 	if be < 0 {
 		return 0
@@ -154,7 +154,7 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 	sign := uint(x.Hi >> 63)
 	if !NativeDPD {
 		u := UBDFromDPD128(x)
-		return putLong128(buf, sign, be-Bias128, Uint128{Hi: u.Hi & UBDCoeffMaskHi, Lo: u.Lo}, fixed)
+		return renderGeneral128(buf, sign, be-Bias128, Uint128{Hi: u.Hi & UBDCoeffMaskHi, Lo: u.Lo}, fixed)
 	}
 	exp, c := be-Bias128, x
 	// allDigitsASCII: the digits of x, from its BCD.
@@ -165,7 +165,7 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 	// The rightmost 32 digits as BCD, sixteen to a word, and the two
 	// before them: the first digit, from the combination field,
 	// and the high digit of the eleventh declet. The lanes are the
-	// words' halves, and pairTab the two digits.
+	// words' halves, and ascii2DigitTable the two digits.
 	bh, bl := dpdBCD128(c)
 	first, _ := dpdSplitComb(c.Hi >> dpdCombShift & 0x1F)
 	top := first*10 + uint64(dpd2bin[c.Hi>>36&dpdDecletMask])/100
@@ -173,9 +173,9 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 	if !wide {
 		n = (bits.Len64(bl) + 3) / 4
 	} else {
-		putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[top&127])<<48)
-		putLane(&d, 8, eightBCDASCII(uint32(bh>>32)))
-		putLane(&d, 16, eightBCDASCII(uint32(bh)))
+		storeLane(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[top&127])<<48)
+		storeLane(&d, 8, ascii8BCDDigits(uint32(bh>>32)))
+		storeLane(&d, 16, ascii8BCDDigits(uint32(bh)))
 		switch {
 		case first != 0:
 			n = 34
@@ -185,9 +185,9 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 			n = 16 + (bits.Len64(bh)+3)/4
 		}
 	}
-	putLane(&d, 24, eightBCDASCII(uint32(bl>>32)))
-	last = eightBCDASCII(uint32(bl))
-	putLane(&d, 32, last)
+	storeLane(&d, 24, ascii8BCDDigits(uint32(bl>>32)))
+	last = ascii8BCDDigits(uint32(bl))
+	storeLane(&d, 32, last)
 
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
@@ -207,7 +207,7 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 		// more.
 		f := uint(n - 1)
 		s1 := 2 + f
-		putTwoAt(b, 0, uint16(d[z&63])|'.'<<8)
+		storeTwoAt(b, 0, uint16(d[z&63])|'.'<<8)
 		// The eight characters after the first, from the two lanes
 		// they lie in: each is loaded as it was stored, and so
 		// forwarded from its store, where one load across both would
@@ -215,27 +215,27 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 		o := z + 1
 		sh := 8 * (o & 7)
 		g := loadEightAt(&d, o&^7)>>(sh&63) | loadEightAt(&d, o&^7+8)<<1<<((63-sh)&63)
-		putEightAt(b, 2, g)
+		storeEightAt(b, 2, g)
 		if wide {
-			putEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-			putEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+			storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
+			storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
 		}
-		putEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-		putEightAt(b, s1-8, last)
+		storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
+		storeEightAt(b, s1-8, last)
 		neg := uint(e) >> intSign
 		ae := (uint(e) ^ -neg) + neg
 		if ae < 100 {
 			// Two digits, which is every exponent a coefficient
 			// meets unless its value is far from one: a pair.
-			putFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(pairTab[ae&127])<<16)
+			storeFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(ascii2DigitTable[ae&127])<<16)
 			return int(sign + s1 + 4)
 		}
 		k := 3 + (999-ae)>>intSign // its digits, three or four
 		eh := ae * 5243 >> 19      // ae / 100: ae is below 43699
 		sfx := uint64('e') | uint64('+'+2*neg)<<8 |
-			(uint64(pairTab[eh&127])|uint64(pairTab[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
-		putFourAt(b, s1, uint32(sfx))
-		putTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
+			(uint64(ascii2DigitTable[eh&127])|uint64(ascii2DigitTable[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
+		storeFourAt(b, s1, uint32(sfx))
+		storeTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
 		return int(sign + s1 + 2 + k)
 	}
 
@@ -251,42 +251,42 @@ func dpdPutLong128(buf *[LongLen128]byte, x Uint128, fixed bool) int {
 	// The final eight bytes: the lane where it lies after the point,
 	// and the lane a byte on where it lies before.
 	hi := ^uint64(0) << ((64 - 8*min(f, 8)) & 63)
-	putEightAt(b, 0, 0x3030_3030_3030_2E30)
-	putEightAt(b, lead, loadEightAt(&d, z))
-	putEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
+	storeEightAt(b, 0, 0x3030_3030_3030_2E30)
+	storeEightAt(b, lead, loadEightAt(&d, z))
+	storeEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
 	if wide {
-		putEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
+		storeEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
 		// The fixed form puts the point as far as 33 digits in: the
 		// digits before it reach here, unless the last word holds them.
-		putEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
-		putEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-		putEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+		storeEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
+		storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
+		storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
 	}
 	// After every word stored from the left, which it overlaps.
-	putEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
-	putEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-	putEightAt(b, s1-8, last&hi|last>>8&^hi)
+	storeEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
+	storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
+	storeEightAt(b, s1-8, last&hi|last>>8&^hi)
 	pick(b, &scratch, inside != 0)[min(lead+p, longBody-1)] = '.'
 	return int(sign + s1)
 }
 
-// putLong128 is PutLong128, and PutLongFixed128 when fixed.
+// renderGeneral128 is RenderDecimalGeneral128, and RenderFixedGeneral128 when fixed.
 //
 // It is in two parts. The first, allDigitsASCII, generates the digits of
 // the coefficient: it writes them to d as five lanes of eight characters,
-// as eightQuads packs them, the coefficient right-aligned in the forty with
+// as ascii8DigitsByTable packs them, the coefficient right-aligned in the forty with
 // zeros on its left, and sets n, the count of its digits; last, the lane
 // d[32:40], which the layout reads from the register; and wide, whether
 // the coefficient has more than sixteen digits, so that the three lanes
 // before the last two hold digits (a coefficient of sixteen digits or
 // fewer writes the last two lanes alone, and the layout reads no other).
-// The second lays out what the first gives. dpdPutLong128 has the same
+// The second lays out what the first gives. dpdRenderGeneral128 has the same
 // layout after a generator from DPD.
 //
 // The generator is written in place, not called: on arm64 a call to it
 // cost the long values 2 to 10% (amount11, eleven digits, 9.6%), and
 // taking wide from n rather than from the coefficient 1.3% more.
-func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool) int {
+func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128, fixed bool) int {
 	// allDigitsASCII: the digits of the binary coefficient c.
 	const (
 		e8  = 100_000_000
@@ -332,15 +332,15 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 		// h, below 10^18, is two digits and two lanes.
 		hq := q1 / e8
 		h2 := hq / e8
-		putLane(&d, 0, 0x3030_3030_3030|uint64(pairTab[h2&127])<<48)
-		putLane(&d, 8, eightQuads(hq-h2*e8))
-		putLane(&d, 16, eightQuads(q1-hq*e8))
+		storeLane(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[h2&127])<<48)
+		storeLane(&d, 8, ascii8DigitsByTable(hq-h2*e8))
+		storeLane(&d, 16, ascii8DigitsByTable(q1-hq*e8))
 		n = cDigits128(c)
 	}
 	l1 := l / e8
-	putLane(&d, 24, eightQuads(l1))
-	last := eightQuads(l - l1*e8)
-	putLane(&d, 32, last)
+	storeLane(&d, 24, ascii8DigitsByTable(l1))
+	last := ascii8DigitsByTable(l - l1*e8)
+	storeLane(&d, 32, last)
 
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
@@ -360,7 +360,7 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 		// more.
 		f := uint(n - 1)
 		s1 := 2 + f
-		putTwoAt(b, 0, uint16(d[z&63])|'.'<<8)
+		storeTwoAt(b, 0, uint16(d[z&63])|'.'<<8)
 		// The eight characters after the first, from the two lanes
 		// they lie in: each is loaded as it was stored, and so
 		// forwarded from its store, where one load across both would
@@ -368,27 +368,27 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 		o := z + 1
 		sh := 8 * (o & 7)
 		g := loadEightAt(&d, o&^7)>>(sh&63) | loadEightAt(&d, o&^7+8)<<1<<((63-sh)&63)
-		putEightAt(b, 2, g)
+		storeEightAt(b, 2, g)
 		if wide {
-			putEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-			putEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+			storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
+			storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
 		}
-		putEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-		putEightAt(b, s1-8, last)
+		storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
+		storeEightAt(b, s1-8, last)
 		neg := uint(e) >> intSign
 		ae := (uint(e) ^ -neg) + neg
 		if ae < 100 {
 			// Two digits, which is every exponent a coefficient
 			// meets unless its value is far from one: a pair.
-			putFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(pairTab[ae&127])<<16)
+			storeFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(ascii2DigitTable[ae&127])<<16)
 			return int(sign + s1 + 4)
 		}
 		k := 3 + (999-ae)>>intSign // its digits, three or four
 		eh := ae * 5243 >> 19      // ae / 100: ae is below 43699
 		sfx := uint64('e') | uint64('+'+2*neg)<<8 |
-			(uint64(pairTab[eh&127])|uint64(pairTab[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
-		putFourAt(b, s1, uint32(sfx))
-		putTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
+			(uint64(ascii2DigitTable[eh&127])|uint64(ascii2DigitTable[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
+		storeFourAt(b, s1, uint32(sfx))
+		storeTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
 		return int(sign + s1 + 2 + k)
 	}
 
@@ -404,45 +404,45 @@ func putLong128(buf *[LongLen128]byte, sign uint, exp int, c Uint128, fixed bool
 	// The final eight bytes: the lane where it lies after the point,
 	// and the lane a byte on where it lies before.
 	hi := ^uint64(0) << ((64 - 8*min(f, 8)) & 63)
-	putEightAt(b, 0, 0x3030_3030_3030_2E30)
-	putEightAt(b, lead, loadEightAt(&d, z))
-	putEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
+	storeEightAt(b, 0, 0x3030_3030_3030_2E30)
+	storeEightAt(b, lead, loadEightAt(&d, z))
+	storeEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
 	if wide {
-		putEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
+		storeEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
 		// The fixed form puts the point as far as 33 digits in: the
 		// digits before it reach here, unless the last word holds them.
-		putEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
-		putEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-		putEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+		storeEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
+		storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
+		storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
 	}
 	// After every word stored from the left, which it overlaps.
-	putEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
-	putEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-	putEightAt(b, s1-8, last&hi|last>>8&^hi)
+	storeEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
+	storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
+	storeEightAt(b, s1-8, last&hi|last>>8&^hi)
 	pick(b, &scratch, inside != 0)[min(lead+p, longBody-1)] = '.'
 	return int(sign + s1)
 }
 
-// eightBCDASCII returns the eight BCD digits of v, the first in the top
-// nibble, as eightQuads packs eight digits: the first digit in the low
+// ascii8BCDDigits returns the eight BCD digits of v, the first in the top
+// nibble, as ascii8DigitsByTable packs eight digits: the first digit in the low
 // byte. Each step moves the high half of every group to
 // the low half of a group twice as wide and the low half to its high half,
 // which spreads the nibbles to bytes in the order of the characters; '0'
 // in every byte then makes them characters.
-func eightBCDASCII(v uint32) uint64 {
+func ascii8BCDDigits(v uint32) uint64 {
 	x := uint64(v>>16) | uint64(v&0xFFFF)<<32
 	x = x>>8&0x0000_00FF_0000_00FF | x&0x0000_00FF_0000_00FF<<16
 	x = x>>4&0x000F_000F_000F_000F | x&0x000F_000F_000F_000F<<8
 	return x | 0x3030_3030_3030_3030
 }
 
-// pairTab[p] is the two characters of p, below 100, the tens in the low
-// byte: a pair as putEightAt stores it, for the two leading digits of a
+// ascii2DigitTable[p] is the two characters of p, below 100, the tens in the low
+// byte: a pair as storeEightAt stores it, for the two leading digits of a
 // long coefficient and for an exponent. The entries from 100 are never
 // read; they make an index of seven bits a proof. It is a literal, not
 // computed, so that it is data in the binary: the runtime prints with it
 // before any package is initialized. TestPairTab recomputes it.
-var pairTab = [128]uint16{
+var ascii2DigitTable = [128]uint16{
 	0x3030, 0x3130, 0x3230, 0x3330, 0x3430, 0x3530, 0x3630, 0x3730, 0x3830, 0x3930,
 	0x3031, 0x3131, 0x3231, 0x3331, 0x3431, 0x3531, 0x3631, 0x3731, 0x3831, 0x3931,
 	0x3032, 0x3132, 0x3232, 0x3332, 0x3432, 0x3532, 0x3632, 0x3732, 0x3832, 0x3932,
@@ -455,33 +455,33 @@ var pairTab = [128]uint16{
 	0x3039, 0x3139, 0x3239, 0x3339, 0x3439, 0x3539, 0x3639, 0x3739, 0x3839, 0x3939,
 }
 
-// eightQuads returns the eight decimal digits of v, which is below 10^8,
-// packed as eightASCII packs them: v is cut once, into its two halves of
-// four digits, and each half is its four characters by quadTab.
+// ascii8DigitsByTable returns the eight decimal digits of v, which is below 10^8,
+// packed as ascii8DigitsBySWAR packs them: v is cut once, into its two halves of
+// four digits, and each half is its four characters by ascii4DigitTable.
 //
 // The quotient is that of a 32-bit division by a constant: for v below
 // 2^32, v / 10^4 = (v × 3518437209) >> 45, the multiplier the ceiling of
 // 2^45 / 10^4 and the product below 2^64. The halves are below 10^4 for a v
 // below 10^8, which the compiler cannot see: the two bounds checks stand,
-// and are never taken. TestEightQuads checks every value below 10^8
-// against eightASCII, and the table against the digits of each index.
+// and are never taken. TestAscii8DigitsByTable checks every value below 10^8
+// against ascii8DigitsBySWAR, and the table against the digits of each index.
 //
 // A table of pairs of digits, 200 bytes, did this with three quotients and
-// four loads; quadTab is 40 KB and takes one quotient and two loads. See
+// four loads; ascii4DigitTable is 40 KB and takes one quotient and two loads. See
 // "Digit conversion" in the package documentation for what that bought and
 // where it was measured.
-func eightQuads(v uint64) uint64 {
+func ascii8DigitsByTable(v uint64) uint64 {
 	a := v * 3518437209 >> 45
-	return uint64(quadTab[a]) | uint64(quadTab[v-a*10000])<<32
+	return uint64(ascii4DigitTable[a]) | uint64(ascii4DigitTable[v-a*10000])<<32
 }
 
-// loadEightAt returns the word putEightAt stores at d[o:o+8].
+// loadEightAt returns the word storeEightAt stores at d[o:o+8].
 func loadEightAt(d *[longDigits]byte, o uint) uint64 {
 	o &= 63
 	return loadEight(d[o : o+8])
 }
 
-// loadEight returns the first eight bytes of b as putEight stores them:
+// loadEight returns the first eight bytes of b as storeEight stores them:
 // the compiler emits one load.
 func loadEight(b []byte) uint64 {
 	_ = b[7]
@@ -498,23 +498,23 @@ func pick(a, b *[longBody]byte, c bool) *[longBody]byte {
 	return b
 }
 
-// putLane stores w, eight characters, at d[i:i+8].
-func putLane(d *[longDigits]byte, i uint, w uint64) {
+// storeLane stores w, eight characters, at d[i:i+8].
+func storeLane(d *[longDigits]byte, i uint, w uint64) {
 	i &= 63
-	putEight(d[i:i+8], w)
+	storeEight(d[i:i+8], w)
 }
 
-// putEightAt stores w little-endian in b[i:i+8]. The mask changes no
+// storeEightAt stores w little-endian in b[i:i+8]. The mask changes no
 // index of a store inside the result, which is at most 31; it gives the
-// compiler the proof of the slice, and putEight one store.
-func putEightAt(b *[longBody]byte, i uint, w uint64) {
+// compiler the proof of the slice, and storeEight one store.
+func storeEightAt(b *[longBody]byte, i uint, w uint64) {
 	i &= 31
-	putEight(b[i:i+8], w)
+	storeEight(b[i:i+8], w)
 }
 
-// putFourAt and putTwoAt are putEightAt for four bytes and two, at an
+// storeFourAt and storeTwoAt are storeEightAt for four bytes and two, at an
 // index of at most 35 and 39: the exponent, which follows the digits.
-func putFourAt(b *[longBody]byte, i uint, w uint32) {
+func storeFourAt(b *[longBody]byte, i uint, w uint32) {
 	i = min(i, longBody-4)
 	b[i] = byte(w)
 	b[i+1] = byte(w >> 8)
@@ -522,7 +522,7 @@ func putFourAt(b *[longBody]byte, i uint, w uint32) {
 	b[i+3] = byte(w >> 24)
 }
 
-func putTwoAt(b *[longBody]byte, i uint, w uint16) {
+func storeTwoAt(b *[longBody]byte, i uint, w uint16) {
 	i = min(i, longBody-2)
 	b[i] = byte(w)
 	b[i+1] = byte(w >> 8)
