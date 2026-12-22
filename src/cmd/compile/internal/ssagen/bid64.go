@@ -16,8 +16,8 @@ import (
 	"cmd/internal/obj"
 )
 
-// The decimal64 operators on the targets of bidKernelDirect. A decimal64 is
-// one word, so its fast paths are internal/bid's inline fronts written in
+// The decimal64 operators on the targets of ir.SoftwareDecimalFastPaths.
+// A decimal64 is one word, so its fast paths are internal/bid's inline fronts written in
 // SSA: addSameQuantum64, subSameQuantum64 and mulShort64. Each is a few
 // integer instructions and one test, without branches of its own, and the
 // operands it refuses go straight to the kernel's general path with the

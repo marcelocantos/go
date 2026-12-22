@@ -15,7 +15,6 @@ import (
 	"cmd/compile/internal/staticdata"
 	"cmd/compile/internal/types"
 	"cmd/internal/obj"
-	"cmd/internal/sys"
 )
 
 const (
@@ -118,10 +117,10 @@ func (s *state) bidCompareZero64(op ir.Op, x *ssa.Value, zeroOnLeft bool) *ssa.V
 
 // The kernel's general paths, which the compiler calls directly on the
 // targets where it lowers the decimal128 operators to integer fast paths
-// (bidKernelDirect). The runtime's functions for these operators are
-// wrappers there: they pass the same four words on, add the rounding
-// direction, and return what the kernel returns, at the cost of a frame
-// and a second call on every operand pair the fast paths refuse. The UBD
+// (ir.SoftwareDecimalFastPaths). The runtime's functions for these
+// operators are wrappers there: they pass the same four words on, add the
+// rounding direction, and return what the kernel returns, at the cost of a
+// frame and a second call on every operand pair the fast paths refuse. The UBD
 // entries take each decimal128 as internal/bid.UBD128, its two words low
 // first, the order in which it is passed in registers, so the operands go
 // to the kernel where they already are, and the result comes back where
@@ -138,7 +137,7 @@ var (
 )
 
 func initBIDKernelSyms() {
-	if !bidKernelDirect() {
+	if !ir.SoftwareDecimalFastPaths() {
 		return
 	}
 	initBIDKernelSyms64()
@@ -185,16 +184,9 @@ func ubdLevel3() bool { return ubdLevel() == base.DecimalInlineFull }
 
 // ubdLowered reports whether the decimal128 operation on x is lowered as
 // the kernel call, with the fast paths of ubdLevel in front of it: every
-// decimal128 operation on a target bidKernelDirect accepts.
+// decimal128 operation on a target of ir.SoftwareDecimalFastPaths.
 func ubdLowered(x *ssa.Value) bool {
-	return x.Type.Kind() == types.TDECIMAL128 && bidKernelDirect()
-}
-
-// bidKernelDirect reports whether the target takes the decimal128
-// operators' general cases straight to internal/bid: the BID targets with
-// the integer fast paths, where the native encoding is the kernel's.
-func bidKernelDirect() bool {
-	return !ir.DecimalDPD() && (Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64)
+	return x.Type.Kind() == types.TDECIMAL128 && ir.SoftwareDecimalFastPaths()
 }
 
 // ubdEarlyExit is the value val where fast holds, else what slow builds (a

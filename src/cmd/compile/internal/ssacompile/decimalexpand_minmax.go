@@ -23,7 +23,7 @@ func (d *dexp) minMax128(isMax bool, x, y *ssa.Value) *ssa.Value {
 	if ir.DecimalDPD() {
 		return d.dpdMinMax128(isMax, rt, x, y)
 	}
-	if !ubdKernelDirect(d.f) {
+	if !ir.SoftwareDecimalFastPaths() {
 		name := "dmin128"
 		if isMax {
 			name = "dmax128"

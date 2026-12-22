@@ -138,7 +138,7 @@ var dpdArith = map[opAndType]ssaop.Op{
 // are generic ops, expanded by ssacompile's decimal expand pass.
 func (s *state) decimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
 	if !ir.DecimalDPD() {
-		if bidKernelDirect() &&
+		if ir.SoftwareDecimalFastPaths() &&
 			base.Debug.DecimalInline != base.DecimalInlineFull && op != ir.OMIN && op != ir.OMAX {
 			if r := s.bid64BelowFull(op, rt, x, y); r != nil {
 				return r
@@ -147,7 +147,7 @@ func (s *state) decimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 		if rt.IsBoolean() && (Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64) {
 			return s.bidCompare(op, x, y)
 		}
-		if rt.Kind() == types.TDECIMAL64 && bidKernelDirect() {
+		if rt.Kind() == types.TDECIMAL64 && ir.SoftwareDecimalFastPaths() {
 			switch op {
 			case ir.OADD, ir.OSUB:
 				return s.bidAddSub64(op, rt, x, y)

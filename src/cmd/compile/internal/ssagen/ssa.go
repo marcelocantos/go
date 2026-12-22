@@ -5153,7 +5153,7 @@ func softdecimalInit() {
 // softDecimalOp64 calls the kernel or runtime function for the operator op
 // on decimal64 operands. Its result has type rt.
 func (s *state) softDecimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Value {
-	if bidKernelDirect() && !rt.IsBoolean() {
+	if ir.SoftwareDecimalFastPaths() && !rt.IsBoolean() {
 		if res := s.bidKernelOp64(op, rt, x, y); res != nil {
 			return res
 		}

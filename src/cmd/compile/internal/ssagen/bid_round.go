@@ -51,7 +51,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		res := s.rtcall(fn, true, []*types.Type{u64, u64}, kargs...)
 		return s.newValue2(ssaop.OpDecimal128Make, n.Type(), res[0], res[1])
 	}
-	if is64 && bidKernelDirect() && base.Debug.DecimalInline == base.DecimalInlineNone {
+	if is64 && ir.SoftwareDecimalFastPaths() && base.Debug.DecimalInline == base.DecimalInlineNone {
 		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 	}
 	// level2Quantize: quantize at ubdLevel 2 takes the inline paths below
@@ -251,7 +251,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	}
 	s.endBlock().AddEdgeTo(bAfter)
 	s.startBlock(bSlow)
-	if !is64 && bidKernelDirect() {
+	if !is64 && ir.SoftwareDecimalFastPaths() {
 		// The kernel's general path, called directly as the operators'
 		// are (decimal expand's ubdKernelOp128): the typed helper would only convert the
 		// operands and the mode, whose values the public and the kernel

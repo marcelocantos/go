@@ -21,6 +21,24 @@ import (
 // which describe the target internal/bid itself was compiled for.
 func DecimalDPD() bool { return buildcfg.GOARCH == "ppc64le" }
 
+// SoftwareDecimalFastPaths reports whether the target, whose decimals are
+// in software, has the inline integer fast paths: the compiler writes the
+// fast paths of -d=decimalinline at the call site, for decimal64 (XBD) and
+// decimal128 (UBD), and calls internal/bid's kernel entries directly for
+// the rest. On the other software targets a decimal operator is a runtime
+// call, except a comparison with a constant zero. It is false on a target
+// that lowers decimals to hardware instructions (DecimalDPD).
+func SoftwareDecimalFastPaths() bool {
+	if DecimalDPD() {
+		return false
+	}
+	switch buildcfg.GOARCH {
+	case "amd64", "arm64":
+		return true
+	}
+	return false
+}
+
 // DecimalUBD128 reports whether the target stores decimal128 in the UBD
 // layout (internal/bid's ubd.go): every target whose decimal128 is not DPD.
 // UBD's all-bits-clear pattern is +0E+0, so its zero mask is zero.

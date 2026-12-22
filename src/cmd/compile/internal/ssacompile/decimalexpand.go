@@ -6,7 +6,6 @@ package ssacompile
 
 import (
 	"cmd/compile/internal/base"
-	"cmd/compile/internal/ir"
 	"cmd/compile/internal/ssa"
 	"cmd/compile/internal/ssa/block"
 	"cmd/compile/internal/ssa/ssaop"
@@ -86,14 +85,6 @@ func ubdLevel() int { return base.Debug.DecimalInline }
 // ubdLevel3 reports whether ubdLevel is 3: level 2's lowering, with the
 // kernel's first paths promoted inline behind level 2's.
 func ubdLevel3() bool { return ubdLevel() == base.DecimalInlineFull }
-
-// ubdKernelDirect reports whether f's target takes decimal128 operations
-// straight to internal/bid, with the UBD fast paths in front: the BID
-// targets with the integer fast paths, where the native encoding is the
-// kernel's.
-func ubdKernelDirect(f *ssa.Func) bool {
-	return !ir.DecimalDPD() && (f.Config.Arch == "arm64" || f.Config.Arch == "amd64")
-}
 
 // dexp builds the expansion of one generic decimal op, v. Its methods
 // follow ssagen's state, so that code written against one reads the same

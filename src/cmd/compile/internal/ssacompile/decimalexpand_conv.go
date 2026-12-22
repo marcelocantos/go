@@ -44,7 +44,7 @@ func (d *dexp) conv128(op ssaop.Op, x *ssa.Value) *ssa.Value {
 		if r := d.dpdConv128(op, x, rt); r != nil {
 			return r
 		}
-	} else if ubdKernelDirect(d.f) {
+	} else if ir.SoftwareDecimalFastPaths() {
 		if r := d.ubdWidthConv(op, x, rt); r != nil {
 			return r
 		}

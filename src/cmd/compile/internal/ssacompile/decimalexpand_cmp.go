@@ -44,7 +44,7 @@ func (d *dexp) compare128(op dcmp, x, y *ssa.Value) *ssa.Value {
 	// ubdLevel 2, with no call (ubdIsZero128, ubdCompareZeroOrdered).
 	// This also recognizes simple locals initialized to zero, at any
 	// quantum, without assuming anything about loads.
-	direct := ubdKernelDirect(d.f)
+	direct := ir.SoftwareDecimalFastPaths()
 	if !direct || ubdLevel() >= 2 {
 		if ubdConstZero128(x) {
 			return d.ubdCompareZero128(op, y, true)
@@ -135,7 +135,7 @@ func (d *dexp) ubdCompareZero128(op dcmp, x *ssa.Value, zeroOnLeft bool) *ssa.Va
 			op = dcmpGE
 		}
 	}
-	if ubdKernelDirect(d.f) {
+	if ir.SoftwareDecimalFastPaths() {
 		return d.ubdCompareZeroOrdered(op, x)
 	}
 	// UBD: a NaN's top five bits are its tag; the sign is bit 49.

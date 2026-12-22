@@ -29,7 +29,7 @@ func (d *dexp) add128(sub bool, x, y *ssa.Value) *ssa.Value {
 		}
 		return d.dpdArith128(op, x, y)
 	}
-	if !ubdKernelDirect(d.f) {
+	if !ir.SoftwareDecimalFastPaths() {
 		name := "dadd128"
 		if sub {
 			name = "dsub128"

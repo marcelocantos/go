@@ -16,7 +16,8 @@ import (
 )
 
 // The lowering of the decimal64 operators below -d=decimalinline=3, on the
-// targets of bidKernelDirect. decimal128's is in bid.go (ubdLevel).
+// targets of ir.SoftwareDecimalFastPaths. decimal128's is in bid.go
+// (ubdLevel).
 //
 // An operator is expanded wherever it appears, so what it puts at the call
 // site is multiplied by every use in a program. At the compact setting, the

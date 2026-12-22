@@ -21,7 +21,7 @@ func (d *dexp) mul128(x, y *ssa.Value) *ssa.Value {
 	if ir.DecimalDPD() {
 		return d.dpdArith128(ssaop.OpDPDMul128, x, y)
 	}
-	if !ubdKernelDirect(d.f) {
+	if !ir.SoftwareDecimalFastPaths() {
 		return d.softOp128("dmul128", x, y)
 	}
 	if ubdLevel() >= 2 {
@@ -36,7 +36,7 @@ func (d *dexp) div128(x, y *ssa.Value) *ssa.Value {
 	if ir.DecimalDPD() {
 		return d.dpdArith128(ssaop.OpDPDDiv128, x, y)
 	}
-	if !ubdKernelDirect(d.f) {
+	if !ir.SoftwareDecimalFastPaths() {
 		return d.softOp128("ddiv128", x, y)
 	}
 	return d.ubdKernelOp128("ubdDivTTE128", x, y)
