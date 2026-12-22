@@ -41,14 +41,15 @@ import "internal/decimal"
 // as "1.50", and [ParseDecimal] of that string returns the same value and
 // quantum. 'b' ignores the precision, as it does for a float.
 //
-// With 'g' and 'G' and the special precision -1, the result is the canonical
-// string. As for a float, it is in fixed notation unless the exponent of the
-// leading digit is less than -4 or at least 6: 1234567.89 formats as
-// "1.23456789e+06". Each member of a cohort has its own digits, so the
-// notation is chosen by the value and the digits by the coefficient: the
-// coefficient 1000000 with exponent 0 formats as "1.000000e+06", and 1E+6
-// as "1e+06". The quantum above the units digit, which fixed notation can't
-// show, also forces exponential notation: 1E+3 is "1e+03", not "1000".
+// With 'g' and 'G' and the special precision -1, the result is the
+// canonical string. As for a float, it is in nonexponential notation unless
+// the exponent of the leading digit is less than -4 or at least 6:
+// 1234567.89 formats as "1.23456789e+06". Each member of a cohort has its
+// own digits, so the notation is chosen by the value and the digits by the
+// coefficient: the coefficient 1000000 with exponent 0 formats as
+// "1.000000e+06", and 1E+6 as "1e+06". The quantum above the units digit,
+// which nonexponential notation can't show, also forces exponential
+// notation: 1E+3 is "1e+03", not "1000".
 func FormatDecimal(d decimal128, fmt byte, prec, bitSize int) string {
 	if bitSize != 64 && bitSize != 128 {
 		panic("strconv: illegal FormatDecimal bitSize")

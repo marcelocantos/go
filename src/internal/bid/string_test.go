@@ -184,16 +184,16 @@ func TestDecimal8Digits128(t *testing.T) {
 		if got := bid.IsDecimal8Digits128(x); got != want {
 			t.Fatalf("IsDecimal8Digits128(%s) = %t, want %t", hex128(x), got, want)
 		}
-		wantFixed := v.kind == finite && v.coeff.IsUint64() && v.coeff.Uint64() < 100_000_000 && v.exp >= -13 && v.exp <= 0 && bid.IsCanonical128(x)
-		if got := bid.IsFixed8Digits128(x); got != wantFixed {
-			t.Fatalf("IsFixed8Digits128(%s) = %t, want %t", hex128(x), got, wantFixed)
+		wantNonexponential := v.kind == finite && v.coeff.IsUint64() && v.coeff.Uint64() < 100_000_000 && v.exp >= -13 && v.exp <= 0 && bid.IsCanonical128(x)
+		if got := bid.IsNonexponential8Digits128(x); got != wantNonexponential {
+			t.Fatalf("IsNonexponential8Digits128(%s) = %t, want %t", hex128(x), got, wantNonexponential)
 		}
-		if wantFixed {
-			checkFixed8Digits(t, x, v)
+		if wantNonexponential {
+			checkNonexponential8Digits(t, x, v)
 		}
 		if bid.IsCanonical128(x) {
 			checkDPD8Digits(t, x, want, false)
-			checkDPD8Digits(t, x, wantFixed, true)
+			checkDPD8Digits(t, x, wantNonexponential, true)
 		}
 		general := string(bid.Append128(nil, x))
 		if ref := f.formatGo(x); general != ref {
@@ -527,35 +527,36 @@ func TestParseEightDigits(t *testing.T) {
 	t.Logf("%d strings", n)
 }
 
-// checkFixed8Digits checks RenderDecimal8Digits128 and
-// AsciiDecimal8Digits128 on x, a value IsFixed8Digits128 accepts, against
-// the fixed form built from its digits: plain notation with all of them and
-// as many places as the exponent gives, and no byte written after it.
+// checkNonexponential8Digits checks RenderDecimal8Digits128 and
+// AsciiDecimal8Digits128 on x, a value IsNonexponential8Digits128 accepts,
+// against the nonexponential form built from its digits: plain notation
+// with all of them and as many places as the exponent gives, and no byte
+// written after it.
 // checkDPD8Digits checks DPDDecimal8DigitsParts128 on the DPD encoding of
 // the canonical BID x: it accepts x exactly when IsDecimal8Digits128, or
-// with fixed IsFixed8Digits128, does (eightDigits), with the same sign and
-// places, and the DPD forms lay out its coefficient as
-// RenderDecimal8Digits128, AsciiDecimal8Digits128 and AsciiFixed8Digits128
-// lay out x's.
-func checkDPD8Digits(t *testing.T, x bits, eightDigits, fixed bool) {
+// with nonexponential IsNonexponential8Digits128, does (eightDigits), with
+// the same sign and places, and the DPD forms lay out its coefficient as
+// RenderDecimal8Digits128, AsciiDecimal8Digits128 and
+// AsciiNonexponential8Digits128 lay out x's.
+func checkDPD8Digits(t *testing.T, x bits, eightDigits, nonexponential bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
-	sign, frac, c, ok := bid.DPDDecimal8DigitsParts128(dx, fixed)
+	sign, frac, c, ok := bid.DPDDecimal8DigitsParts128(dx, nonexponential)
 	if ok != eightDigits {
-		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) ok = %t, want %t", hex128(dx), fixed, ok, eightDigits)
+		t.Fatalf("DPDDecimal8DigitsParts128(%s, nonexponential %t) ok = %t, want %t", hex128(dx), nonexponential, ok, eightDigits)
 	}
 	if !ok {
 		return
 	}
 	wsign, wfrac := bid.Decimal8DigitsParts128(x)
 	if sign != wsign || frac != wfrac {
-		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) = sign %d, places %d, want %d, %d", hex128(dx), fixed, sign, frac, wsign, wfrac)
+		t.Fatalf("DPDDecimal8DigitsParts128(%s, nonexponential %t) = sign %d, places %d, want %d, %d", hex128(dx), nonexponential, sign, frac, wsign, wfrac)
 	}
 	if frac >= 8 {
-		h, tl, n := bid.DPDAsciiFixed8Digits128(frac, c)
-		wh, wt, wn := bid.AsciiFixed8Digits128(frac, x.Lo)
+		h, tl, n := bid.DPDAsciiNonexponential8Digits128(frac, c)
+		wh, wt, wn := bid.AsciiNonexponential8Digits128(frac, x.Lo)
 		if h != wh || tl != wt || n != wn {
-			t.Fatalf("DPDAsciiFixed8Digits128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, n, wh, wt, wn)
+			t.Fatalf("DPDAsciiNonexponential8Digits128(%d, %#x) = %#x %#x %d, want %#x %#x %d", frac, c, h, tl, n, wh, wt, wn)
 		}
 		return
 	}
@@ -575,7 +576,7 @@ func checkDPD8Digits(t *testing.T, x bits, eightDigits, fixed bool) {
 	}
 }
 
-func checkFixed8Digits(t *testing.T, x bits, v value) {
+func checkNonexponential8Digits(t *testing.T, x bits, v value) {
 	t.Helper()
 	digits := v.coeff.String()
 	p := -v.exp
@@ -595,12 +596,12 @@ func checkFixed8Digits(t *testing.T, x bits, v value) {
 	}
 	sign, frac := bid.Decimal8DigitsParts128(x)
 	if frac >= 8 {
-		// AsciiFixed8Digits128's stores: '-' at 0, the head at sign, the
-		// tail at sign+total-8.
-		head, tail, total := bid.AsciiFixed8Digits128(frac, x.Lo)
+		// AsciiNonexponential8Digits128's stores: '-' at 0, the head at
+		// sign, the tail at sign+total-8.
+		head, tail, total := bid.AsciiNonexponential8Digits128(frac, x.Lo)
 		n := int(sign + total)
 		if n != len(ref) {
-			t.Fatalf("AsciiFixed8Digits128(%s): length %d, want %d (%q)", hex128(x), n, len(ref), ref)
+			t.Fatalf("AsciiNonexponential8Digits128(%s): length %d, want %d (%q)", hex128(x), n, len(ref), ref)
 		}
 		got := make([]byte, n)
 		got[0] = '-'
@@ -611,20 +612,20 @@ func checkFixed8Digits(t *testing.T, x bits, v value) {
 			got[uint(n)-8+k] = byte(tail >> (8 * k))
 		}
 		if string(got) != ref {
-			t.Fatalf("AsciiFixed8Digits128(%s) = %q, want %q", hex128(x), got, ref)
+			t.Fatalf("AsciiNonexponential8Digits128(%s) = %q, want %q", hex128(x), got, ref)
 		}
 		return
 	}
 	n := bid.RenderDecimal8Digits128(&buf, sign, frac, x.Lo)
 	if n < 0 || n > len(buf) || string(buf[:n]) != ref {
-		t.Fatalf("RenderDecimal8Digits128(%s), fixed = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
+		t.Fatalf("RenderDecimal8Digits128(%s), nonexponential = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
 	}
 	for i := n; i < len(buf); i++ {
 		if buf[i] != '#' {
-			t.Fatalf("RenderDecimal8Digits128(%s), fixed, wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
+			t.Fatalf("RenderDecimal8Digits128(%s), nonexponential, wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
 		}
 	}
 	if _, _, total := bid.AsciiDecimal8Digits128(frac, x.Lo); int(sign+total) != n {
-		t.Fatalf("AsciiDecimal8Digits128(%s), fixed: length %d, want %d", hex128(x), sign+total, n)
+		t.Fatalf("AsciiDecimal8Digits128(%s), nonexponential: length %d, want %d", hex128(x), sign+total, n)
 	}
 }

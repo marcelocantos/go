@@ -24,13 +24,14 @@ import (
 // so it means all the digits of the coefficient: 1.50 formats as "1.50", and
 // [parseDecimal] of that string returns the same value and quantum.
 //
-// With 'g' and 'G' and the special precision -1, the result is the canonical
-// string, which println and fmt's %v also write. It follows a float's
-// shortest form: fixed notation unless the exponent of the leading digit is
-// less than -4 or at least 6, and an exponent of at least two digits
-// ("1e-05", "1.5e+06"). Unlike a float it keeps every coefficient digit, and
-// a quantum above the units digit, which fixed notation can't show, forces
-// exponential notation: 1e+03 is not 1000.
+// With 'g' and 'G' and the special precision -1, the result is the
+// canonical string, which println and fmt's %v also write. It follows a
+// float's shortest form: nonexponential notation unless the exponent of the
+// leading digit is less than -4 or at least 6, and an exponent of at least
+// two digits ("1e-05", "1.5e+06"). Unlike a float it keeps every
+// coefficient digit, and a quantum above the units digit, which
+// nonexponential notation can't show, forces exponential notation: 1e+03 is
+// not 1000.
 //
 // The bitSize must be 64 for values from decimal64 or 128 for decimal128.
 //

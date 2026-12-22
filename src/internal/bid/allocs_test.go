@@ -653,15 +653,15 @@ func allocCases() map[string]func() {
 		"Float32From128": eachMode(all128, func(x bid.Uint128, m bid.RoundingDirection) { asF32 += bid.Float32From128(x, m) }),
 
 		// string.go. dst has the spare capacity the contract requires.
-		"Append64":            each(all64, func(x uint64) { asBuf = bid.Append64(buf[:0], x) }),
-		"Append128":           each(all128, func(x bid.Uint128) { asBuf = bid.Append128(buf[:0], x) }),
-		"AppendSci64":         each(all64, func(x uint64) { asBuf = bid.AppendSci64(buf[:0], x) }),
-		"AppendSci128":        each(all128, func(x bid.Uint128) { asBuf = bid.AppendSci128(buf[:0], x) }),
-		"IsDecimal8Digits128": each(all128, func(x bid.Uint128) { asBool = bid.IsDecimal8Digits128(x) }),
-		"IsFixed8Digits128":   each(all128, func(x bid.Uint128) { asBool = bid.IsFixed8Digits128(x) }),
-		"AsciiFixed8Digits128": func() {
+		"Append64":                   each(all64, func(x uint64) { asBuf = bid.Append64(buf[:0], x) }),
+		"Append128":                  each(all128, func(x bid.Uint128) { asBuf = bid.Append128(buf[:0], x) }),
+		"AppendSci64":                each(all64, func(x uint64) { asBuf = bid.AppendSci64(buf[:0], x) }),
+		"AppendSci128":               each(all128, func(x bid.Uint128) { asBuf = bid.AppendSci128(buf[:0], x) }),
+		"IsDecimal8Digits128":        each(all128, func(x bid.Uint128) { asBool = bid.IsDecimal8Digits128(x) }),
+		"IsNonexponential8Digits128": each(all128, func(x bid.Uint128) { asBool = bid.IsNonexponential8Digits128(x) }),
+		"AsciiNonexponential8Digits128": func() {
 			for frac := uint(8); frac <= 13; frac++ {
-				h, t, n := bid.AsciiFixed8Digits128(frac, 12345678)
+				h, t, n := bid.AsciiNonexponential8Digits128(frac, 12345678)
 				asInt = int(h^t) + int(n)
 			}
 		},
@@ -686,12 +686,12 @@ func allocCases() map[string]func() {
 			h, t, n := bid.DPDAsciiDecimal8Digits128(frac, c)
 			asInt = int(h^t) + int(n)
 		}),
-		"DPDAsciiFixed8Digits128": func() {
+		"DPDAsciiNonexponential8Digits128": func() {
 			for frac := uint(8); frac <= 13; frac++ {
 				// 0x1234: the digits 1234 in BCD, where
-				// DPDAsciiFixed8Digits128 takes BCD, and a binary
+				// DPDAsciiNonexponential8Digits128 takes BCD, and a binary
 				// coefficient below 10^8 elsewhere.
-				h, t, n := bid.DPDAsciiFixed8Digits128(frac, 0x1234)
+				h, t, n := bid.DPDAsciiNonexponential8Digits128(frac, 0x1234)
 				asInt = int(h^t) + int(n)
 			}
 		},
@@ -700,9 +700,9 @@ func allocCases() map[string]func() {
 			sign, exp, c := bid.GeneralParts128(x)
 			asInt = bid.RenderDecimalGeneral128(&long128, sign, exp, c)
 		}),
-		"RenderFixedGeneral128": each(longs, func(x bid.Uint128) {
+		"RenderNonexponentialGeneral128": each(longs, func(x bid.Uint128) {
 			sign, exp, c := bid.GeneralParts128(x)
-			asInt = bid.RenderFixedGeneral128(&long128, sign, exp, c)
+			asInt = bid.RenderNonexponentialGeneral128(&long128, sign, exp, c)
 		}),
 		"DPDUnderTenDigits128": each(all128, func(x bid.Uint128) {
 			asBool = bid.DPDUnderTenDigits128(bid.DPDFromBID128(x))
@@ -710,8 +710,8 @@ func allocCases() map[string]func() {
 		"DPDRenderDecimalGeneral128": each(longs, func(x bid.Uint128) {
 			asInt = bid.DPDRenderDecimalGeneral128(&long128, bid.DPDFromBID128(x))
 		}),
-		"DPDRenderFixedGeneral128": each(longs, func(x bid.Uint128) {
-			asInt = bid.DPDRenderFixedGeneral128(&long128, bid.DPDFromBID128(x))
+		"DPDRenderNonexponentialGeneral128": each(longs, func(x bid.Uint128) {
+			asInt = bid.DPDRenderNonexponentialGeneral128(&long128, bid.DPDFromBID128(x))
 		}),
 		"UnpackDigits64": each(all64, func(x uint64) {
 			asKind, asBool, asInt, _ = bid.UnpackDigits64(&digs64, x)

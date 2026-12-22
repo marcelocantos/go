@@ -882,7 +882,7 @@ func benchRowList() benchRows {
 	}
 	var short [bid.Decimal8DigitsLen128]byte
 	rs.add("IsDecimal8Digits", "128", "mixed", "IsDecimal8Digits128", func(b *testing.B) { loop1(b, mixed.x128, bid.IsDecimal8Digits128) })
-	rs.add("IsFixed8Digits", "128", "mixed", "IsFixed8Digits128", func(b *testing.B) { loop1(b, mixed.x128, bid.IsFixed8Digits128) })
+	rs.add("IsNonexponential8Digits", "128", "mixed", "IsNonexponential8Digits128", func(b *testing.B) { loop1(b, mixed.x128, bid.IsNonexponential8Digits128) })
 	rs.add("AsciiDecimal8Digits", "128", "short", "AsciiDecimal8Digits128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int {
 			_, frac := bid.Decimal8DigitsParts128(x)
@@ -890,9 +890,9 @@ func benchRowList() benchRows {
 			return int(h^t) + int(n)
 		})
 	})
-	rs.add("AsciiFixed8Digits", "128", "short", "AsciiFixed8Digits128", func(b *testing.B) {
+	rs.add("AsciiNonexponential8Digits", "128", "short", "AsciiNonexponential8Digits128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int {
-			h, t, n := bid.AsciiFixed8Digits128(8+uint(x.Lo)%6, x.Lo%100_000_000)
+			h, t, n := bid.AsciiNonexponential8Digits128(8+uint(x.Lo)%6, x.Lo%100_000_000)
 			return int(h^t) + int(n)
 		})
 	})
@@ -921,10 +921,10 @@ func benchRowList() benchRows {
 			return int(h^t) + int(n)
 		})
 	})
-	rs.add("DPDAsciiFixed8Digits", "128", "short", "DPDAsciiFixed8Digits128", func(b *testing.B) {
+	rs.add("DPDAsciiNonexponential8Digits", "128", "short", "DPDAsciiNonexponential8Digits128", func(b *testing.B) {
 		loop1(b, dshorts, func(x bits) int {
 			_, _, c, _ := bid.DPDDecimal8DigitsParts128(x, true)
-			h, t, n := bid.DPDAsciiFixed8Digits128(8+uint(x.Lo)%6, c)
+			h, t, n := bid.DPDAsciiNonexponential8Digits128(8+uint(x.Lo)%6, c)
 			return int(h^t) + int(n)
 		})
 	})
@@ -954,10 +954,10 @@ func benchRowList() benchRows {
 			return bid.RenderDecimalGeneral128(&long, sign, exp, c)
 		})
 	})
-	rs.add("RenderFixedGeneral", "128", "long", "RenderFixedGeneral128", func(b *testing.B) {
+	rs.add("RenderNonexponentialGeneral", "128", "long", "RenderNonexponentialGeneral128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int {
 			sign, exp, c := bid.GeneralParts128(x)
-			return bid.RenderFixedGeneral128(&long, sign, exp, c)
+			return bid.RenderNonexponentialGeneral128(&long, sign, exp, c)
 		})
 	})
 	// The same values as DPD encodings, which a DPD target formats from
@@ -974,8 +974,8 @@ func benchRowList() benchRows {
 	rs.add("DPDRenderDecimalGeneral", "128", "long", "DPDRenderDecimalGeneral128", func(b *testing.B) {
 		loop1(b, dlongs, func(x bits) int { return bid.DPDRenderDecimalGeneral128(&long, x) })
 	})
-	rs.add("DPDRenderFixedGeneral", "128", "long", "DPDRenderFixedGeneral128", func(b *testing.B) {
-		loop1(b, dlongs, func(x bits) int { return bid.DPDRenderFixedGeneral128(&long, x) })
+	rs.add("DPDRenderNonexponentialGeneral", "128", "long", "DPDRenderNonexponentialGeneral128", func(b *testing.B) {
+		loop1(b, dlongs, func(x bits) int { return bid.DPDRenderNonexponentialGeneral128(&long, x) })
 	})
 	rs.add("Append", "128", "long", "Append128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int { return len(bid.Append128(lbuf[:0], x)) })

@@ -1119,7 +1119,7 @@ func BenchmarkFormatDecimal64(b *testing.B) {
 		{"Decimal", decimal64(339.7784), 'g', -1},
 		{"Exp", decimal64(-5.09e75), 'g', -1},
 		{"NegExp", decimal64(-5.11e-95), 'g', -1},
-		{"Fixed3", decimal64(3.14159), 'f', 3},
+		{"Nonexponential3", decimal64(3.14159), 'f', 3},
 	}
 	for _, bm := range benchmarks {
 		b.Run(bm.name, func(b *testing.B) {

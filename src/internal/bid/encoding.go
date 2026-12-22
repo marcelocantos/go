@@ -311,11 +311,12 @@ func exp8Digits128(x Uint128) uint64 {
 	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+minExp8Digits)<<ExpShift128, 64-ExpShift128)
 }
 
-// fixedExp128 is exp8Digits128 from fixedMinExp: the exponent of x minus
-// fixedMinExp, or a larger value for anything but a finite first-form x
-// with a one-word coefficient.
-func fixedExp128(x Uint128) uint64 {
-	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+fixedMinExp)<<ExpShift128, 64-ExpShift128)
+// expNonexponential8Digits128 is exp8Digits128 from
+// minExpNonexponential8Digits: the exponent of x minus
+// minExpNonexponential8Digits, or a larger value for anything but a finite
+// first-form x with a one-word coefficient.
+func expNonexponential8Digits128(x Uint128) uint64 {
+	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+minExpNonexponential8Digits)<<ExpShift128, 64-ExpShift128)
 }
 
 // decimal8DigitsParts128 returns the sign of an x on the 8-digit path as 0

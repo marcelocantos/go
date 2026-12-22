@@ -82,7 +82,7 @@ func TestDecimalGeneral128(t *testing.T) {
 				t.Fatalf("RenderDecimalGeneral128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, n, ref)
 			}
 		}
-		checkFixed(t, x, v)
+		checkNonexponentialGeneral(t, x, v)
 		// Append128 with a prefix, at each amount of spare capacity around
 		// what the general path asks for, and the bytes after the result in
 		// use.
@@ -185,21 +185,22 @@ func TestDPDUnderTenDigits128(t *testing.T) {
 }
 
 // checkDPDGeneral checks DPDRenderDecimalGeneral128 and
-// DPDRenderFixedGeneral128 on the DPD encoding of the BID x: when general,
-// which is when x is finite and canonical with ten digits or more, each
-// writes what RenderDecimalGeneral128 and RenderFixedGeneral128 write for
-// x, and no byte after it; otherwise each writes nothing and returns 0.
+// DPDRenderNonexponentialGeneral128 on the DPD encoding of the BID x: when
+// general, which is when x is finite and canonical with ten digits or more,
+// each writes what RenderDecimalGeneral128 and
+// RenderNonexponentialGeneral128 write for x, and no byte after it;
+// otherwise each writes nothing and returns 0.
 func checkDPDGeneral(t *testing.T, x bits, general bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
-	for _, fixed := range []bool{false, true} {
+	for _, nonexponential := range []bool{false, true} {
 		var want string
 		if general {
 			var ref [bid.DecimalGeneralLen128]byte
 			sign, exp, c := bid.GeneralParts128(x)
 			var n int
-			if fixed {
-				n = bid.RenderFixedGeneral128(&ref, sign, exp, c)
+			if nonexponential {
+				n = bid.RenderNonexponentialGeneral128(&ref, sign, exp, c)
 			} else {
 				n = bid.RenderDecimalGeneral128(&ref, sign, exp, c)
 			}
@@ -210,17 +211,17 @@ func checkDPDGeneral(t *testing.T, x bits, general bool) {
 			buf[i] = '#'
 		}
 		var n int
-		if fixed {
-			n = bid.DPDRenderFixedGeneral128(&buf, dx)
+		if nonexponential {
+			n = bid.DPDRenderNonexponentialGeneral128(&buf, dx)
 		} else {
 			n = bid.DPDRenderDecimalGeneral128(&buf, dx)
 		}
 		if n < 0 || n > len(buf) || string(buf[:n]) != want {
-			t.Fatalf("DPDRenderDecimalGeneral128(%s, fixed %t) = %q (n = %d), want %q", hex128(dx), fixed, buf[:max(0, min(n, len(buf)))], n, want)
+			t.Fatalf("DPDRenderDecimalGeneral128(%s, nonexponential %t) = %q (n = %d), want %q", hex128(dx), nonexponential, buf[:max(0, min(n, len(buf)))], n, want)
 		}
 		for i := n; i < len(buf); i++ {
 			if buf[i] != '#' {
-				t.Fatalf("DPDRenderDecimalGeneral128(%s, fixed %t) wrote byte %d, after its %d-byte result", hex128(dx), fixed, i, n)
+				t.Fatalf("DPDRenderDecimalGeneral128(%s, nonexponential %t) wrote byte %d, after its %d-byte result", hex128(dx), nonexponential, i, n)
 			}
 		}
 	}
@@ -340,11 +341,11 @@ func TestDecimalGeneral64(t *testing.T) {
 	t.Logf("%d encodings", count)
 }
 
-// checkFixed checks RenderFixedGeneral128 on x, a value v on the general
-// path, against the fixed form built from its digits: plain notation where
-// the exponent is zero or negative and the leading digit's exponent is -4
-// or more, and nothing written otherwise.
-func checkFixed(t *testing.T, x bits, v value) {
+// checkNonexponentialGeneral checks RenderNonexponentialGeneral128 on x, a
+// value v on the general path, against the nonexponential form built from
+// its digits: plain notation where the exponent is zero or negative and the
+// leading digit's exponent is -4 or more, and nothing written otherwise.
+func checkNonexponentialGeneral(t *testing.T, x bits, v value) {
 	t.Helper()
 	digits := v.coeff.String()
 	n := len(digits)
@@ -367,13 +368,13 @@ func checkFixed(t *testing.T, x bits, v value) {
 		buf[i] = '#'
 	}
 	sign, exp, c := bid.GeneralParts128(x)
-	got := bid.RenderFixedGeneral128(&buf, sign, exp, c)
+	got := bid.RenderNonexponentialGeneral128(&buf, sign, exp, c)
 	if got < 0 || got > len(buf) || string(buf[:got]) != ref {
-		t.Fatalf("RenderFixedGeneral128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(got, len(buf)))], got, ref)
+		t.Fatalf("RenderNonexponentialGeneral128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(got, len(buf)))], got, ref)
 	}
 	for i := got; i < len(buf); i++ {
 		if buf[i] != '#' {
-			t.Fatalf("RenderFixedGeneral128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, got, ref)
+			t.Fatalf("RenderNonexponentialGeneral128(%s) wrote byte %d, after its %d-byte result %q", hex128(x), i, got, ref)
 		}
 	}
 }

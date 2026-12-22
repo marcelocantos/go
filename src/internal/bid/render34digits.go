@@ -83,16 +83,16 @@ func RenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int
 	return renderGeneral128(buf, sign, exp, c, false)
 }
 
-// RenderFixedGeneral128 is RenderDecimalGeneral128 for the fixed form at
-// full precision, strconv's 'f' with a precision of -1: all the digits in
-// plain notation, with no exponent. It writes the form of a value whose
-// exponent is zero or negative and whose leading digit's exponent is -4 or
-// more, and returns its length; for any other value it writes nothing and
-// returns 0, and the caller formats it another way. In the window of
-// RenderDecimalGeneral128's plain notation the two forms are the same;
-// above it, a point after the sixth digit or further on, only
-// RenderFixedGeneral128 writes plain notation.
-func RenderFixedGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128) int {
+// RenderNonexponentialGeneral128 is RenderDecimalGeneral128 for the
+// nonexponential form at full precision, strconv's 'f' with a precision of
+// -1: all the digits in plain notation, with no exponent. It writes the
+// form of a value whose exponent is zero or negative and whose leading
+// digit's exponent is -4 or more, and returns its length; for any other
+// value it writes nothing and returns 0, and the caller formats it another
+// way. In the window of RenderDecimalGeneral128's plain notation the two
+// forms are the same; above it, a point after the sixth digit or further
+// on, only RenderNonexponentialGeneral128 writes plain notation.
+func RenderNonexponentialGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128) int {
 	return renderGeneral128(buf, sign, exp, c, true)
 }
 
@@ -110,10 +110,10 @@ func DPDRenderDecimalGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int 
 	return dpdRenderGeneral128(buf, x, false)
 }
 
-// DPDRenderFixedGeneral128 is RenderFixedGeneral128 for x given as its DPD
-// encoding, as DPDRenderDecimalGeneral128 is RenderDecimalGeneral128: it
-// returns 0 for what either refuses.
-func DPDRenderFixedGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int {
+// DPDRenderNonexponentialGeneral128 is RenderNonexponentialGeneral128 for x
+// given as its DPD encoding, as DPDRenderDecimalGeneral128 is
+// RenderDecimalGeneral128: it returns 0 for what either refuses.
+func DPDRenderNonexponentialGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128) int {
 	if dpdUnderNineDigits128(x) {
 		return 0
 	}
@@ -140,19 +140,19 @@ func DPDUnderTenDigits128(x Uint128) bool {
 }
 
 // dpdRenderGeneral128 is DPDRenderDecimalGeneral128, and
-// DPDRenderFixedGeneral128 when fixed, for an x that dpdUnderNineDigits128
-// refuses. Where decimal128 is not stored as DPD it converts x to UBD and
-// formats that with renderGeneral128, which only its tests do. Where it is
-// (NativeDPD), it is renderGeneral128 with the DPD form of the generator:
-// it decodes the declets to BCD (DFP Decode DPD To BCD) and spreads the BCD
-// digits to ASCII digits, with no division.
+// DPDRenderNonexponentialGeneral128 when nonexponential, for an x that
+// dpdUnderNineDigits128 refuses. Where decimal128 is not stored as DPD it
+// converts x to UBD and formats that with renderGeneral128, which only its
+// tests do. Where it is (NativeDPD), it is renderGeneral128 with the DPD
+// form of the generator: it decodes the declets to BCD (DFP Decode DPD To
+// BCD) and spreads the BCD digits to ASCII digits, with no division.
 //
 // The layout is renderGeneral128's, repeated, not shared: a call between
 // the generator and the layout costs every value on the general path, and
 // one function with both generators takes which one as an argument, which
 // every binary caller pays (2.8% on sixteen digits on arm64) and, on
 // ppc64le, a branch. The tests check that the two give the same characters.
-func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool) int {
+func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, nonexponential bool) int {
 	be := dpdBiasedExp128(x) // negative for an infinity or a NaN
 	if be < 0 {
 		return 0
@@ -160,7 +160,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	sign := uint(x.Hi >> 63)
 	if !NativeDPD {
 		u := UBDFromDPD128(x)
-		return renderGeneral128(buf, sign, be-Bias128, Uint128{Hi: u.Hi & UBDCoeffMaskHi, Lo: u.Lo}, fixed)
+		return renderGeneral128(buf, sign, be-Bias128, Uint128{Hi: u.Hi & UBDCoeffMaskHi, Lo: u.Lo}, nonexponential)
 	}
 	exp, c := be-Bias128, x
 	// allDigitsASCII: the digits of x, from its BCD.
@@ -198,7 +198,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
 	e := exp + n - 1  // the exponent of the leading digit
-	if fixed && (e < canonicalMinExp || exp > 0) {
+	if nonexponential && (e < canonicalMinExp || exp > 0) {
 		return 0
 	}
 	// Everything after the sign is laid out from the start of b, in which
@@ -207,7 +207,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	b := (*[generalBodyLen]byte)(buf[sign&1:])
 	var scratch [generalBodyLen]byte
 
-	if !fixed && (e < canonicalMinExp || e >= canonicalMaxExp || exp > 0) {
+	if !nonexponential && (e < canonicalMinExp || e >= canonicalMaxExp || exp > 0) {
 		// d.ddd…e±dd: the first digit and the point, the rest from
 		// the right, and the exponent: "e", a sign and two digits or
 		// more.
@@ -246,7 +246,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	}
 
 	// Plain notation: exp is zero or negative and e from -4 to 5, or to
-	// 33 in the fixed form. Each condition is a sign bit.
+	// 33 in the nonexponential form. Each condition is a sign bit.
 	below := uint(e) >> intSign             // below one: a lead
 	inside := uint(exp) >> intSign &^ below // the point within the digits
 	p := uint(e+1) & -inside
@@ -262,8 +262,8 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	storeEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
 	if wide {
 		storeEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
-		// The fixed form puts the point as far as 33 digits in: the
-		// digits before it reach here, unless the last word holds them.
+		// The nonexponential form puts the point as far as 33 digits in:
+		// the digits before it reach here, unless the last word holds them.
 		storeEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
 		storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
 		storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
@@ -276,8 +276,8 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	return int(sign + s1)
 }
 
-// renderGeneral128 is RenderDecimalGeneral128, and RenderFixedGeneral128
-// when fixed.
+// renderGeneral128 is RenderDecimalGeneral128, and
+// RenderNonexponentialGeneral128 when nonexponential.
 //
 // It is in two parts. The first, allDigitsASCII, generates the digits of
 // the coefficient: it writes them to d as five lanes of eight ASCII digits,
@@ -293,7 +293,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 // The generator is written in place, not called: on arm64 a call to it cost
 // the values on the general path 2 to 10% (amount11, eleven digits, 9.6%),
 // and taking wide from n rather than from the coefficient 1.3% more.
-func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128, fixed bool) int {
+func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uint128, nonexponential bool) int {
 	// allDigitsASCII: the digits of the binary coefficient c.
 	const (
 		e8  = 100_000_000
@@ -352,7 +352,7 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
 	e := exp + n - 1  // the exponent of the leading digit
-	if fixed && (e < canonicalMinExp || exp > 0) {
+	if nonexponential && (e < canonicalMinExp || exp > 0) {
 		return 0
 	}
 	// Everything after the sign is laid out from the start of b, in which
@@ -361,7 +361,7 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	b := (*[generalBodyLen]byte)(buf[sign&1:])
 	var scratch [generalBodyLen]byte
 
-	if !fixed && (e < canonicalMinExp || e >= canonicalMaxExp || exp > 0) {
+	if !nonexponential && (e < canonicalMinExp || e >= canonicalMaxExp || exp > 0) {
 		// d.ddd…e±dd: the first digit and the point, the rest from
 		// the right, and the exponent: "e", a sign and two digits or
 		// more.
@@ -400,7 +400,7 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	}
 
 	// Plain notation: exp is zero or negative and e from -4 to 5, or to
-	// 33 in the fixed form. Each condition is a sign bit.
+	// 33 in the nonexponential form. Each condition is a sign bit.
 	below := uint(e) >> intSign             // below one: a lead
 	inside := uint(exp) >> intSign &^ below // the point within the digits
 	p := uint(e+1) & -inside
@@ -416,8 +416,8 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	storeEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
 	if wide {
 		storeEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
-		// The fixed form puts the point as far as 33 digits in: the
-		// digits before it reach here, unless the last word holds them.
+		// The nonexponential form puts the point as far as 33 digits in:
+		// the digits before it reach here, unless the last word holds them.
 		storeEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
 		storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
 		storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))

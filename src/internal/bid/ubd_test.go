@@ -529,9 +529,9 @@ func TestUBDAppend(t *testing.T) {
 	}
 }
 
-// TestUBDIsFixed8Digits checks UBDIsFixed8Digits128 and
+// TestUBDIsNonexponential8Digits checks UBDIsNonexponential8Digits128 and
 // UBDIsDecimal8Digits128 against the BID functions on the same values.
-func TestUBDIsFixed8Digits(t *testing.T) {
+func TestUBDIsNonexponential8Digits(t *testing.T) {
 	xs := ubdPool128(t)
 	r := rand.New(rand.NewPCG(133, 134))
 	for range 200_000 {
@@ -540,8 +540,8 @@ func TestUBDIsFixed8Digits(t *testing.T) {
 	for _, x := range xs {
 		b := bid.BIDFromUBD128(x)
 		u := bid.UBD128{Lo: x.Lo, Hi: x.Hi}
-		if got, want := bid.UBDIsFixed8Digits128(u), bid.IsFixed8Digits128(b); got != want {
-			t.Fatalf("UBDIsFixed8Digits128(%#x) = %t, want %t", x, got, want)
+		if got, want := bid.UBDIsNonexponential8Digits128(u), bid.IsNonexponential8Digits128(b); got != want {
+			t.Fatalf("UBDIsNonexponential8Digits128(%#x) = %t, want %t", x, got, want)
 		}
 		if got, want := bid.UBDIsDecimal8Digits128(u), bid.IsDecimal8Digits128(b); got != want {
 			t.Fatalf("UBDIsDecimal8Digits128(%#x) = %t, want %t", x, got, want)

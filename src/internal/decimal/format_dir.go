@@ -31,7 +31,7 @@ func AppendDecimalDir(dst []byte, d decimal128, fmt byte, prec, bitSize int, rd 
 	}
 	switch fmt {
 	case 'f':
-		if q, ok := quantizeFixedDir(d, prec, rd); ok {
+		if q, ok := quantizeNonexponentialDir(d, prec, rd); ok {
 			return AppendDecimal(dst, q, 'f', -1, bitSize)
 		}
 		return appendRoundedDir(dst, d, 'f', prec, rd)
@@ -42,8 +42,9 @@ func AppendDecimalDir(dst []byte, d decimal128, fmt byte, prec, bitSize int, rd 
 	return AppendDecimal(dst, d, fmt, prec, bitSize)
 }
 
-// quantizeFixedDir is quantizeFixed rounded in direction rd.
-func quantizeFixedDir(d decimal128, prec int, rd RoundingDirection) (decimal128, bool) {
+// quantizeNonexponentialDir is quantizeNonexponential rounded in
+// direction rd.
+func quantizeNonexponentialDir(d decimal128, prec int, rd RoundingDirection) (decimal128, bool) {
 	if prec > -bid.MinExp128 {
 		return d, false // 10^-prec is not a decimal128; d has fewer places
 	}

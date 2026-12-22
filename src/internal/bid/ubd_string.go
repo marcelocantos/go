@@ -24,11 +24,12 @@ func UBDIsDecimal8Digits128(x UBD128) bool {
 	return k <= -minExp8Digits && x.Lo < coeffLimit8Digits[k]
 }
 
-// UBDIsFixed8Digits128 is IsFixed8Digits128 on UBD: UBDIsDecimal8Digits128
-// without the bound on the magnitude, from an exponent of -7.
-func UBDIsFixed8Digits128(x UBD128) bool {
-	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-fixedMinExp)<<UBDExpShift, 64-UBDExpShift)
-	return k <= -fixedMinExp && x.Lo < coeffBound8Digits
+// UBDIsNonexponential8Digits128 is IsNonexponential8Digits128 on UBD:
+// UBDIsDecimal8Digits128 without the bound on the magnitude, from an
+// exponent of -7.
+func UBDIsNonexponential8Digits128(x UBD128) bool {
+	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-minExpNonexponential8Digits)<<UBDExpShift, 64-UBDExpShift)
+	return k <= -minExpNonexponential8Digits && x.Lo < coeffBound8Digits
 }
 
 // UBDIsDecimalGeneral128 is IsDecimalGeneral128 on UBD: finite with a

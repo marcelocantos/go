@@ -33,23 +33,25 @@ import (
 // so it means all the digits of the coefficient: 1.50 formats as "1.50", and
 // [parseDecimal] of that string returns the same value and quantum.
 //
-// With 'g' and 'G' and the special precision -1, the result is the canonical
-// string, which println and fmt's %v also write. It follows a float's
-// shortest form: fixed notation unless the exponent of the leading digit is
-// less than -4 or at least 6, and an exponent of at least two digits
-// ("1e-05", "1.5e+06"). Unlike a float it keeps every coefficient digit, and
-// a quantum above the units digit, which fixed notation can't show, forces
-// exponential notation: 1e+03 is not 1000.
+// With 'g' and 'G' and the special precision -1, the result is the
+// canonical string, which println and fmt's %v also write. It follows a
+// float's shortest form: nonexponential notation unless the exponent of the
+// leading digit is less than -4 or at least 6, and an exponent of at least
+// two digits ("1e-05", "1.5e+06"). Unlike a float it keeps every
+// coefficient digit, and a quantum above the units digit, which
+// nonexponential notation can't show, forces exponential notation: 1e+03 is
+// not 1000.
 //
 // The bitSize must be 64 for values from decimal64 or 128 for decimal128.
 func FormatDecimal(d decimal128, fmt byte, prec, bitSize int) string {
 	if prec >= 0 && fmt == 'f' {
-		if q, ok := quantizeFixed(d, prec); ok {
+		if q, ok := quantizeNonexponential(d, prec); ok {
 			d, prec = q, -1
 		}
 	}
-	// The canonical form fits on the stack. Explicit fixed-point formats
-	// and large precisions may grow past this buffer through append.
+	// The canonical form fits on the stack. The nonexponential form ('f'),
+	// whose length grows with the magnitude, and large precisions may grow
+	// past this buffer through append.
 	var buf [bid.MaxLen128]byte
 	switch fmt {
 	case 'e', 'E', 'f', 'g', 'G':
@@ -79,7 +81,7 @@ func FormatDecimal(d decimal128, fmt byte, prec, bitSize int) string {
 			}
 		}
 		x := decimalWords(d)
-		if fmt != 'e' && fmt != 'E' && (isDecimal8Digits(x) || fmt == 'f' && isFixed8Digits(x)) {
+		if fmt != 'e' && fmt != 'E' && (isDecimal8Digits(x) || fmt == 'f' && isNonexponential8Digits(x)) {
 			sign, frac := decimal8DigitsParts(x)
 			return stringifyDecimal8Digits(sign, frac, x.Lo, false)
 		}
@@ -98,14 +100,14 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 
 	if bid.NativeDPD && prec >= 0 {
 		// Where decimal128 is stored as DPD, a precision is laid out with
-		// no conversion to UBD, as FormatDecimal does it: 'f' is the fixed
-		// form at full precision of the value quantized, which the BCD
-		// paths below lay out, and 'e' and 'g' round and take their digits
-		// in DPD (appendRounded). Elsewhere appendFixed128 does 'f' after
-		// the 8-digit path.
+		// no conversion to UBD, as FormatDecimal does it: 'f' is the
+		// nonexponential form at full precision of the value quantized,
+		// which the BCD paths below lay out, and 'e' and 'g' round and take
+		// their digits in DPD (appendRounded). Elsewhere
+		// appendNonexponential128 does 'f' after the 8-digit path.
 		switch fmt {
 		case 'f':
-			if q, ok := quantizeFixed(d, prec); ok {
+			if q, ok := quantizeNonexponential(d, prec); ok {
 				d, prec = q, -1
 			}
 		case 'e', 'E', 'g', 'G':
@@ -123,7 +125,7 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 				if sign, frac, c, ok := bid.DPDDecimal8DigitsParts128(x, fmt == 'f'); ok {
 					out := (*[bid.Decimal8DigitsLen128]byte)(dst[i : i+bid.Decimal8DigitsLen128])
 					if frac >= 8 {
-						head, tail, total := bid.DPDAsciiFixed8Digits128(frac, c)
+						head, tail, total := bid.DPDAsciiNonexponential8Digits128(frac, c)
 						p := unsafe.Pointer(out)
 						*(*byte)(p) = '-'
 						put8(p, sign, head)
@@ -174,17 +176,17 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 	// around a point in every notation that keeps all the digits, which is
 	// each verb but 'e' and 'E' at precision -1. The kernel lays those out
 	// in registers and stores them straight into dst, exactly the bytes
-	// appended. The fixed form ('f') also takes them at a magnitude of 10^6
-	// or more, which it writes in plain notation and the canonical form
-	// does not.
-	if i := len(dst); (isDecimal8Digits(x) || fmt == 'f' && isFixed8Digits(x)) && prec < 0 && fmt != 'e' && fmt != 'E' && cap(dst)-i >= bid.Decimal8DigitsLen128 {
+	// appended. The nonexponential form ('f') also takes them at a
+	// magnitude of 10^6 or more, which it writes in plain notation and the
+	// canonical form does not.
+	if i := len(dst); (isDecimal8Digits(x) || fmt == 'f' && isNonexponential8Digits(x)) && prec < 0 && fmt != 'e' && fmt != 'E' && cap(dst)-i >= bid.Decimal8DigitsLen128 {
 		sign, frac := decimal8DigitsParts(x)
 		out := (*[bid.Decimal8DigitsLen128]byte)(dst[i : i+bid.Decimal8DigitsLen128])
 		if frac >= 8 {
-			// The fixed form below one at 8 to 13 places
-			// (AsciiFixed8Digits128): '-' first, then the head and the
-			// tail, inside the result.
-			head, tail, total := bid.AsciiFixed8Digits128(frac, x.Lo)
+			// The nonexponential form below one at 8 to 13 places
+			// (AsciiNonexponential8Digits128): '-' first, then the head and
+			// the tail, inside the result.
+			head, tail, total := bid.AsciiNonexponential8Digits128(frac, x.Lo)
 			p := unsafe.Pointer(out)
 			*(*byte)(p) = '-'
 			put8(p, sign, head)
@@ -195,7 +197,7 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 	}
 	if prec >= 0 {
 		if fmt == 'f' {
-			return appendFixed128(dst, d, prec)
+			return appendNonexponential128(dst, d, prec)
 		}
 		return appendRounded(dst, d, fmt, prec)
 	}
@@ -204,17 +206,17 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 
 // appendDecimal8Digits is a copy of appendDecimal's 8-digit path, for the
 // words x of a value on that path with room for bid.Decimal8DigitsLen128
-// bytes in dst, for appendFixed128. appendDecimal keeps its own inline: as
-// a call it costs the 8-digit path about 7% on arm64.
+// bytes in dst, for appendNonexponential128. appendDecimal keeps its own
+// inline: as a call it costs the 8-digit path about 7% on arm64.
 func appendDecimal8Digits(dst []byte, x bid.Uint128) []byte {
 	i := len(dst)
 	sign, frac := decimal8DigitsParts(x)
 	out := (*[bid.Decimal8DigitsLen128]byte)(dst[i : i+bid.Decimal8DigitsLen128])
 	if frac >= 8 {
-		// The fixed form below one at 8 to 13 places
-		// (AsciiFixed8Digits128): '-' first, then the head and the tail,
-		// inside the result.
-		head, tail, total := bid.AsciiFixed8Digits128(frac, x.Lo)
+		// The nonexponential form below one at 8 to 13 places
+		// (AsciiNonexponential8Digits128): '-' first, then the head and the
+		// tail, inside the result.
+		head, tail, total := bid.AsciiNonexponential8Digits128(frac, x.Lo)
 		p := unsafe.Pointer(out)
 		*(*byte)(p) = '-'
 		put8(p, sign, head)
@@ -224,15 +226,16 @@ func appendDecimal8Digits(dst []byte, x bid.Uint128) []byte {
 	return dst[:i+bid.RenderDecimal8Digits128(out, sign, frac, x.Lo)]
 }
 
-// appendFixed128 is appendDecimal for 'f' at a precision of 0 or more, a
-// call of its own at the end of appendDecimal so that the full-precision
-// path, which nearly every call takes, neither tests for it nor keeps
-// anything across it. The value is quantized to 10^-prec, rounded ties to
-// even, and laid out at full precision, which has exactly prec places.
-func appendFixed128(dst []byte, d decimal128, prec int) []byte {
-	if q, ok := quantizeFixed(d, prec); ok {
+// appendNonexponential128 is appendDecimal for 'f' at a precision of 0 or
+// more, a call of its own at the end of appendDecimal so that the
+// full-precision path, which nearly every call takes, neither tests for it
+// nor keeps anything across it. The value is quantized to 10^-prec, rounded
+// ties to even, and laid out at full precision, which has exactly prec
+// places.
+func appendNonexponential128(dst []byte, d decimal128, prec int) []byte {
+	if q, ok := quantizeNonexponential(d, prec); ok {
 		x := decimalWords(q)
-		if (isDecimal8Digits(x) || isFixed8Digits(x)) && cap(dst)-len(dst) >= bid.Decimal8DigitsLen128 {
+		if (isDecimal8Digits(x) || isNonexponential8Digits(x)) && cap(dst)-len(dst) >= bid.Decimal8DigitsLen128 {
 			return appendDecimal8Digits(dst, x)
 		}
 		return appendDecimalRest(dst, x, 'f')
@@ -240,12 +243,12 @@ func appendFixed128(dst []byte, d decimal128, prec int) []byte {
 	return appendRounded(dst, d, 'f', prec)
 }
 
-// quantizeFixed returns d quantized to 10^-prec, rounded ties to even, and
-// true. For a d that cannot have that quantum (an infinity, a NaN, or one
-// whose coefficient would need more than 34 digits for it) it returns
-// false: those need no rounding, only zeros after the digits, which the
-// general fixed form appends.
-func quantizeFixed(d decimal128, prec int) (decimal128, bool) {
+// quantizeNonexponential returns d quantized to 10^-prec, rounded ties to
+// even, and true. For a d that cannot have that quantum (an infinity, a
+// NaN, or one whose coefficient would need more than 34 digits for it) it
+// returns false: those need no rounding, only zeros after the digits, which
+// the general nonexponential form appends.
+func quantizeNonexponential(d decimal128, prec int) (decimal128, bool) {
 	if prec > -bid.MinExp128 {
 		return d, false // 10^-prec is not a decimal128; d has fewer places
 	}
@@ -270,14 +273,15 @@ func quantum(exp int) decimal128 {
 // precision, for a format of 'e', 'E', 'f', 'g' or 'G' and the words x;
 // appendRounded lays out a precision of 0 or more.
 func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
-	// A coefficient of nine digits or more, in the canonical form ('g')
-	// or the fixed form ('f') at full precision: the kernel converts the
-	// digits eight at a time and stores the whole form in place, exactly
-	// the bytes appended. The fixed form is written there only in plain
-	// notation down to 0.0001, with no zeros after the digits; the kernel
-	// writes nothing for any other value, which goes on below. It asks
-	// for the room of the longest form, which FormatDecimal's buffer and
-	// fmt's have; with less it lays the form out in a buffer of its own.
+	// A coefficient of nine digits or more, in the canonical form ('g') or
+	// the nonexponential form ('f') at full precision: the kernel converts
+	// the digits eight at a time and stores the whole form in place,
+	// exactly the bytes appended. The nonexponential form is written there
+	// only in plain notation down to 0.0001, with no zeros after the
+	// digits; the kernel writes nothing for any other value, which goes on
+	// below. It asks for the room of the longest form, which
+	// FormatDecimal's buffer and fmt's have; with less it lays the form out
+	// in a buffer of its own.
 	if (fmt == 'g' || fmt == 'f') && isDecimalGeneral(x) {
 		sign, exp, c := generalParts(x)
 		if i := len(dst); cap(dst)-i >= bid.DecimalGeneralLen128 {
@@ -285,7 +289,7 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 			if fmt == 'g' {
 				return dst[:i+bid.RenderDecimalGeneral128(out, sign, exp, c)]
 			}
-			if n := bid.RenderFixedGeneral128(out, sign, exp, c); n > 0 {
+			if n := bid.RenderNonexponentialGeneral128(out, sign, exp, c); n > 0 {
 				return dst[:i+n]
 			}
 		} else {
@@ -293,7 +297,7 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 			if fmt == 'g' {
 				return append(dst, buf[:bid.RenderDecimalGeneral128(&buf, sign, exp, c)]...)
 			}
-			if n := bid.RenderFixedGeneral128(&buf, sign, exp, c); n > 0 {
+			if n := bid.RenderNonexponentialGeneral128(&buf, sign, exp, c); n > 0 {
 				return append(dst, buf[:n]...)
 			}
 		}
@@ -328,7 +332,7 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 		if n == 0 {
 			exp = min(exp, 0)
 		}
-		return appendFixed(dst, digits, exp, -1)
+		return appendNonexponential(dst, digits, exp, -1)
 	}
 	e := exp + len(digits) - 1
 	if e < canonicalMinExp || e >= canonicalMaxExp || exp > 0 {
@@ -341,9 +345,10 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 	if exp == 0 {
 		return append(dst, digits...)
 	}
-	// The canonical fixed form neither rounds nor pads when the point is
-	// inside the coefficient. Reserve the whole result once, then place
-	// the two digit spans without the general formatter's append checks.
+	// The canonical nonexponential form neither rounds nor pads when the
+	// point is inside the coefficient. Reserve the whole result once, then
+	// place the two digit spans without the general formatter's append
+	// checks.
 	point := len(digits) + exp
 	if point > 0 && cap(dst)-len(dst) >= len(digits)+1 {
 		start := len(dst)
@@ -367,7 +372,7 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 		}
 		return dst
 	}
-	return appendFixed(dst, digits, exp, -1)
+	return appendNonexponential(dst, digits, exp, -1)
 }
 
 // appendRounded is appendDecimalRest at a precision of 0 or more: the
@@ -409,15 +414,16 @@ func decimalDigits(buf *[bid.Precision128]byte, d decimal128) (kind bid.Kind, ne
 // decimal128 (dpdWords), for fmt, 'g' or 'f', at full precision where
 // decimal128 is stored as DPD (bid.NativeDPD), with no conversion to UBD,
 // and returns its length: the values on the general path, of nine digits or
-// more, as bid.DPDRenderDecimalGeneral128 and bid.DPDRenderFixedGeneral128
-// take them. For any other x it writes nothing and returns 0, and the
-// caller formats it from its UBD words. The callers format the values on
-// the 8-digit path first, inline, most of what is formatted.
+// more, as bid.DPDRenderDecimalGeneral128 and
+// bid.DPDRenderNonexponentialGeneral128 take them. For any other x it
+// writes nothing and returns 0, and the caller formats it from its UBD
+// words. The callers format the values on the 8-digit path first, inline,
+// most of what is formatted.
 func dpdRenderDecimalGeneral(out *[bid.DecimalGeneralLen128]byte, x bid.Uint128, fmt byte) int {
 	if fmt == 'g' {
 		return bid.DPDRenderDecimalGeneral128(out, x)
 	}
-	return bid.DPDRenderFixedGeneral128(out, x)
+	return bid.DPDRenderNonexponentialGeneral128(out, x)
 }
 
 // decimalWords returns the UBD words of d, the encoding the kernel formats
@@ -443,10 +449,10 @@ func decimal8DigitsParts(x bid.Uint128) (sign, frac uint) {
 	return uint(x.Hi >> bid.UBDSignShift & 1), uint(-(int64(x.Hi) >> bid.UBDExpShift))
 }
 
-// isFixed8Digits reports whether x takes the 8-digit path in the fixed
-// form: what isDecimal8Digits accepts, at any magnitude.
-func isFixed8Digits(x bid.Uint128) bool {
-	return bid.UBDIsFixed8Digits128(fmtUBD(x))
+// isNonexponential8Digits reports whether x takes the 8-digit path in the
+// nonexponential form: what isDecimal8Digits accepts, at any magnitude.
+func isNonexponential8Digits(x bid.Uint128) bool {
+	return bid.UBDIsNonexponential8Digits128(fmtUBD(x))
 }
 
 func isDecimalGeneral(x bid.Uint128) bool {
@@ -678,7 +684,7 @@ func formatDigits(dst []byte, neg bool, exp int, digits []byte, format byte, pre
 	case 'e', 'E':
 		return appendExp(dst, digits, exp, format, prec)
 	case 'f':
-		return appendFixed(dst, digits, exp, prec)
+		return appendNonexponential(dst, digits, exp, prec)
 	}
 
 	// 'g' uses 'e' for large/small exponents, 'f' otherwise, and shows no
@@ -699,15 +705,15 @@ func formatDigits(dst []byte, neg bool, exp int, digits []byte, format byte, pre
 	}
 	digits = digits[:ndigits]
 	if e >= -4 && e < p {
-		return appendFixed(dst, digits, exp, max(-exp, 0))
+		return appendNonexponential(dst, digits, exp, max(-exp, 0))
 	}
 	return appendExp(dst, digits, exp, ef, ndigits-1)
 }
 
-// appendFixed formats in fixed-point notation. If prec is not negative the
-// digits have at most prec places after the point; fewer are padded with
-// zeros.
-func appendFixed(dst []byte, digits []byte, exp int, prec int) []byte {
+// appendNonexponential formats in nonexponential notation. If prec is not
+// negative the digits have at most prec places after the point; fewer are
+// padded with zeros.
+func appendNonexponential(dst []byte, digits []byte, exp int, prec int) []byte {
 	ndigits := len(digits)
 	// intPart = ndigits + exp (digits before the decimal point)
 	intPart := ndigits + exp
@@ -815,14 +821,14 @@ func appendExp(dst []byte, digits []byte, exp int, format byte, prec int) []byte
 // gives it, and the DPD forms lay it out.
 func stringifyDecimal8Digits(sign, frac uint, c uint64, isDPD bool) string {
 	if frac >= 8 {
-		// The fixed form below one at 8 to 13 places, ten to fifteen
-		// bytes: the whole head and the whole tail, overlapping.
+		// The nonexponential form below one at 8 to 13 places, ten to
+		// fifteen bytes: the whole head and the whole tail, overlapping.
 		var head, tail uint64
 		var total uint
 		if bid.NativeDPD && isDPD {
-			head, tail, total = bid.DPDAsciiFixed8Digits128(frac, c)
+			head, tail, total = bid.DPDAsciiNonexponential8Digits128(frac, c)
 		} else {
-			head, tail, total = bid.AsciiFixed8Digits128(frac, c)
+			head, tail, total = bid.AsciiNonexponential8Digits128(frac, c)
 		}
 		n := sign + total
 		b := bytealg.MakeNoZero(int(n))
