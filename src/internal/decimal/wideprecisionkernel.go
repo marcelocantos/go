@@ -284,10 +284,10 @@ func wideRound(bn int, v wideFloat, safe int) (result, bool) {
 }
 
 // wideDecided is the end of the kernels' two tries: 12 words decide every
-// result.
+// result. Should they not, the result is a NaN, as decimal128-c's is.
 func wideDecided(r result, ok bool) result {
 	if !ok {
-		panic("decimal: 12 words did not round a result")
+		return resNaN()
 	}
 	return r
 }
