@@ -94,7 +94,7 @@ func InitConfig(config *ssa.Config) {
 	softdecimalInit()
 	if Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64 {
 		// The standard library uses decimals even with the experiment off.
-		initBIDPowerTables()
+		initPow10tab64()
 	}
 
 	// Generate a few pointer types that are uncommon in the frontend but common in the backend.
@@ -8521,12 +8521,9 @@ func (e *ssafn) Syslook(name string) *obj.LSym {
 		return ir.Syms.CgoCheckMemmove
 	case "cgoCheckPtrWrite":
 		return ir.Syms.CgoCheckPtrWrite
-	case "decimalWordPowers":
-		// 10^0 to 10^19, one uint64 each (decimal expand).
-		return bidComparePowers
-	case "decimalAddPowers":
-		// 10^0 to 10^14, one uint64 each (decimal expand).
-		return ubdAddPowers
+	case "pow10tab64":
+		// internal/bid's 10^0 to 10^19, one uint64 each (decimal expand).
+		return pow10tab64
 	}
 	if sym := decimalExpandSyms[name]; sym != nil {
 		return sym

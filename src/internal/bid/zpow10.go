@@ -12,6 +12,9 @@ package bid
 // the package usable from the runtime.
 
 // pow10tab64[k] is 10^k, for k in [0, 19].
+//
+// The compiler's inline decimal fast paths load from it by its linker
+// name, internal/bid.pow10tab64: keep its name, type and contents.
 var pow10tab64 = [20]uint64{
 	1,
 	10,

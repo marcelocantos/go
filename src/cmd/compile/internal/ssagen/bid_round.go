@@ -194,7 +194,7 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		up := s.newValue2(ssaop.OpSub64, u64, xe, ye)
 		guard(s.newValue2(ssaop.OpLeq64U, boolT, up, s.constInt64(u64, bidMaxWordPower)))
 		ptrT := types.NewPtr(u64)
-		table := s.newValue1A(ssaop.OpAddr, ptrT, bidComparePowers, s.sb)
+		table := s.newValue1A(ssaop.OpAddr, ptrT, pow10tab64, s.sb)
 		power := s.rawLoad(u64, s.newValue2(ssaop.OpAddPtr, ptrT, table, s.newValue2(ssaop.OpMul64, u64, up, s.constInt64(u64, bidWordBytes))))
 		product := s.newValue2(ssaop.OpMul64uhilo, types.NewTuple(u64, u64), coeff, power)
 		guard(s.newValue2(ssaop.OpEq64, boolT, s.newValue1(ssaop.OpSelect0, u64, product), zero))
@@ -205,11 +205,11 @@ func (s *state) bidRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	gap := s.newValue2(ssaop.OpSub64, u64, ye, xe)
 	const maxShift = bidMaxWordPower // 10^19 is the largest power of ten fitting uint64.
 	guard(s.newValue2(ssaop.OpLeq64U, boolT, s.newValue2(ssaop.OpSub64, u64, gap, one), s.constInt64(u64, maxShift-1)))
-	// Immutable content-addressed data, as in the exact addition lowering.
+	// The guard proves the load from pow10tab64 is in bounds.
 	const wordBytes = bidWordBytes
 	ptrT := types.NewPtr(u64)
-	table := s.newValue1A(ssaop.OpAddr, ptrT, bidRoundPowers, s.sb)
-	index := s.newValue2(ssaop.OpMul64, u64, s.newValue2(ssaop.OpSub64, u64, gap, one), s.constInt64(u64, wordBytes))
+	table := s.newValue1A(ssaop.OpAddr, ptrT, pow10tab64, s.sb)
+	index := s.newValue2(ssaop.OpMul64, u64, gap, s.constInt64(u64, wordBytes))
 	divisor := s.rawLoad(u64, s.newValue2(ssaop.OpAddPtr, ptrT, table, index))
 	q := s.newValue2(ssaop.OpDiv64u, u64, coeff, divisor)
 	r := s.newValue2(ssaop.OpSub64, u64, coeff, s.newValue2(ssaop.OpMul64, u64, q, divisor))

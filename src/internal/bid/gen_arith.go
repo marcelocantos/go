@@ -80,7 +80,12 @@ package bid
 		for p := big.NewInt(1); p.Cmp(limit) < 0; p = new(big.Int).Mul(p, big.NewInt(10)) {
 			vals = append(vals, p)
 		}
-		fmt.Fprintf(&sb, "\n// %s[k] is 10^k, for k in [0, %d].\nvar %s = [%d]%s{\n", name, len(vals)-1, name, len(vals), typ)
+		fmt.Fprintf(&sb, "\n// %s[k] is 10^k, for k in [0, %d].\n", name, len(vals)-1)
+		if name == "pow10tab64" {
+			// cmd/compile/internal/ssagen.initPow10tab64 names it.
+			sb.WriteString("//\n// The compiler's inline decimal fast paths load from it by its linker\n// name, internal/bid.pow10tab64: keep its name, type and contents.\n")
+		}
+		fmt.Fprintf(&sb, "var %s = [%d]%s{\n", name, len(vals), typ)
 		for _, v := range vals {
 			sb.WriteString("\t" + entry(v) + ",\n")
 		}

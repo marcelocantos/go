@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"internal/goexperiment"
 	"internal/testenv"
-	"math/big"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,35 +19,23 @@ import (
 	"cmd/internal/sys"
 )
 
-func TestBIDPowerTables(t *testing.T) {
-	oldContext, oldArch := base.Ctxt, Arch.LinkArch
-	oldAdd, oldCompare, oldRound := ubdAddPowers, bidComparePowers, bidRoundPowers
+// TestPow10tab64 checks that the fast paths' power table is internal/bid's,
+// by its linker name, and that the compiler declares no table of its own.
+// internal/bid's tests check the table's contents.
+func TestPow10tab64(t *testing.T) {
+	oldContext, oldArch, oldTable := base.Ctxt, Arch.LinkArch, pow10tab64
 	defer func() {
-		base.Ctxt, Arch.LinkArch = oldContext, oldArch
-		ubdAddPowers, bidComparePowers, bidRoundPowers = oldAdd, oldCompare, oldRound
+		base.Ctxt, Arch.LinkArch, pow10tab64 = oldContext, oldArch, oldTable
 	}()
-	for _, arch := range []*sys.Arch{sys.ArchARM64, sys.ArchPPC64} {
+	for _, arch := range []*sys.Arch{sys.ArchARM64, sys.ArchAMD64, sys.ArchS390X} {
 		Arch.LinkArch = &obj.LinkArch{Arch: arch}
 		base.Ctxt = obj.Linknew(Arch.LinkArch)
-		initBIDPowerTables()
-		initBIDPowerTables() // No duplicate declaration on serial reuse.
-		if len(base.Ctxt.Data) != 3 {
-			t.Fatalf("%s: got %d declarations, want 3", arch.Name, len(base.Ctxt.Data))
+		initPow10tab64()
+		if pow10tab64.Name != "internal/bid.pow10tab64" {
+			t.Errorf("%s: table is %s, want internal/bid.pow10tab64", arch.Name, pow10tab64.Name)
 		}
-		for _, table := range []struct {
-			sym         *obj.LSym
-			first, last int
-		}{{ubdAddPowers, 0, 14}, {bidComparePowers, 0, 19}, {bidRoundPowers, 1, 19}} {
-			if !table.sym.OnList() || len(table.sym.P) != 8*(table.last-table.first+1) {
-				t.Fatalf("%s: undeclared or wrong-size table %s", arch.Name, table.sym.Name)
-			}
-			for exponent := table.first; exponent <= table.last; exponent++ {
-				got := arch.ByteOrder.Uint64(table.sym.P[8*(exponent-table.first):])
-				want := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exponent)), nil).Uint64()
-				if got != want {
-					t.Fatalf("%s: table %s power %d = %d, want %d", arch.Name, table.sym.Name, exponent, got, want)
-				}
-			}
+		if len(base.Ctxt.Data) != 0 {
+			t.Errorf("%s: the compiler declared %d data symbols, want 0", arch.Name, len(base.Ctxt.Data))
 		}
 	}
 }
@@ -60,7 +47,9 @@ func TestDecimalParallelPowerTables(t *testing.T) {
 	testenv.MustHaveGoBuild(t)
 	var source strings.Builder
 	source.WriteString("package p\n")
-	// Many equal-sized functions cause workers to reach first table use together.
+	// Many equal-sized functions cause workers to reach first table use
+	// together. The compiler once declared its own tables there, and the
+	// first declarations raced.
 	for i := 0; i < 128; i++ {
 		fmt.Fprintf(&source, "func f%d(a,b decimal128) decimal128 { if a < b { return a+b }; return a-b }\n", i)
 	}
@@ -70,7 +59,7 @@ func TestDecimalParallelPowerTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Each direct compiler invocation bypasses the build cache. Repeat to expose
-	// scheduling-sensitive first declarations; the old lowering races here.
+	// scheduling-sensitive first uses.
 	for i := 0; i < 32; i++ {
 		cmd := testenv.Command(t, testenv.GoToolPath(t), "tool", "compile", "-c=64", "-p", "p", "-o", filepath.Join(dir, "powers.o"), file)
 		cmd.Env = append(cmd.Environ(), "GOEXPERIMENT=decimal")

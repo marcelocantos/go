@@ -174,10 +174,10 @@ func (s *state) bidCompare(op ir.Op, x, y *ssa.Value) *ssa.Value {
 	s.startBlock(bNear)
 	higher := s.newValue3(ssaop.OpCondSelect, u64, yc, xc, swap)
 	lower := s.newValue3(ssaop.OpCondSelect, u64, xc, yc, swap)
-	// The gap guard proves the immutable content-addressed load is in bounds.
+	// The gap guard proves the load from pow10tab64 is in bounds.
 	const wordBytes = bidWordBytes
 	ptrT := types.NewPtr(u64)
-	table := s.newValue1A(ssaop.OpAddr, ptrT, bidComparePowers, s.sb)
+	table := s.newValue1A(ssaop.OpAddr, ptrT, pow10tab64, s.sb)
 	index := s.newValue2(ssaop.OpMul64, u64, gap, s.constInt64(u64, wordBytes))
 	scale := s.rawLoad(u64, s.newValue2(ssaop.OpAddPtr, ptrT, table, index))
 	product := s.newValue2(ssaop.OpMul64uhilo, types.NewTuple(u64, u64), higher, scale)

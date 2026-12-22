@@ -255,7 +255,7 @@ func (d *dexp) ubdAddWord3(sub bool, rt *types.Type, x, y, xh, yh, xl, yl *ssa.V
 	gap := d.newValue2(ssaop.OpSub64, u64, d.newValue2(ssaop.OpRsh64x64, u64, aH, shift), d.newValue2(ssaop.OpRsh64x64, u64, bH, shift))
 	u.guard(d.newValue2(ssaop.OpLeq64U, boolT, gap, c(ubdAddMaxGap)), u.call)
 	ptrT := types.NewPtr(u64)
-	table := d.newValue1A(ssaop.OpAddr, ptrT, d.f.Fe.Syslook("decimalAddPowers"), d.sbValue())
+	table := d.newValue1A(ssaop.OpAddr, ptrT, d.f.Fe.Syslook("pow10tab64"), d.sbValue())
 	power := d.rawLoad(u64, d.newValue2(ssaop.OpAddPtr, ptrT, table, d.newValue2(ssaop.OpMul64, u64, gap, c(bidWordBytes))))
 	prod := d.newValue2(ssaop.OpMul64uhilo, tup, aL, power)
 	phi, plo := d.newValue1(ssaop.OpSelect0, u64, prod), d.newValue1(ssaop.OpSelect1, u64, prod)

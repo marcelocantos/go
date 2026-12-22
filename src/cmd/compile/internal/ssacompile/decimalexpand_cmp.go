@@ -410,7 +410,7 @@ func (d *dexp) ubdWordOrder(u *ubd3, xh, yh, xl, yl *ssa.Value) (less func(xFirs
 	g := sel(d.newValue1(ssaop.OpNeg64, u64, gap), gap, yIsA)
 	u.guard(d.newValue2(ssaop.OpLeq64U, boolT, g, c(bidMaxWordPower)), u.call)
 	ptrT := types.NewPtr(u64)
-	table := d.newValue1A(ssaop.OpAddr, ptrT, d.f.Fe.Syslook("decimalWordPowers"), d.sbValue())
+	table := d.newValue1A(ssaop.OpAddr, ptrT, d.f.Fe.Syslook("pow10tab64"), d.sbValue())
 	power := d.rawLoad(u64, d.newValue2(ssaop.OpAddPtr, ptrT, table, d.newValue2(ssaop.OpMul64, u64, g, c(bidWordBytes))))
 	a, b := sel(yl, xl, yIsA), sel(xl, yl, yIsA)
 	prod := d.newValue2(ssaop.OpMul64uhilo, tup, a, power)
