@@ -5,7 +5,9 @@
 package ssa
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"cmd/compile/internal/abt"
@@ -1102,11 +1104,32 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 		return dwarf.AppendUleb128(expr, uint64(regnum))
 	}
 
-	// Build the DWARF location expression.
+	// Build the DWARF location expression. A variable split into parts
+	// is described in pieces, in the order of their offsets, even when
+	// only some of its parts are left: a part that is gone (its value
+	// folded to a constant, say) is an empty piece, unavailable, and the
+	// parts after it keep their offsets.
+	// Where a size is not known (types.BADWIDTH: the backend does not
+	// compute sizes), the parts are written as listed, with no gaps.
 	var expr []byte
-	for i, slotID := range state.VarSlots[varID] {
+	slots := state.VarSlots[varID]
+	split := len(slots) > 1
+	order := make([]int, len(slots))
+	for i := range order {
+		order[i] = i
+	}
+	gaps, tail := make([]int64, len(slots)), int64(0)
+	if offsets, sizes, varSize, ok := state.varPartLayout(varID); ok {
+		split = split || sizes[0] < varSize
+		order, gaps, tail = pieceLayout(offsets, sizes, varSize)
+	}
+	for k, i := range order {
 		loc := pending.pieces[i]
-		slot := state.Slots[slotID]
+		slot := state.Slots[slots[i]]
+		if split && gaps[k] > 0 {
+			expr = append(expr, dwarf.DW_OP_piece)
+			expr = dwarf.AppendUleb128(expr, uint64(gaps[k]))
+		}
 
 		if !loc.absent() {
 			if loc.onStack() {
@@ -1134,10 +1157,14 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 			}
 		}
 
-		if len(state.VarSlots[varID]) > 1 {
+		if split {
 			expr = append(expr, dwarf.DW_OP_piece)
 			expr = dwarf.AppendUleb128(expr, uint64(slot.Type.Size()))
 		}
+	}
+	if split && tail > 0 {
+		expr = append(expr, dwarf.DW_OP_piece)
+		expr = dwarf.AppendUleb128(expr, uint64(tail))
 	}
 
 	entry := LocListEntry{
@@ -1148,4 +1175,59 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 		Expr:       expr,
 	}
 	state.Lists[varID] = append(state.Lists[varID], entry)
+}
+
+// varPartLayout returns the offsets and sizes of varID's parts within it,
+// and its size, and whether all of them are known.
+func (state *DebugState) varPartLayout(varID VarID) (offsets, sizes []int64, varSize int64, ok bool) {
+	slots := state.VarSlots[varID]
+	if len(slots) == 0 {
+		return nil, nil, 0, false
+	}
+	varSize = state.Vars[varID].Type().Size()
+	if varSize <= 0 {
+		return nil, nil, 0, false
+	}
+	offsets, sizes = make([]int64, len(slots)), make([]int64, len(slots))
+	for i, slotID := range slots {
+		slot := state.Slots[slotID]
+		offsets[i], sizes[i] = slotPartOffset(slot), slot.Type.Size()
+		if sizes[i] <= 0 || offsets[i] < 0 || offsets[i]+sizes[i] > varSize {
+			return nil, nil, 0, false
+		}
+	}
+	return offsets, sizes, varSize, true
+}
+
+// slotPartOffset returns the offset of slot within the variable it is a
+// part of: the offsets along its chain of splits, then the offset of the
+// slot at the top of the chain in its variable (Off: a part of a variable
+// that was not decomposed, such as a parameter's register word).
+func slotPartOffset(slot LocalSlot) int64 {
+	var off int64
+	for slot.SplitOf != nil {
+		off += slot.SplitOffset
+		slot = *slot.SplitOf
+	}
+	return off + slot.Off
+}
+
+// pieceLayout orders the parts of a variable of varSize bytes, at offsets
+// with sizes, for a DWARF piece list. It returns the parts' indexes in
+// order of offset, the bytes missing before each (a part that is gone),
+// and the bytes missing after the last. A part that overlaps the one
+// before it has no gap.
+func pieceLayout(offsets, sizes []int64, varSize int64) (order []int, gaps []int64, tail int64) {
+	order = make([]int, len(offsets))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(offsets[a], offsets[b]) })
+	gaps = make([]int64, len(order))
+	var end int64
+	for k, i := range order {
+		gaps[k] = max(offsets[i]-end, 0)
+		end = max(end, offsets[i]+sizes[i])
+	}
+	return order, gaps, max(varSize-end, 0)
 }
