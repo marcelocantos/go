@@ -69,19 +69,19 @@ func FormatDecimal(d decimal128, fmt byte, prec, bitSize int) string {
 			x := dpdWords(d)
 			if fmt != 'e' && fmt != 'E' && bid.DPDUnderTenDigits128(x) {
 				if sign, frac, c, ok := bid.DPDDecimal8DigitsParts128(x, fmt == 'f'); ok {
-					return shortString(sign, frac, c, true)
+					return stringifyDecimal8Digits(sign, frac, c, true)
 				}
 			}
 			if fmt == 'g' || fmt == 'f' {
-				if n := putDPDLong((*[bid.DecimalGeneralLen128]byte)(buf[:]), x, fmt); n > 0 {
+				if n := dpdRenderDecimalGeneral((*[bid.DecimalGeneralLen128]byte)(buf[:]), x, fmt); n > 0 {
 					return string(buf[:n])
 				}
 			}
 		}
 		x := decimalWords(d)
-		if fmt != 'e' && fmt != 'E' && (isShortDecimal(x) || fmt == 'f' && isShortFixedDecimal(x)) {
+		if fmt != 'e' && fmt != 'E' && (isDecimal8Digits(x) || fmt == 'f' && isFixed8Digits(x)) {
 			sign, frac := decimal8DigitsParts(x)
-			return shortString(sign, frac, x.Lo, false)
+			return stringifyDecimal8Digits(sign, frac, x.Lo, false)
 		}
 		return string(appendDecimalRest(buf[:0], x, fmt))
 	}
@@ -136,12 +136,12 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 		}
 		if fmt != 'G' {
 			if i := len(dst); cap(dst)-i >= bid.DecimalGeneralLen128 {
-				if n := putDPDLong((*[bid.DecimalGeneralLen128]byte)(dst[i:i+bid.DecimalGeneralLen128]), x, fmt); n > 0 {
+				if n := dpdRenderDecimalGeneral((*[bid.DecimalGeneralLen128]byte)(dst[i:i+bid.DecimalGeneralLen128]), x, fmt); n > 0 {
 					return dst[:i+n]
 				}
 			} else {
 				var buf [bid.DecimalGeneralLen128]byte
-				if n := putDPDLong(&buf, x, fmt); n > 0 {
+				if n := dpdRenderDecimalGeneral(&buf, x, fmt); n > 0 {
 					return append(dst, buf[:n]...)
 				}
 			}
@@ -177,7 +177,7 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 	// appended. The fixed form ('f') also takes them at a magnitude of 10^6
 	// or more, which it writes in plain notation and the canonical form
 	// does not.
-	if i := len(dst); (isShortDecimal(x) || fmt == 'f' && isShortFixedDecimal(x)) && prec < 0 && fmt != 'e' && fmt != 'E' && cap(dst)-i >= bid.Decimal8DigitsLen128 {
+	if i := len(dst); (isDecimal8Digits(x) || fmt == 'f' && isFixed8Digits(x)) && prec < 0 && fmt != 'e' && fmt != 'E' && cap(dst)-i >= bid.Decimal8DigitsLen128 {
 		sign, frac := decimal8DigitsParts(x)
 		out := (*[bid.Decimal8DigitsLen128]byte)(dst[i : i+bid.Decimal8DigitsLen128])
 		if frac >= 8 {
@@ -202,11 +202,11 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 	return appendDecimalRest(dst, x, fmt)
 }
 
-// appendShortDecimal is a copy of appendDecimal's 8-digit path, for the
+// appendDecimal8Digits is a copy of appendDecimal's 8-digit path, for the
 // words x of a value on that path with room for bid.Decimal8DigitsLen128
 // bytes in dst, for appendFixed128. appendDecimal keeps its own inline: as
 // a call it costs the 8-digit path about 7% on arm64.
-func appendShortDecimal(dst []byte, x bid.Uint128) []byte {
+func appendDecimal8Digits(dst []byte, x bid.Uint128) []byte {
 	i := len(dst)
 	sign, frac := decimal8DigitsParts(x)
 	out := (*[bid.Decimal8DigitsLen128]byte)(dst[i : i+bid.Decimal8DigitsLen128])
@@ -232,8 +232,8 @@ func appendShortDecimal(dst []byte, x bid.Uint128) []byte {
 func appendFixed128(dst []byte, d decimal128, prec int) []byte {
 	if q, ok := quantizeFixed(d, prec); ok {
 		x := decimalWords(q)
-		if (isShortDecimal(x) || isShortFixedDecimal(x)) && cap(dst)-len(dst) >= bid.Decimal8DigitsLen128 {
-			return appendShortDecimal(dst, x)
+		if (isDecimal8Digits(x) || isFixed8Digits(x)) && cap(dst)-len(dst) >= bid.Decimal8DigitsLen128 {
+			return appendDecimal8Digits(dst, x)
 		}
 		return appendDecimalRest(dst, x, 'f')
 	}
@@ -278,7 +278,7 @@ func appendDecimalRest(dst []byte, x bid.Uint128, fmt byte) []byte {
 	// writes nothing for any other value, which goes on below. It asks
 	// for the room of the longest form, which FormatDecimal's buffer and
 	// fmt's have; with less it lays the form out in a buffer of its own.
-	if (fmt == 'g' || fmt == 'f') && isLongDecimal(x) {
+	if (fmt == 'g' || fmt == 'f') && isDecimalGeneral(x) {
 		sign, exp, c := generalParts(x)
 		if i := len(dst); cap(dst)-i >= bid.DecimalGeneralLen128 {
 			out := (*[bid.DecimalGeneralLen128]byte)(dst[i : i+bid.DecimalGeneralLen128])
@@ -405,15 +405,15 @@ func decimalDigits(buf *[bid.Precision128]byte, d decimal128) (kind bid.Kind, ne
 	return bid.UBDUnpackDigits128(buf, fmtUBD(decimalWords(d)))
 }
 
-// putDPDLong writes the form of x, the DPD encoding of a decimal128
-// (dpdWords), for fmt, 'g' or 'f', at full precision where decimal128 is
-// stored as DPD (bid.NativeDPD), with no conversion to UBD, and returns its
-// length: the values on the general path, of nine digits or more, as
-// bid.DPDRenderDecimalGeneral128 and bid.DPDRenderFixedGeneral128 take
-// them. For any other x it writes nothing and returns 0, and the caller
-// formats it from its UBD words. The callers format the values on the
-// 8-digit path first, inline, most of what is formatted.
-func putDPDLong(out *[bid.DecimalGeneralLen128]byte, x bid.Uint128, fmt byte) int {
+// dpdRenderDecimalGeneral writes the form of x, the DPD encoding of a
+// decimal128 (dpdWords), for fmt, 'g' or 'f', at full precision where
+// decimal128 is stored as DPD (bid.NativeDPD), with no conversion to UBD,
+// and returns its length: the values on the general path, of nine digits or
+// more, as bid.DPDRenderDecimalGeneral128 and bid.DPDRenderFixedGeneral128
+// take them. For any other x it writes nothing and returns 0, and the
+// caller formats it from its UBD words. The callers format the values on
+// the 8-digit path first, inline, most of what is formatted.
+func dpdRenderDecimalGeneral(out *[bid.DecimalGeneralLen128]byte, x bid.Uint128, fmt byte) int {
 	if fmt == 'g' {
 		return bid.DPDRenderDecimalGeneral128(out, x)
 	}
@@ -432,29 +432,29 @@ func decimalWords(d decimal128) bid.Uint128 {
 // fmtUBD is x as the kernel's UBD128.
 func fmtUBD(x bid.Uint128) bid.UBD128 { return bid.UBD128{Lo: x.Lo, Hi: x.Hi} }
 
-func isShortDecimal(x bid.Uint128) bool {
+func isDecimal8Digits(x bid.Uint128) bool {
 	return bid.UBDIsDecimal8Digits128(fmtUBD(x))
 }
 
 // decimal8DigitsParts returns the sign (0 or 1) and the places after the
-// point of x, a value isShortDecimal accepts, for
+// point of x, a value isDecimal8Digits accepts, for
 // bid.RenderDecimal8Digits128.
 func decimal8DigitsParts(x bid.Uint128) (sign, frac uint) {
 	return uint(x.Hi >> bid.UBDSignShift & 1), uint(-(int64(x.Hi) >> bid.UBDExpShift))
 }
 
-// isShortFixedDecimal reports whether x takes the 8-digit path in the fixed
-// form: what isShortDecimal accepts, at any magnitude.
-func isShortFixedDecimal(x bid.Uint128) bool {
+// isFixed8Digits reports whether x takes the 8-digit path in the fixed
+// form: what isDecimal8Digits accepts, at any magnitude.
+func isFixed8Digits(x bid.Uint128) bool {
 	return bid.UBDIsFixed8Digits128(fmtUBD(x))
 }
 
-func isLongDecimal(x bid.Uint128) bool {
+func isDecimalGeneral(x bid.Uint128) bool {
 	return bid.UBDIsDecimalGeneral128(fmtUBD(x))
 }
 
 // generalParts returns the sign (0 or 1), the exponent and the coefficient
-// of x, a value isLongDecimal accepts, for bid.RenderDecimalGeneral128.
+// of x, a value isDecimalGeneral accepts, for bid.RenderDecimalGeneral128.
 func generalParts(x bid.Uint128) (sign uint, exp int, c bid.Uint128) {
 	return uint(x.Hi >> bid.UBDSignShift & 1), int(int64(x.Hi) >> bid.UBDExpShift), bid.Uint128{Hi: x.Hi & bid.UBDCoeffMaskHi, Lo: x.Lo}
 }
@@ -804,16 +804,16 @@ func appendExp(dst []byte, digits []byte, exp int, format byte, prec int) []byte
 	return dst
 }
 
-// shortString is the form of a value on the 8-digit path as a string
-// allocated at its exact length, which bid.AsciiDecimal8Digits128 gives
-// before anything is stored: RenderDecimal8Digits128's stores, made here
-// into the string's own bytes, each through a pointer to its own bytes, all
-// of which lie inside the form. A form of fewer than four bytes stores its
-// words to a scratch buffer, by a selected address, as
+// stringifyDecimal8Digits is the form of a value on the 8-digit path as a
+// string allocated at its exact length, which bid.AsciiDecimal8Digits128
+// gives before anything is stored: RenderDecimal8Digits128's stores, made
+// here into the string's own bytes, each through a pointer to its own
+// bytes, all of which lie inside the form. A form of fewer than four bytes
+// stores its words to a scratch buffer, by a selected address, as
 // RenderDecimal8Digits128 does. When isDPD, which only a target that stores
 // decimal128 as DPD passes, c is BCD, as bid.DPDDecimal8DigitsParts128
 // gives it, and the DPD forms lay it out.
-func shortString(sign, frac uint, c uint64, isDPD bool) string {
+func stringifyDecimal8Digits(sign, frac uint, c uint64, isDPD bool) string {
 	if frac >= 8 {
 		// The fixed form below one at 8 to 13 places, ten to fifteen
 		// bytes: the whole head and the whole tail, overlapping.

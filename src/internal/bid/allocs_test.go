@@ -666,11 +666,11 @@ func allocCases() map[string]func() {
 			}
 		},
 		"RenderDecimal8Digits128": each(shorts, func(x bid.Uint128) {
-			sign, frac := bid.ShortParts128(x)
+			sign, frac := bid.Decimal8DigitsParts128(x)
 			asInt = bid.RenderDecimal8Digits128(&short128, sign, frac, x.Lo)
 		}),
 		"AsciiDecimal8Digits128": each(shorts, func(x bid.Uint128) {
-			_, frac := bid.ShortParts128(x)
+			_, frac := bid.Decimal8DigitsParts128(x)
 			h, t, n := bid.AsciiDecimal8Digits128(frac, x.Lo)
 			asInt = int(h^t) + int(n)
 		}),
@@ -697,11 +697,11 @@ func allocCases() map[string]func() {
 		},
 		"IsDecimalGeneral128": each(all128, func(x bid.Uint128) { asBool = bid.IsDecimalGeneral128(x) }),
 		"RenderDecimalGeneral128": each(longs, func(x bid.Uint128) {
-			sign, exp, c := bid.LongParts128(x)
+			sign, exp, c := bid.GeneralParts128(x)
 			asInt = bid.RenderDecimalGeneral128(&long128, sign, exp, c)
 		}),
 		"RenderFixedGeneral128": each(longs, func(x bid.Uint128) {
-			sign, exp, c := bid.LongParts128(x)
+			sign, exp, c := bid.GeneralParts128(x)
 			asInt = bid.RenderFixedGeneral128(&long128, sign, exp, c)
 		}),
 		"DPDUnderTenDigits128": each(all128, func(x bid.Uint128) {

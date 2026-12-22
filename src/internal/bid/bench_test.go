@@ -885,7 +885,7 @@ func benchRowList() benchRows {
 	rs.add("IsFixed8Digits", "128", "mixed", "IsFixed8Digits128", func(b *testing.B) { loop1(b, mixed.x128, bid.IsFixed8Digits128) })
 	rs.add("AsciiDecimal8Digits", "128", "short", "AsciiDecimal8Digits128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int {
-			_, frac := bid.ShortParts128(x)
+			_, frac := bid.Decimal8DigitsParts128(x)
 			h, t, n := bid.AsciiDecimal8Digits128(frac, x.Lo)
 			return int(h^t) + int(n)
 		})
@@ -898,7 +898,7 @@ func benchRowList() benchRows {
 	})
 	rs.add("RenderDecimal8Digits", "128", "short", "RenderDecimal8Digits128", func(b *testing.B) {
 		loop1(b, shorts, func(x bits) int {
-			sign, frac := bid.ShortParts128(x)
+			sign, frac := bid.Decimal8DigitsParts128(x)
 			return bid.RenderDecimal8Digits128(&short, sign, frac, x.Lo)
 		})
 	})
@@ -950,13 +950,13 @@ func benchRowList() benchRows {
 	rs.add("IsDecimalGeneral", "128", "mixed", "IsDecimalGeneral128", func(b *testing.B) { loop1(b, mixed.x128, bid.IsDecimalGeneral128) })
 	rs.add("RenderDecimalGeneral", "128", "long", "RenderDecimalGeneral128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int {
-			sign, exp, c := bid.LongParts128(x)
+			sign, exp, c := bid.GeneralParts128(x)
 			return bid.RenderDecimalGeneral128(&long, sign, exp, c)
 		})
 	})
 	rs.add("RenderFixedGeneral", "128", "long", "RenderFixedGeneral128", func(b *testing.B) {
 		loop1(b, longs, func(x bits) int {
-			sign, exp, c := bid.LongParts128(x)
+			sign, exp, c := bid.GeneralParts128(x)
 			return bid.RenderFixedGeneral128(&long, sign, exp, c)
 		})
 	})

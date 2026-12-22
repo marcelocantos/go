@@ -298,20 +298,20 @@ func packWordSign64(sign, c uint64, exp int) uint64 {
 	return sign<<63 | e<<ExpShift64 + c + k&-(c>>CoeffBits64)
 }
 
-// shortExp128 returns the exponent of x less shortMinExp, a value from 0
-// to -shortMinExp, if x is a finite first-form encoding whose coefficient
-// fits its low word and whose exponent is from shortMinExp to 0; for every
-// other encoding it returns a larger value. It is one comparison for the
-// caller: without its sign, and less the high word of 0E-6, the high word
-// is k << ExpShift128 with k from 0 to 6 exactly when the exponent is
-// -6 + k and every coefficient bit of the word is clear, and rotated, k is
-// the whole value. Every other finite encoding, and every special one,
-// leaves a set bit above it.
-func shortExp128(x Uint128) uint64 {
-	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+shortMinExp)<<ExpShift128, 64-ExpShift128)
+// exp8Digits128 returns the exponent of x less minExp8Digits, a value from
+// 0 to -minExp8Digits, if x is a finite first-form encoding whose
+// coefficient fits its low word and whose exponent is from minExp8Digits to
+// 0; for every other encoding it returns a larger value. It is one
+// comparison for the caller: without its sign, and less the high word of
+// 0E-6, the high word is k << ExpShift128 with k from 0 to 6 exactly when
+// the exponent is -6 + k and every coefficient bit of the word is clear,
+// and rotated, k is the whole value. Every other finite encoding, and every
+// special one, leaves a set bit above it.
+func exp8Digits128(x Uint128) uint64 {
+	return bits.RotateLeft64(x.Hi&^SignMask128Hi-(Bias128+minExp8Digits)<<ExpShift128, 64-ExpShift128)
 }
 
-// fixedExp128 is shortExp128 from fixedMinExp: the exponent of x minus
+// fixedExp128 is exp8Digits128 from fixedMinExp: the exponent of x minus
 // fixedMinExp, or a larger value for anything but a finite first-form x
 // with a one-word coefficient.
 func fixedExp128(x Uint128) uint64 {

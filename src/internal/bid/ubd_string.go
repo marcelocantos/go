@@ -20,22 +20,22 @@ import "math/bits"
 // finite value with a one-word coefficient and an exponent from -4 to 0. A
 // special's tag is an exponent field of 7168 or more.
 func UBDIsDecimal8Digits128(x UBD128) bool {
-	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-shortMinExp)<<UBDExpShift, 64-UBDExpShift)
-	return k <= -shortMinExp && x.Lo < shortLimit[k]
+	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-minExp8Digits)<<UBDExpShift, 64-UBDExpShift)
+	return k <= -minExp8Digits && x.Lo < coeffLimit8Digits[k]
 }
 
 // UBDIsFixed8Digits128 is IsFixed8Digits128 on UBD: UBDIsDecimal8Digits128
 // without the bound on the magnitude, from an exponent of -7.
 func UBDIsFixed8Digits128(x UBD128) bool {
 	k := bits.RotateLeft64(x.Hi&^UBDSignHi+uint64(-fixedMinExp)<<UBDExpShift, 64-UBDExpShift)
-	return k <= -fixedMinExp && x.Lo < shortCoeff
+	return k <= -fixedMinExp && x.Lo < coeffBound8Digits
 }
 
 // UBDIsDecimalGeneral128 is IsDecimalGeneral128 on UBD: finite with a
 // coefficient of at least 10^8. A well-formed finite UBD value is
 // canonical.
 func UBDIsDecimalGeneral128(x UBD128) bool {
-	return x.Hi>>60 != UBDSpecialTag && (x.Hi&UBDCoeffMaskHi != 0 || x.Lo >= shortCoeff)
+	return x.Hi>>60 != UBDSpecialTag && (x.Hi&UBDCoeffMaskHi != 0 || x.Lo >= coeffBound8Digits)
 }
 
 // UBDUnpack128 is Unpack128 on UBD: the class, the sign, the coefficient

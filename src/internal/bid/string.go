@@ -53,7 +53,7 @@ func Append64(dst []byte, x uint64) []byte {
 	// with the same sign, coefficient and exponent, which has the same
 	// form. Those of eight digits or fewer stay with the digit loop of
 	// append64: this width has no 8-digit path of its own.
-	if _, c, _, ok := unpackWordCanon64(x); ok && c >= shortCoeff {
+	if _, c, _, ok := unpackWordCanon64(x); ok && c >= coeffBound8Digits {
 		w := Widen(x)
 		c, _ := generalCoeff128(w)
 		sign, exp := generalParts128(w)
@@ -91,18 +91,18 @@ func AppendSci128(dst []byte, x Uint128) []byte {
 }
 
 // The values on the 8-digit path, which dominate formatting (money and
-// quantities): a coefficient below shortCoeff, of at most eight digits,
-// which ascii8DigitsByTable converts as one word, at an exponent from
-// shortMinExp to 0, and a magnitude below 10^canonicalMaxExp. Their
+// quantities): a coefficient below coeffBound8Digits, of at most eight
+// digits, which ascii8DigitsByTable converts as one word, at an exponent
+// from minExp8Digits to 0, and a magnitude below 10^canonicalMaxExp. Their
 // character form is plain notation in both forms ("Values, cohorts and the
 // character form"): the digits, with a point inside them or after a leading
 // "0." and zeros. The magnitude bound excludes only coefficients of seven
 // and eight digits at an exponent of -1 or 0, which the canonical form
 // writes in exponential notation (1.2345678e+07); every coefficient below
-// shortCoeff with two places or more after the point is below it.
+// coeffBound8Digits with two places or more after the point is below it.
 const (
-	shortCoeff  = 100_000_000
-	shortMinExp = -4
+	coeffBound8Digits = 100_000_000
+	minExp8Digits     = -4
 
 	// Decimal8DigitsLen128 is the room RenderDecimal8Digits128 is given.
 	// The longest canonical form it writes has ten bytes, a sign, eight
@@ -116,8 +116,8 @@ const (
 // RenderDecimal8Digits128 formats. Its leading digit is then at an exponent
 // from -4 to 5, so both character forms write it in plain notation.
 func IsDecimal8Digits128(x Uint128) bool {
-	k := shortExp128(x)
-	return k <= -shortMinExp && x.Lo < shortLimit[k]
+	k := exp8Digits128(x)
+	return k <= -minExp8Digits && x.Lo < coeffLimit8Digits[k]
 }
 
 // IsFixed8Digits128 reports whether x is finite with a coefficient below
@@ -130,7 +130,7 @@ func IsDecimal8Digits128(x Uint128) bool {
 // thirteen places: every such form that fits Decimal8DigitsLen128 with its
 // sign.
 func IsFixed8Digits128(x Uint128) bool {
-	return fixedExp128(x) <= -fixedMinExp && x.Lo < shortCoeff
+	return fixedExp128(x) <= -fixedMinExp && x.Lo < coeffBound8Digits
 }
 
 // fixedMinExp is the least exponent of a value on the 8-digit path in the
@@ -138,10 +138,11 @@ func IsFixed8Digits128(x Uint128) bool {
 // digits, is fifteen bytes, Decimal8DigitsLen128 with a sign.
 const fixedMinExp = -13
 
-// shortLimit[k] bounds the coefficient of a value on the 8-digit path at
-// the exponent shortMinExp + k: shortCoeff, or less where the lower
-// bound is 10^canonicalMaxExp, 10^(canonicalMaxExp - shortMinExp - k).
-var shortLimit = [1 - shortMinExp]uint64{shortCoeff, shortCoeff, shortCoeff, 10_000_000, 1_000_000}
+// coeffLimit8Digits[k] bounds the coefficient of a value on the 8-digit
+// path at the exponent minExp8Digits + k: coeffBound8Digits, or less where
+// the lower bound is 10^canonicalMaxExp, 10^(canonicalMaxExp -
+// minExp8Digits - k).
+var coeffLimit8Digits = [1 - minExp8Digits]uint64{coeffBound8Digits, coeffBound8Digits, coeffBound8Digits, 10_000_000, 1_000_000}
 
 // RenderDecimal8Digits128 writes the character form of x, as Append128
 // gives it, to the start of buf and returns its length, for an x that
@@ -365,7 +366,7 @@ func eightBCDCount(c uint32) uint {
 func DPDDecimal8DigitsParts128(x Uint128, fixed bool) (sign, frac uint, c uint64, ok bool) {
 	be := dpdBiasedExp128(x)
 	exp := be - Bias128
-	minExp := shortMinExp
+	minExp := minExp8Digits
 	if fixed {
 		minExp = fixedMinExp
 	}
@@ -380,7 +381,7 @@ func DPDDecimal8DigitsParts128(x Uint128, fixed bool) (sign, frac uint, c uint64
 		_, c = dpdBCD128(x)
 	}
 	// Eight digits, and in the canonical form a magnitude below
-	// 10^canonicalMaxExp: seven digits at -1, six at 0 (shortLimit).
+	// 10^canonicalMaxExp: seven digits at -1, six at 0 (coeffLimit8Digits).
 	n := 8
 	if !fixed {
 		n = min(8, -exp+6)

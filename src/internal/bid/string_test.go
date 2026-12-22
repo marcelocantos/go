@@ -189,11 +189,11 @@ func TestDecimal8Digits128(t *testing.T) {
 			t.Fatalf("IsFixed8Digits128(%s) = %t, want %t", hex128(x), got, wantFixed)
 		}
 		if wantFixed {
-			checkShortFixed(t, x, v)
+			checkFixed8Digits(t, x, v)
 		}
 		if bid.IsCanonical128(x) {
-			checkDPDShort(t, x, want, false)
-			checkDPDShort(t, x, wantFixed, true)
+			checkDPD8Digits(t, x, want, false)
+			checkDPD8Digits(t, x, wantFixed, true)
 		}
 		general := string(bid.Append128(nil, x))
 		if ref := f.formatGo(x); general != ref {
@@ -232,7 +232,7 @@ func TestDecimal8Digits128(t *testing.T) {
 		for i := range buf {
 			buf[i] = '#'
 		}
-		sign, frac := bid.ShortParts128(x)
+		sign, frac := bid.Decimal8DigitsParts128(x)
 		n := bid.RenderDecimal8Digits128(&buf, sign, frac, x.Lo)
 		if n < 0 || n > len(buf) || string(buf[:n]) != general {
 			t.Fatalf("RenderDecimal8Digits128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, general)
@@ -527,27 +527,27 @@ func TestParseEightDigits(t *testing.T) {
 	t.Logf("%d strings", n)
 }
 
-// checkShortFixed checks RenderDecimal8Digits128 and AsciiDecimal8Digits128
-// on x, a value IsFixed8Digits128 accepts, against the fixed form built
-// from its digits: plain notation with all of them and as many places as
-// the exponent gives, and no byte written after it.
-// checkDPDShort checks DPDDecimal8DigitsParts128 on the DPD encoding of
+// checkFixed8Digits checks RenderDecimal8Digits128 and
+// AsciiDecimal8Digits128 on x, a value IsFixed8Digits128 accepts, against
+// the fixed form built from its digits: plain notation with all of them and
+// as many places as the exponent gives, and no byte written after it.
+// checkDPD8Digits checks DPDDecimal8DigitsParts128 on the DPD encoding of
 // the canonical BID x: it accepts x exactly when IsDecimal8Digits128, or
-// with fixed IsFixed8Digits128, does (short), with the same sign and
+// with fixed IsFixed8Digits128, does (eightDigits), with the same sign and
 // places, and the DPD forms lay out its coefficient as
 // RenderDecimal8Digits128, AsciiDecimal8Digits128 and AsciiFixed8Digits128
 // lay out x's.
-func checkDPDShort(t *testing.T, x bits, short, fixed bool) {
+func checkDPD8Digits(t *testing.T, x bits, eightDigits, fixed bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
 	sign, frac, c, ok := bid.DPDDecimal8DigitsParts128(dx, fixed)
-	if ok != short {
-		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) ok = %t, want %t", hex128(dx), fixed, ok, short)
+	if ok != eightDigits {
+		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) ok = %t, want %t", hex128(dx), fixed, ok, eightDigits)
 	}
 	if !ok {
 		return
 	}
-	wsign, wfrac := bid.ShortParts128(x)
+	wsign, wfrac := bid.Decimal8DigitsParts128(x)
 	if sign != wsign || frac != wfrac {
 		t.Fatalf("DPDDecimal8DigitsParts128(%s, fixed %t) = sign %d, places %d, want %d, %d", hex128(dx), fixed, sign, frac, wsign, wfrac)
 	}
@@ -575,7 +575,7 @@ func checkDPDShort(t *testing.T, x bits, short, fixed bool) {
 	}
 }
 
-func checkShortFixed(t *testing.T, x bits, v value) {
+func checkFixed8Digits(t *testing.T, x bits, v value) {
 	t.Helper()
 	digits := v.coeff.String()
 	p := -v.exp
@@ -593,7 +593,7 @@ func checkShortFixed(t *testing.T, x bits, v value) {
 	for i := range buf {
 		buf[i] = '#'
 	}
-	sign, frac := bid.ShortParts128(x)
+	sign, frac := bid.Decimal8DigitsParts128(x)
 	if frac >= 8 {
 		// AsciiFixed8Digits128's stores: '-' at 0, the head at sign, the
 		// tail at sign+total-8.

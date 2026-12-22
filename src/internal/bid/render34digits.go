@@ -17,12 +17,12 @@ import "math/bits"
 // MaxLen128.
 const DecimalGeneralLen128 = 42
 
-// longBody is the form after its sign, and longDigits the room for the
-// digits before they are laid out: forty ASCII digits, and slack that lets
-// an offset of six bits be a proof.
+// generalBodyLen is the form after its sign, and generalDigitsLen the room
+// for the digits before they are laid out: forty ASCII digits, and slack
+// that lets an offset of six bits be a proof.
 const (
-	longBody   = DecimalGeneralLen128 - 1
-	longDigits = 72
+	generalBodyLen   = DecimalGeneralLen128 - 1
+	generalDigitsLen = 72
 )
 
 // IsDecimalGeneral128 reports whether x is finite and canonical with a
@@ -33,7 +33,7 @@ func IsDecimalGeneral128(x Uint128) bool {
 		return false
 	}
 	if c.Hi == 0 {
-		return c.Lo >= shortCoeff
+		return c.Lo >= coeffBound8Digits
 	}
 	return !u128GtMaxCoeff(c)
 }
@@ -164,7 +164,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	}
 	exp, c := be-Bias128, x
 	// allDigitsASCII: the digits of x, from its BCD.
-	var d [longDigits]byte
+	var d [generalDigitsLen]byte
 	var n int
 	var last uint64
 	var wide bool
@@ -204,8 +204,8 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	// Everything after the sign is laid out from the start of b, in which
 	// an index of five bits is a proof for a word.
 	buf[0] = '-' // overwritten unless the sign is set
-	b := (*[longBody]byte)(buf[sign&1:])
-	var scratch [longBody]byte
+	b := (*[generalBodyLen]byte)(buf[sign&1:])
+	var scratch [generalBodyLen]byte
 
 	if !fixed && (e < canonicalMinExp || e >= canonicalMaxExp || exp > 0) {
 		// d.ddd…e±dd: the first digit and the point, the rest from
@@ -272,7 +272,7 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, fixed bool)
 	storeEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
 	storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
 	storeEightAt(b, s1-8, last&hi|last>>8&^hi)
-	pick(b, &scratch, inside != 0)[min(lead+p, longBody-1)] = '.'
+	pick(b, &scratch, inside != 0)[min(lead+p, generalBodyLen-1)] = '.'
 	return int(sign + s1)
 }
 
@@ -299,7 +299,7 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 		e8  = 100_000_000
 		e16 = e8 * e8
 	)
-	var d [longDigits]byte
+	var d [generalDigitsLen]byte
 	var l uint64
 	var n int
 	wide := c.Hi != 0 || c.Lo >= e16
@@ -358,8 +358,8 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	// Everything after the sign is laid out from the start of b, in which
 	// an index of five bits is a proof for a word.
 	buf[0] = '-' // overwritten unless the sign is set
-	b := (*[longBody]byte)(buf[sign&1:])
-	var scratch [longBody]byte
+	b := (*[generalBodyLen]byte)(buf[sign&1:])
+	var scratch [generalBodyLen]byte
 
 	if !fixed && (e < canonicalMinExp || e >= canonicalMaxExp || exp > 0) {
 		// d.ddd…e±dd: the first digit and the point, the rest from
@@ -426,7 +426,7 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	storeEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
 	storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
 	storeEightAt(b, s1-8, last&hi|last>>8&^hi)
-	pick(b, &scratch, inside != 0)[min(lead+p, longBody-1)] = '.'
+	pick(b, &scratch, inside != 0)[min(lead+p, generalBodyLen-1)] = '.'
 	return int(sign + s1)
 }
 
@@ -486,7 +486,7 @@ func ascii8DigitsByTable(v uint64) uint64 {
 }
 
 // loadEightAt returns the word storeEightAt stores at d[o:o+8].
-func loadEightAt(d *[longDigits]byte, o uint) uint64 {
+func loadEightAt(d *[generalDigitsLen]byte, o uint) uint64 {
 	o &= 63
 	return loadEight(d[o : o+8])
 }
@@ -501,7 +501,7 @@ func loadEight(b []byte) uint64 {
 
 // pick returns a if c and b otherwise: the address of a store that must
 // not happen is that of a scratch buffer.
-func pick(a, b *[longBody]byte, c bool) *[longBody]byte {
+func pick(a, b *[generalBodyLen]byte, c bool) *[generalBodyLen]byte {
 	if c {
 		return a
 	}
@@ -509,7 +509,7 @@ func pick(a, b *[longBody]byte, c bool) *[longBody]byte {
 }
 
 // storeLane stores w, eight ASCII digits, at d[i:i+8].
-func storeLane(d *[longDigits]byte, i uint, w uint64) {
+func storeLane(d *[generalDigitsLen]byte, i uint, w uint64) {
 	i &= 63
 	storeEight(d[i:i+8], w)
 }
@@ -517,23 +517,23 @@ func storeLane(d *[longDigits]byte, i uint, w uint64) {
 // storeEightAt stores w little-endian in b[i:i+8]. The mask changes no
 // index of a store inside the result, which is at most 31; it gives the
 // compiler the proof of the slice, and storeEight one store.
-func storeEightAt(b *[longBody]byte, i uint, w uint64) {
+func storeEightAt(b *[generalBodyLen]byte, i uint, w uint64) {
 	i &= 31
 	storeEight(b[i:i+8], w)
 }
 
 // storeFourAt and storeTwoAt are storeEightAt for four bytes and two, at an
 // index of at most 35 and 39: the exponent, which follows the digits.
-func storeFourAt(b *[longBody]byte, i uint, w uint32) {
-	i = min(i, longBody-4)
+func storeFourAt(b *[generalBodyLen]byte, i uint, w uint32) {
+	i = min(i, generalBodyLen-4)
 	b[i] = byte(w)
 	b[i+1] = byte(w >> 8)
 	b[i+2] = byte(w >> 16)
 	b[i+3] = byte(w >> 24)
 }
 
-func storeTwoAt(b *[longBody]byte, i uint, w uint16) {
-	i = min(i, longBody-2)
+func storeTwoAt(b *[generalBodyLen]byte, i uint, w uint16) {
+	i = min(i, generalBodyLen-2)
 	b[i] = byte(w)
 	b[i+1] = byte(w >> 8)
 }

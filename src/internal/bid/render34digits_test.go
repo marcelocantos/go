@@ -63,7 +63,7 @@ func TestDecimalGeneral128(t *testing.T) {
 		if got := bid.IsDecimalGeneral128(x); got != want {
 			t.Fatalf("IsDecimalGeneral128(%s) = %t, want %t", hex128(x), got, want)
 		}
-		checkDPDLong(t, x, want)
+		checkDPDGeneral(t, x, want)
 		if !want {
 			return
 		}
@@ -72,7 +72,7 @@ func TestDecimalGeneral128(t *testing.T) {
 		for i := range buf {
 			buf[i] = '#'
 		}
-		sign, exp, c := bid.LongParts128(x)
+		sign, exp, c := bid.GeneralParts128(x)
 		n := bid.RenderDecimalGeneral128(&buf, sign, exp, c)
 		if n < 0 || n > len(buf) || string(buf[:n]) != ref {
 			t.Fatalf("RenderDecimalGeneral128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(n, len(buf)))], n, ref)
@@ -184,19 +184,19 @@ func TestDPDUnderTenDigits128(t *testing.T) {
 	}
 }
 
-// checkDPDLong checks DPDRenderDecimalGeneral128 and
-// DPDRenderFixedGeneral128 on the DPD encoding of the BID x: when long,
+// checkDPDGeneral checks DPDRenderDecimalGeneral128 and
+// DPDRenderFixedGeneral128 on the DPD encoding of the BID x: when general,
 // which is when x is finite and canonical with ten digits or more, each
 // writes what RenderDecimalGeneral128 and RenderFixedGeneral128 write for
 // x, and no byte after it; otherwise each writes nothing and returns 0.
-func checkDPDLong(t *testing.T, x bits, long bool) {
+func checkDPDGeneral(t *testing.T, x bits, general bool) {
 	t.Helper()
 	dx := bid.DPDFromBID128(x)
 	for _, fixed := range []bool{false, true} {
 		var want string
-		if long {
+		if general {
 			var ref [bid.DecimalGeneralLen128]byte
-			sign, exp, c := bid.LongParts128(x)
+			sign, exp, c := bid.GeneralParts128(x)
 			var n int
 			if fixed {
 				n = bid.RenderFixedGeneral128(&ref, sign, exp, c)
@@ -366,7 +366,7 @@ func checkFixed(t *testing.T, x bits, v value) {
 	for i := range buf {
 		buf[i] = '#'
 	}
-	sign, exp, c := bid.LongParts128(x)
+	sign, exp, c := bid.GeneralParts128(x)
 	got := bid.RenderFixedGeneral128(&buf, sign, exp, c)
 	if got < 0 || got > len(buf) || string(buf[:got]) != ref {
 		t.Fatalf("RenderFixedGeneral128(%s) = %q (n = %d), want %q", hex128(x), buf[:max(0, min(got, len(buf)))], got, ref)
