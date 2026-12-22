@@ -167,6 +167,9 @@ func (f *format) expBaseDec(x dec, base int) result {
 		return f.exact(false, u128{Lo: 1}, n, 0)
 	}
 	c, e := strip(x)
+	if r, ok := fixedExp(x.neg, c, e, base); ok {
+		return r
+	}
 	return f.ziv(false, 0, dec{}, &eval{op: evalExp, c: c, e: e, neg: x.neg, base: base})
 }
 
@@ -209,6 +212,9 @@ func (f *format) expm1Dec(x dec, base int) result {
 		}
 	}
 	c, e := strip(x)
+	if r, ok := fixedExpm1(x.neg, c, e, base); ok {
+		return r
+	}
 	// The value is known to be near x for a tiny x of base e, and near
 	// -1 for an x far below zero (runExpm1, mpExpm1). The first needs
 	// |x| below 2^-142, the second e^x below that, so that an x below
@@ -259,6 +265,9 @@ func (f *format) log2Dec(x dec) result {
 	if k, ok := powerOfTwo(c, e); ok {
 		return f.intResult(k)
 	}
+	if r, ok := fixedLog(c, e, base2); ok {
+		return r
+	}
 	return f.ziv(belowOne(c, e), 0, dec{}, &eval{op: evalLog2, c: c, e: e})
 }
 
@@ -302,6 +311,9 @@ func (f *format) logp1Dec(x dec, base int) result {
 		// ln(1 + 1/x) < 1/x: far below a unit of the digits ziv takes of
 		// e, which it could not tell from e without about e digits.
 		return f.ziv(false, 0, dec{c: u128{Lo: uint64(e)}}, &eval{op: evalJustAbove})
+	}
+	if r, ok := fixedLog1p(x.neg, c, e, base); ok {
+		return r
 	}
 	return f.ziv(x.neg, 0, dec{c: c, e: e}, &eval{op: evalLog1p, c: c, e: e, neg: x.neg, x: x, base: base})
 }

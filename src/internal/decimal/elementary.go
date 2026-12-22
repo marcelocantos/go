@@ -1090,6 +1090,9 @@ func (f *format) expDec(x dec) result {
 		return resOne()
 	}
 	c, e := strip(x)
+	if r, ok := fixedExp(x.neg, c, e, baseE); ok {
+		return r
+	}
 	return f.ziv(false, 0, dec{}, &eval{op: evalExp, c: c, e: e, neg: x.neg})
 }
 
@@ -1114,9 +1117,12 @@ func (f *format) logDec(x dec, base10 bool) result {
 		}
 		return f.exact(e < 0, u128{Lo: uint64(a)}, 0, 0)
 	}
-	op := evalLog
+	op, base := evalLog, baseE
 	if base10 {
-		op = evalLog10
+		op, base = evalLog10, 10
+	}
+	if r, ok := fixedLog(c, e, base); ok {
+		return r
 	}
 	return f.ziv(belowOne(c, e), 0, dec{}, &eval{op: op, c: c, e: e})
 }
@@ -1398,6 +1404,10 @@ func (f *format) powDec(x, y dec) result {
 		if N, exp, ok := powExact(u, int(int64(ex)/q), pn); ok {
 			return f.exact(false, N, exp, pref)
 		}
+	}
+	if r, ok := fixedPow(cx, ex, y.neg, cy, ey); ok {
+		r.neg = neg
+		return r
 	}
 	return f.ziv(neg, 0, dec{}, &eval{op: evalPow, c: cx, e: ex, neg: y.neg, c2: cy, e2: ey})
 }

@@ -70,3 +70,17 @@ var (
 	Pow10Recip   = pow10Recip
 	MpPow10Recip = mpPow10Recip
 )
+
+// The tables of fixedpointtables.go.
+var (
+	FixedLn10, FixedLn2         = &fixedLn10, &fixedLn2
+	FixedInvLn2, FixedInvLn10   = &fixedInvLn2, &fixedInvLn10
+	FixedPow10, FixedPow10Shift = &fixedPow10, &fixedPow10Shift
+	ExpTable1, ExpTable2        = &expTable1, &expTable2
+	ExpTable3                   = &expTable3
+	FixedInvFact, FixedInv      = &fixedInvFact, &fixedInv
+	LogScale1, LogTable1        = &logScale1, &logTable1
+	LogScale2, LogTable2        = &logScale2, &logTable2
+	LogScale3, LogTable3        = &logScale3, &logTable3
+	Pow10Words, Pow10Float      = &pow10Words, &pow10Float
+)
