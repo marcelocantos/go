@@ -33,7 +33,7 @@ func SoftwareDecimalFastPaths() bool {
 		return false
 	}
 	switch buildcfg.GOARCH {
-	case "amd64", "arm64":
+	case "amd64", "arm64", "s390x":
 		return true
 	}
 	return false

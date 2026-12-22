@@ -41,8 +41,8 @@ func TestPow10tab64(t *testing.T) {
 }
 
 func TestDecimalParallelPowerTables(t *testing.T) {
-	if !goexperiment.Decimal || runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64" {
-		t.Skip("requires decimal integer lowering on ARM64 or AMD64")
+	if !goexperiment.Decimal || runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64" && runtime.GOARCH != "s390x" {
+		t.Skip("requires decimal integer lowering on arm64, amd64 or s390x")
 	}
 	testenv.MustHaveGoBuild(t)
 	var source strings.Builder

@@ -138,13 +138,14 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	}
 
 	// Decimal rounding uses typed entry points so generic wrappers expose
-	// constant modes and quanta before SSA lowering. DPD targets retain the
+	// constant modes and quanta before SSA lowering. The targets of
+	// ir.SoftwareDecimalFastPaths take these intrinsics; the others retain the
 	// portable implementations, as do calls with intrinsics disabled.
 	for _, name := range []string{"quantize64", "quantize128", "integral64", "integral128"} {
 		integral := strings.HasPrefix(name, "integral")
 		addF("internal/decimal", name, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.bidRounding(n, args, integral, callTargetLSym(n.Fun.(*ir.Name)))
-		}, sys.ARM64, sys.AMD64)
+		}, sys.ARM64, sys.AMD64, sys.S390X)
 	}
 
 	// Recognize the public shape instantiations too. This makes the rounding
@@ -171,7 +172,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 					mode := s.constInt8(types.Types[types.TUINT8], int8(op.mode))
 					fallback := base.PkgLinksym("internal/decimal", "integral"+width, s.f.ABIDefault.Which())
 					return s.bidRounding(n, []*ssa.Value{args[1], mode}, true, fallback)
-				}, sys.ARM64, sys.AMD64)
+				}, sys.ARM64, sys.AMD64, sys.S390X)
 		}
 	}
 	// Quantize likewise, in the caller's rounding direction, which
@@ -184,7 +185,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 				// The dictionary, then x, y and the direction, all evaluated.
 				fallback := base.PkgLinksym("internal/decimal", "quantize"+width, s.f.ABIDefault.Which())
 				return s.bidRounding(n, []*ssa.Value{args[1], args[2], args[3]}, false, fallback)
-			}, sys.ARM64, sys.AMD64)
+			}, sys.ARM64, sys.AMD64, sys.S390X)
 	}
 
 	// On the DPD target (ir.DecimalDPD, linux/ppc64le), decimal128 integral rounding and quantize are one

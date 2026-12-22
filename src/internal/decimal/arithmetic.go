@@ -510,8 +510,9 @@ func reduce128(x decimal128) decimal128 {
 }
 
 // Concrete entry points keep the generic dispatch small enough to inline.
-// ARM64 and AMD64 recognize these calls and lower bounded BID cases directly;
-// these bodies are the portable fallback, including DPD conversion.
+// On arm64, amd64 and s390x the compiler recognizes these calls and lowers
+// bounded BID cases directly; these bodies are the portable fallback,
+// including DPD conversion.
 func integral64(x decimal64, mode bid.RoundingDirection) decimal64 {
 	return BID64frombits(bid.RoundToIntegral64(BID64bits(x), mode))
 }

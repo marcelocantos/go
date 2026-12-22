@@ -6,7 +6,7 @@ package bid
 
 // The UBD kernel's decimal128 operations for code compiled for the target,
 // the runtime above all, where the compiler calls a runtime function rather
-// than the kernel (every target but amd64 and arm64). Each takes and returns
+// than the kernel (every target but amd64, arm64 and s390x). Each takes and returns
 // UBD words. The arithmetic rounds to nearest with ties to even, as the
 // language's operators do.
 

@@ -92,7 +92,7 @@ func InitConfig(config *ssa.Config) {
 		softfloatInit()
 	}
 	softdecimalInit()
-	if Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64 {
+	if ir.SoftwareDecimalFastPaths() {
 		// The standard library uses decimals even with the experiment off.
 		initPow10tab64()
 	}

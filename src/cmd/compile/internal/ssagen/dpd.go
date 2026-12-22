@@ -14,7 +14,6 @@ import (
 	"cmd/compile/internal/ssa/ssaop"
 	"cmd/compile/internal/types"
 	"cmd/internal/obj"
-	"cmd/internal/sys"
 )
 
 // Decimal operators on targets whose native decimal encoding is DPD
@@ -144,7 +143,7 @@ func (s *state) decimalOp64(op ir.Op, rt *types.Type, x, y *ssa.Value) *ssa.Valu
 				return r
 			}
 		}
-		if rt.IsBoolean() && (Arch.LinkArch.Family == sys.ARM64 || Arch.LinkArch.Family == sys.AMD64) {
+		if rt.IsBoolean() && ir.SoftwareDecimalFastPaths() {
 			return s.bidCompare(op, x, y)
 		}
 		if rt.Kind() == types.TDECIMAL64 && ir.SoftwareDecimalFastPaths() {

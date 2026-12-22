@@ -4,8 +4,8 @@
 
 // Soft-decimal entry points for decimal64, the counterpart of
 // softfloat64.go. The compiler lowers the decimal64 arithmetic operators to
-// calls to these functions, and the comparisons too except on arm64 and
-// amd64, where it compares inline and calls here only for the operands its
+// calls to these functions, and the comparisons too except on arm64,
+// amd64 and s390x, where it compares inline and calls here only for the operands its
 // fast path refuses (see softDecimalOps and bidCompare in
 // cmd/compile/internal/ssagen). The functions
 // pass a decimal64 as its native bit pattern, having removed the zero mask of
