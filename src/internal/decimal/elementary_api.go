@@ -270,3 +270,315 @@ func (r result) decimal128() decimal128 {
 	x, _ := bid.UBDRound128(r.neg, r.c, r.e, r.sticky, bid.RoundTiesToEven)
 	return fromUBD(x)
 }
+
+// The operations of exponential.go.
+
+func Expm1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), expm1E))
+	}
+	return D(unary128(decimal128(x), expm1E))
+}
+
+func Exp2[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), exp2))
+	}
+	return D(unary128(decimal128(x), exp2))
+}
+
+func Exp2m1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), expm1Two))
+	}
+	return D(unary128(decimal128(x), expm1Two))
+}
+
+func Exp10[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), exp10))
+	}
+	return D(unary128(decimal128(x), exp10))
+}
+
+func Exp10m1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), expm1Ten))
+	}
+	return D(unary128(decimal128(x), expm1Ten))
+}
+
+func Log2[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), (*format).log2Dec))
+	}
+	return D(unary128(decimal128(x), (*format).log2Dec))
+}
+
+func Log1p[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), logp1E))
+	}
+	return D(unary128(decimal128(x), logp1E))
+}
+
+func Log2p1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), logp1Two))
+	}
+	return D(unary128(decimal128(x), logp1Two))
+}
+
+func Log10p1[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), logp1Ten))
+	}
+	return D(unary128(decimal128(x), logp1Ten))
+}
+
+func RSqrt[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), (*format).rSqrtDec))
+	}
+	return D(unary128(decimal128(x), (*format).rSqrtDec))
+}
+
+func exp2(f *format, x dec) result     { return f.expBaseDec(x, 2) }
+func exp10(f *format, x dec) result    { return f.expBaseDec(x, 10) }
+func expm1E(f *format, x dec) result   { return f.expm1Dec(x, 0) }
+func expm1Two(f *format, x dec) result { return f.expm1Dec(x, 2) }
+func expm1Ten(f *format, x dec) result { return f.expm1Dec(x, 10) }
+func logp1E(f *format, x dec) result   { return f.logp1Dec(x, 0) }
+func logp1Two(f *format, x dec) result { return f.logp1Dec(x, 2) }
+func logp1Ten(f *format, x dec) result { return f.logp1Dec(x, 10) }
+
+func Hypot[D Decimal](x, y D) D {
+	if is64(x) {
+		return D(hypot64(decimal64(x), decimal64(y)))
+	}
+	return D(hypot128(decimal128(x), decimal128(y)))
+}
+
+// hypot64 is hypot, whose infinity with a quiet NaN is an infinity.
+func hypot64(x, y decimal64) decimal64 {
+	bx, by := BID64bits(x), BID64bits(y)
+	xNaN, yNaN := bid.IsNaN64(bx), bid.IsNaN64(by)
+	if xNaN || yNaN {
+		ux, uy := unpack64(bx), unpack64(by)
+		if !bid.IsSignaling64(bx) && !bid.IsSignaling64(by) && (ux.kind == bid.KindInf || uy.kind == bid.KindInf) {
+			return BID64frombits(bid.Inf64)
+		}
+		return BID64frombits(bid.Add64(bx, by, bid.RoundTiesToEven))
+	}
+	return BID64frombits(format64.hypotDec(unpack64(bx), unpack64(by)).pack64())
+}
+
+func hypot128(x, y decimal128) decimal128 {
+	ux, uy := unpackDec128(x), unpackDec128(y)
+	if ux.kind == bid.KindNaN || uy.kind == bid.KindNaN {
+		if !isSignaling128(x) && !isSignaling128(y) && (ux.kind == bid.KindInf || uy.kind == bid.KindInf) {
+			return resInf(false).decimal128()
+		}
+		return nanResult128(x, y)
+	}
+	return format128.hypotDec(ux, uy).decimal128()
+}
+
+func Powr[D Decimal](x, y D) D {
+	if is64(x) {
+		return D(powr64(decimal64(x), decimal64(y)))
+	}
+	return D(powr128(decimal128(x), decimal128(y)))
+}
+
+func powr64(x, y decimal64) decimal64 {
+	bx, by := BID64bits(x), BID64bits(y)
+	if bid.IsNaN64(bx) || bid.IsNaN64(by) {
+		return BID64frombits(bid.Add64(bx, by, bid.RoundTiesToEven))
+	}
+	return BID64frombits(format64.powrDec(unpack64(bx), unpack64(by)).pack64())
+}
+
+func powr128(x, y decimal128) decimal128 {
+	if isNaN128(x) || isNaN128(y) {
+		return nanResult128(x, y)
+	}
+	return format128.powrDec(unpackDec128(x), unpackDec128(y)).decimal128()
+}
+
+// The operations of trigonometric.go, inversetrigonometric.go and
+// hyperbolic.go.
+
+func Sin[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), sinR))
+	}
+	return D(unary128(decimal128(x), sinR))
+}
+
+func Cos[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), cosR))
+	}
+	return D(unary128(decimal128(x), cosR))
+}
+
+func Tan[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), tanR))
+	}
+	return D(unary128(decimal128(x), tanR))
+}
+
+func SinPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), sinPiR))
+	}
+	return D(unary128(decimal128(x), sinPiR))
+}
+
+func CosPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), cosPiR))
+	}
+	return D(unary128(decimal128(x), cosPiR))
+}
+
+func TanPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), tanPiR))
+	}
+	return D(unary128(decimal128(x), tanPiR))
+}
+
+func Asin[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), asinR))
+	}
+	return D(unary128(decimal128(x), asinR))
+}
+
+func Acos[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), acosR))
+	}
+	return D(unary128(decimal128(x), acosR))
+}
+
+func Atan[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), atanR))
+	}
+	return D(unary128(decimal128(x), atanR))
+}
+
+func AsinPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), asinPiR))
+	}
+	return D(unary128(decimal128(x), asinPiR))
+}
+
+func AcosPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), acosPiR))
+	}
+	return D(unary128(decimal128(x), acosPiR))
+}
+
+func AtanPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), atanPiR))
+	}
+	return D(unary128(decimal128(x), atanPiR))
+}
+
+func Sinh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), sinhR))
+	}
+	return D(unary128(decimal128(x), sinhR))
+}
+
+func Cosh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), coshR))
+	}
+	return D(unary128(decimal128(x), coshR))
+}
+
+func Tanh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), tanhR))
+	}
+	return D(unary128(decimal128(x), tanhR))
+}
+
+func Asinh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), asinhR))
+	}
+	return D(unary128(decimal128(x), asinhR))
+}
+
+func Acosh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), acoshR))
+	}
+	return D(unary128(decimal128(x), acoshR))
+}
+
+func Atanh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), atanhR))
+	}
+	return D(unary128(decimal128(x), atanhR))
+}
+
+func sinR(f *format, x dec) result    { return f.trigDec(x, wideSin) }
+func cosR(f *format, x dec) result    { return f.trigDec(x, wideCos) }
+func tanR(f *format, x dec) result    { return f.trigDec(x, wideTan) }
+func sinPiR(f *format, x dec) result  { return f.trigPiDec(x, trigSinPi) }
+func cosPiR(f *format, x dec) result  { return f.trigPiDec(x, trigCosPi) }
+func tanPiR(f *format, x dec) result  { return f.trigPiDec(x, trigTanPi) }
+func asinR(f *format, x dec) result   { return f.asinDec(x, false, false) }
+func acosR(f *format, x dec) result   { return f.asinDec(x, true, false) }
+func atanR(f *format, x dec) result   { return f.atanDec(x, false) }
+func asinPiR(f *format, x dec) result { return f.asinDec(x, false, true) }
+func acosPiR(f *format, x dec) result { return f.asinDec(x, true, true) }
+func atanPiR(f *format, x dec) result { return f.atanDec(x, true) }
+func sinhR(f *format, x dec) result   { return f.hyperbolicDec(x, wideSinh) }
+func coshR(f *format, x dec) result   { return f.hyperbolicDec(x, wideCosh) }
+func tanhR(f *format, x dec) result   { return f.hyperbolicDec(x, wideTanh) }
+func asinhR(f *format, x dec) result  { return f.hyperbolicDec(x, wideAsinh) }
+func acoshR(f *format, x dec) result  { return f.hyperbolicDec(x, wideAcosh) }
+func atanhR(f *format, x dec) result  { return f.hyperbolicDec(x, wideAtanh) }
+
+func Atan2[D Decimal](y, x D) D {
+	if is64(x) {
+		return D(atan2Of64(decimal64(y), decimal64(x), false))
+	}
+	return D(atan2Of128(decimal128(y), decimal128(x), false))
+}
+
+func Atan2Pi[D Decimal](y, x D) D {
+	if is64(x) {
+		return D(atan2Of64(decimal64(y), decimal64(x), true))
+	}
+	return D(atan2Of128(decimal128(y), decimal128(x), true))
+}
+
+func atan2Of64(y, x decimal64, pi bool) decimal64 {
+	by, bx := BID64bits(y), BID64bits(x)
+	if bid.IsNaN64(by) || bid.IsNaN64(bx) {
+		return BID64frombits(bid.Add64(by, bx, bid.RoundTiesToEven))
+	}
+	return BID64frombits(format64.atan2Dec(unpack64(by), unpack64(bx), pi).pack64())
+}
+
+func atan2Of128(y, x decimal128, pi bool) decimal128 {
+	if isNaN128(y) || isNaN128(x) {
+		return nanResult128(y, x)
+	}
+	return format128.atan2Dec(unpackDec128(y), unpackDec128(x), pi).decimal128()
+}
