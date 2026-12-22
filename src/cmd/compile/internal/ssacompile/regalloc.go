@@ -846,7 +846,10 @@ func (s *regAllocState) init(f *ssa.Func) {
 
 	// Registers that share storage. A pair register is allocatable
 	// only if both its halves are: removing a half removes the pair.
-	if aliases := s.f.Config.RegAliases; aliases != nil {
+	// Pairs are in play only on a target that puts decimal128 values in
+	// them; elsewhere a target's pair registers change nothing, not even
+	// the choice of scalar registers (preferHalfTaken).
+	if aliases := s.f.Config.RegAliases; aliases != nil && !s.f.Config.Decimal128RegMask.Empty() {
 		s.aliases = aliases
 		s.aliased = ssaop.RegMask{}
 		for r := ssaop.Register(0); r < s.numRegs; r++ {
@@ -860,7 +863,7 @@ func (s *regAllocState) init(f *ssa.Func) {
 			s.pairRegs = s.pairRegs.AddReg(ssaop.Register(p.Reg))
 		}
 		for _, p := range s.f.Config.RegPairs {
-			if !s.allocatable.HasReg(ssaop.Register(p.Even)) || !s.allocatable.HasReg(ssaop.Register(p.Odd)) {
+			if !s.allocatable.HasReg(ssaop.Register(p.High)) || !s.allocatable.HasReg(ssaop.Register(p.Low)) {
 				s.allocatable = s.allocatable.RemoveReg(ssaop.Register(p.Reg))
 			}
 		}

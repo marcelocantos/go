@@ -4,7 +4,10 @@
 
 package main
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Notes:
 //  - Integer types live in the low portion of registers. Upper portions are junk.
@@ -85,6 +88,22 @@ var regNamesS390X = []string{
 
 	//pseudo-registers
 	"SB",
+
+	// P0, P1, P4, P5, P8, P9, P12 and P13 are allocator-only pair
+	// registers: Pn is the floating-point-register pair Fn:Fn+2, the
+	// register of a whole decimal128, named as the Principles of Operation
+	// names a pair, by its lower-numbered register, which holds the high
+	// word. They are not machine registers: they have no obj register
+	// number, and code generation reaches their FPRs through
+	// Config.RegPairs. See fprPairsS390X.
+	"P0",
+	"P1",
+	"P4",
+	"P5",
+	"P8",
+	"P9",
+	"P12",
+	"P13",
 }
 
 func init() {
@@ -835,6 +854,7 @@ func init() {
 		regnames:           regNamesS390X,
 		ParamIntRegNames:   "R2 R3 R4 R5 R6 R7 R8 R9",
 		ParamFloatRegNames: "F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15",
+		regpairs:           fprPairsS390X(),
 		gpregmask:          gp,
 		fpregmask:          fp,
 		framepointerreg:    -1, // not used
@@ -843,4 +863,20 @@ func init() {
 			"cmd/internal/obj/s390x",
 		},
 	})
+}
+
+// fprPairsS390X returns the pair registers P0, P1, P4, P5, P8, P9, P12 and
+// P13: Pn is Fn:Fn+2, the floating-point-register pairs of an extended
+// (128-bit) operand (z/Architecture Principles of Operation, "Register
+// pairs"), the high word in Fn.
+func fprPairsS390X() []regPair {
+	var pairs []regPair
+	for _, n := range []int{0, 1, 4, 5, 8, 9, 12, 13} {
+		pairs = append(pairs, regPair{
+			name: fmt.Sprintf("P%d", n),
+			high: fmt.Sprintf("F%d", n),
+			low:  fmt.Sprintf("F%d", n+2),
+		})
+	}
+	return pairs
 }

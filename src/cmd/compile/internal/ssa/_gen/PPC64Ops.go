@@ -930,8 +930,8 @@ func fprPairsPPC64() []regPair {
 	for n := 0; n < 16; n++ {
 		pairs = append(pairs, regPair{
 			name: fmt.Sprintf("P%d", n),
-			even: fmt.Sprintf("F%d", 2*n),
-			odd:  fmt.Sprintf("F%d", 2*n+1),
+			high: fmt.Sprintf("F%d", 2*n),
+			low:  fmt.Sprintf("F%d", 2*n+1),
 		})
 	}
 	return pairs

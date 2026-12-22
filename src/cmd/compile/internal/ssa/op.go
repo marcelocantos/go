@@ -113,13 +113,12 @@ func appendABIValueRegs(regs []ssaop.Register, p *abi.ABIParamAssignment, c *Con
 	return regs
 }
 
-// PairRegForAbiRegs returns the pair register whose odd half is ABI
-// register lo and whose even half is ABI register hi: the registers of a
-// whole decimal128's low and high words.
+// PairRegForAbiRegs returns the pair register whose low-word register is
+// ABI register lo and whose high-word register is ABI register hi.
 func PairRegForAbiRegs(lo, hi abi.RegIndex, c *Config) ssaop.Register {
 	l, h := int8(ArchRegForAbiReg(lo, c)), int8(ArchRegForAbiReg(hi, c))
 	for _, p := range c.RegPairs {
-		if p.Odd == l && p.Even == h {
+		if p.Low == l && p.High == h {
 			return ssaop.Register(p.Reg)
 		}
 	}

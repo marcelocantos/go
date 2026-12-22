@@ -624,10 +624,10 @@ func (v *Value) RegTmp() int16 {
 }
 
 // PairRegs returns the two machine registers of the pair register
-// assigned to v (such as ppc64's Pn = F2n:F2n+1), in cmd/internal/obj/$ARCH
-// numbering: even is the register that names the pair (the high word of
-// a decimal128), odd its partner.
-func (v *Value) PairRegs() (even, odd int16) {
+// assigned to v (ppc64's Pn = F2n:F2n+1, s390x's Pn = Fn:Fn+2), in
+// cmd/internal/obj/$ARCH numbering: high holds the high word of a
+// decimal128 and names the pair in DFP instructions, low the low word.
+func (v *Value) PairRegs() (high, low int16) {
 	reg, _ := v.Block.Func.RegAlloc[v.ID].(*ssabase.Register)
 	if reg == nil || !reg.Pair {
 		v.Fatalf("not in a pair register: %s", v.LongString())
@@ -635,7 +635,7 @@ func (v *Value) PairRegs() (even, odd int16) {
 	c := v.Block.Func.Config
 	for _, p := range c.RegPairs {
 		if int32(p.Reg) == reg.Num {
-			return c.Registers[p.Even].ObjNum, c.Registers[p.Odd].ObjNum
+			return c.Registers[p.High].ObjNum, c.Registers[p.Low].ObjNum
 		}
 	}
 	v.Fatalf("pair register %s not in Config.RegPairs", reg)

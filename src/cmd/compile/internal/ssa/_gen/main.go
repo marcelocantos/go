@@ -93,11 +93,12 @@ type arch struct {
 }
 
 // A regPair is an allocator-only register (one of regnames) that stands
-// for two machine registers, such as ppc64's Pn = F2n:F2n+1. It has no
-// obj register number.
+// for two machine registers, such as ppc64's Pn = F2n:F2n+1 or s390x's
+// Pn = Fn:Fn+2: high holds a decimal128's high word and names the pair in
+// DFP instructions, low its low word. It has no obj register number.
 type regPair struct {
 	name      string
-	even, odd string
+	high, low string
 }
 
 type comparableOpData struct {
@@ -678,12 +679,12 @@ func genOp() {
 			fmt.Fprintf(w, "var regPairs%s = []ssabase.RegPair{\n", a.name)
 			for _, p := range a.regpairs {
 				r, ok1 := regNum[p.name]
-				e, ok2 := regNum[p.even]
-				o, ok3 := regNum[p.odd]
+				h, ok2 := regNum[p.high]
+				l, ok3 := regNum[p.low]
 				if !ok1 || !ok2 || !ok3 {
 					log.Fatalf("bad register pair %v for architecture %s", p, a.name)
 				}
-				fmt.Fprintf(w, "  {Reg: %d, Even: %d, Odd: %d}, // %s = %s:%s\n", r, e, o, p.name, p.even, p.odd)
+				fmt.Fprintf(w, "  {Reg: %d, High: %d, Low: %d}, // %s = %s:%s\n", r, h, l, p.name, p.high, p.low)
 			}
 			fmt.Fprintln(w, "}")
 		}

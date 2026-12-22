@@ -547,7 +547,7 @@ func (c *Config) BuildRecipes(arch string) {
 // machine register r is a half.
 func (c *Config) PairContaining(r ssaop.Register) ssaop.Register {
 	for _, p := range c.RegPairs {
-		if ssaop.Register(p.Even) == r || ssaop.Register(p.Odd) == r {
+		if ssaop.Register(p.High) == r || ssaop.Register(p.Low) == r {
 			return ssaop.Register(p.Reg)
 		}
 	}

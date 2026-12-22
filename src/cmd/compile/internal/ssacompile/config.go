@@ -191,6 +191,7 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 		c.LowerBlock = s390x.RewriteBlock
 		c.LowerValue = s390x.RewriteValue
 		c.Registers = registersS390X[:]
+		c.RegPairs = regPairsS390X
 		c.GpRegMask = gpRegMaskS390X
 		c.FpRegMask = fpRegMaskS390X
 		c.IntParamRegs = paramIntRegS390X
@@ -254,7 +255,7 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 	if len(c.RegPairs) > 0 {
 		c.RegAliases = make([]ssaop.RegMask, len(c.Registers))
 		for _, p := range c.RegPairs {
-			r, e, o := ssaop.Register(p.Reg), ssaop.Register(p.Even), ssaop.Register(p.Odd)
+			r, e, o := ssaop.Register(p.Reg), ssaop.Register(p.High), ssaop.Register(p.Low)
 			c.RegAliases[r] = c.RegAliases[r].AddReg(e).AddReg(o)
 			c.RegAliases[e] = c.RegAliases[e].AddReg(r)
 			c.RegAliases[o] = c.RegAliases[o].AddReg(r)

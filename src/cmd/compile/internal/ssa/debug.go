@@ -723,12 +723,12 @@ func (state *DebugState) mergePredecessors(b *Block, blockLocs []*BlockDebug, pr
 	return newState, blockChanged
 }
 
-// pairHalves returns the obj register numbers of pair register reg's
-// even and odd halves.
-func (state *DebugState) pairHalves(reg *ssabase.Register) (even, odd int16) {
+// pairHalves returns the obj register numbers of the registers of pair
+// register reg that hold the high and low words.
+func (state *DebugState) pairHalves(reg *ssabase.Register) (high, low int16) {
 	for _, p := range state.F.Config.RegPairs {
 		if int32(p.Reg) == reg.Num {
-			return state.Registers[p.Even].ObjNum, state.Registers[p.Odd].ObjNum
+			return state.Registers[p.High].ObjNum, state.Registers[p.Low].ObjNum
 		}
 	}
 	state.F.Fatalf("pair register %s not in Config.RegPairs", reg)
@@ -1140,15 +1140,19 @@ func (state *DebugState) writePendingEntry(varID VarID, endBlock, endValue ID) {
 					expr = dwarf.AppendSleb128(expr, int64(loc.stackOffsetValue()))
 				}
 			} else if reg := &state.Registers[firstReg(loc.Registers)]; reg.Pair {
-				// A pair register (ppc64's Pn = F2n:F2n+1) has no DWARF
-				// number: the value is two 8-byte pieces, its low word in
-				// the odd register, then its high word in the even one,
-				// as a decimal128 is laid out in memory.
-				even, odd := state.pairHalves(reg)
-				expr = appendReg(expr, odd)
+				// A pair register (ppc64's Pn = F2n:F2n+1, s390x's
+				// Pn = Fn:Fn+2) has no DWARF number: the value is two
+				// 8-byte pieces in the order a decimal128 is laid out in
+				// memory, the low word first on a little-endian target
+				// and the high word first on a big-endian one.
+				first, second := state.pairHalves(reg)
+				if !state.F.Config.BigEndian {
+					first, second = second, first
+				}
+				expr = appendReg(expr, first)
 				expr = append(expr, dwarf.DW_OP_piece)
 				expr = dwarf.AppendUleb128(expr, 8)
-				expr = appendReg(expr, even)
+				expr = appendReg(expr, second)
 				expr = append(expr, dwarf.DW_OP_piece)
 				expr = dwarf.AppendUleb128(expr, 8)
 				continue

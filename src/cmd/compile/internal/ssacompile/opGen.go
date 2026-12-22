@@ -556,22 +556,22 @@ var registersPPC64 = [...]ssabase.Register{
 	{Num: 112, ObjNum: -1, Name: "P15", Pair: true},
 }
 var regPairsPPC64 = []ssabase.RegPair{
-	{Reg: 97, Even: 32, Odd: 33},  // P0 = F0:F1
-	{Reg: 98, Even: 34, Odd: 35},  // P1 = F2:F3
-	{Reg: 99, Even: 36, Odd: 37},  // P2 = F4:F5
-	{Reg: 100, Even: 38, Odd: 39}, // P3 = F6:F7
-	{Reg: 101, Even: 40, Odd: 41}, // P4 = F8:F9
-	{Reg: 102, Even: 42, Odd: 43}, // P5 = F10:F11
-	{Reg: 103, Even: 44, Odd: 45}, // P6 = F12:F13
-	{Reg: 104, Even: 46, Odd: 47}, // P7 = F14:F15
-	{Reg: 105, Even: 48, Odd: 49}, // P8 = F16:F17
-	{Reg: 106, Even: 50, Odd: 51}, // P9 = F18:F19
-	{Reg: 107, Even: 52, Odd: 53}, // P10 = F20:F21
-	{Reg: 108, Even: 54, Odd: 55}, // P11 = F22:F23
-	{Reg: 109, Even: 56, Odd: 57}, // P12 = F24:F25
-	{Reg: 110, Even: 58, Odd: 59}, // P13 = F26:F27
-	{Reg: 111, Even: 60, Odd: 61}, // P14 = F28:F29
-	{Reg: 112, Even: 62, Odd: 63}, // P15 = F30:F31
+	{Reg: 97, High: 32, Low: 33},  // P0 = F0:F1
+	{Reg: 98, High: 34, Low: 35},  // P1 = F2:F3
+	{Reg: 99, High: 36, Low: 37},  // P2 = F4:F5
+	{Reg: 100, High: 38, Low: 39}, // P3 = F6:F7
+	{Reg: 101, High: 40, Low: 41}, // P4 = F8:F9
+	{Reg: 102, High: 42, Low: 43}, // P5 = F10:F11
+	{Reg: 103, High: 44, Low: 45}, // P6 = F12:F13
+	{Reg: 104, High: 46, Low: 47}, // P7 = F14:F15
+	{Reg: 105, High: 48, Low: 49}, // P8 = F16:F17
+	{Reg: 106, High: 50, Low: 51}, // P9 = F18:F19
+	{Reg: 107, High: 52, Low: 53}, // P10 = F20:F21
+	{Reg: 108, High: 54, Low: 55}, // P11 = F22:F23
+	{Reg: 109, High: 56, Low: 57}, // P12 = F24:F25
+	{Reg: 110, High: 58, Low: 59}, // P13 = F26:F27
+	{Reg: 111, High: 60, Low: 61}, // P14 = F28:F29
+	{Reg: 112, High: 62, Low: 63}, // P15 = F30:F31
 }
 var paramIntRegPPC64 = []int8{3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16, 17}
 var paramFloatRegPPC64 = []int8{33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44}
@@ -688,6 +688,24 @@ var registersS390X = [...]ssabase.Register{
 	{Num: 30, ObjNum: s390x.REG_F14, Name: "F14"},
 	{Num: 31, ObjNum: s390x.REG_F15, Name: "F15"},
 	{Num: 32, ObjNum: 0, Name: "SB"},
+	{Num: 33, ObjNum: -1, Name: "P0", Pair: true},
+	{Num: 34, ObjNum: -1, Name: "P1", Pair: true},
+	{Num: 35, ObjNum: -1, Name: "P4", Pair: true},
+	{Num: 36, ObjNum: -1, Name: "P5", Pair: true},
+	{Num: 37, ObjNum: -1, Name: "P8", Pair: true},
+	{Num: 38, ObjNum: -1, Name: "P9", Pair: true},
+	{Num: 39, ObjNum: -1, Name: "P12", Pair: true},
+	{Num: 40, ObjNum: -1, Name: "P13", Pair: true},
+}
+var regPairsS390X = []ssabase.RegPair{
+	{Reg: 33, High: 16, Low: 18}, // P0 = F0:F2
+	{Reg: 34, High: 17, Low: 19}, // P1 = F1:F3
+	{Reg: 35, High: 20, Low: 22}, // P4 = F4:F6
+	{Reg: 36, High: 21, Low: 23}, // P5 = F5:F7
+	{Reg: 37, High: 24, Low: 26}, // P8 = F8:F10
+	{Reg: 38, High: 25, Low: 27}, // P9 = F9:F11
+	{Reg: 39, High: 28, Low: 30}, // P12 = F12:F14
+	{Reg: 40, High: 29, Low: 31}, // P13 = F13:F15
 }
 var paramIntRegS390X = []int8{2, 3, 4, 5, 6, 7, 8, 9}
 var paramFloatRegS390X = []int8{16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31}

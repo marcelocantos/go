@@ -19,7 +19,11 @@ type Register struct {
 // and Odd. Reg has no obj register number; code generation uses those of
 // Even and Odd. All three are dense register numbers.
 type RegPair struct {
-	Reg, Even, Odd int8
+	Reg int8
+	// High and Low are the machine registers that hold the high and low
+	// words of a decimal128 in the pair: ppc64's F2n and F2n+1, s390x's
+	// Fn and Fn+2. A DFP instruction names the pair by High.
+	High, Low int8
 }
 
 func (r *Register) String() string {
