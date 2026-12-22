@@ -191,6 +191,12 @@ func (f *format) expm1Dec(x dec, base int) result {
 			return f.exact(false, subU(pow10U(int(n)), u128{Lo: 1}), 0, 0)
 		case base == 10 && n < 0 && n >= -38:
 			return f.exact(true, subU(pow10U(int(-n)), u128{Lo: 1}), n, 0)
+		case base == 10 && n > 38:
+			// 10^n - 1 is n nines: 37 of them and a fraction 1 - 10^(37-n)
+			// after them, which ziv could not tell from 10^n without
+			// about n digits.
+			nines := subU(pow10U(37), u128{Lo: 1})
+			return result{dec: dec{c: nines, e: clampExp(n - 37)}, sticky: true}
 		case base == 2:
 			// 2^n is N × 10^exp, with exp = n for n < 0: N = 5^-n.
 			N, exp, ok := powExact(u128{Lo: 2}, 0, n)
@@ -256,6 +262,11 @@ func (f *format) log2Dec(x dec) result {
 	return f.ziv(belowOne(c, e), 0, dec{}, &eval{op: evalLog2, c: c, e: e})
 }
 
+// logp1Far is the least exponent of a power of ten x for which
+// log10(1+x) is just above the exponent: the fraction, below 10^-40, is
+// lost below the 37 digits ziv takes of an exponent of 40 or more.
+const logp1Far = 40
+
 // logp1Dec returns the logarithm of 1+x, to a base of 2 or 10, or of e
 // for base 0.
 func (f *format) logp1Dec(x dec, base int) result {
@@ -285,6 +296,12 @@ func (f *format) logp1Dec(x dec, base int) result {
 		if k, ok := powerOfTwo(b, eb); ok && base == 2 {
 			return f.intResult(k)
 		}
+	}
+	if base == 10 && isOneU(c) && e >= logp1Far {
+		// x is 10^e, and log10(1+x) is e and less than 10^-e more, as
+		// ln(1 + 1/x) < 1/x: far below a unit of the digits ziv takes of
+		// e, which it could not tell from e without about e digits.
+		return f.ziv(false, 0, dec{c: u128{Lo: uint64(e)}}, &eval{op: evalJustAbove})
 	}
 	return f.ziv(x.neg, 0, dec{c: c, e: e}, &eval{op: evalLog1p, c: c, e: e, neg: x.neg, x: x, base: base})
 }

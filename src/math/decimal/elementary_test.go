@@ -1558,6 +1558,17 @@ func far[D decimal.Decimal](t *testing.T) {
 			check(fmt.Sprintf("Pow(%v, %d.5)", x, n), decimal.Pow(x, D(n)+0.5), inf)
 		}
 	}
+	// log10(1 + 10^k) is k and less than 10^-k more, and 10^k - 1 is k
+	// nines: both round to a value the rounding loop could not tell them
+	// from without about k digits, which takes it a second at k = 6000.
+	for _, k := range []int{38, 39, 40, 100, 300, 1000, 6000} {
+		x := decimal.Pown(D(10), k)
+		if decimal.IsInf(x, 0) {
+			continue
+		}
+		check(fmt.Sprintf("Log10p1(1E+%d)", k), decimal.Log10p1(x), D(k))
+		check(fmt.Sprintf("Exp10m1(%d)", k), decimal.Exp10m1(D(k)), x)
+	}
 }
 
 // nextUp and nextDown are IEEE 754-2019's nextUp and nextDown, which
