@@ -415,6 +415,91 @@ TEXT main·foo(SB),DUPOK|NOSPLIT,$16-0 // TEXT main.foo(SB), DUPOK|NOSPLIT, $16-
 	TCEB	F5, $8                 // ed5000080010
 	TCDB	F15, $4095             // edf00fff0011
 
+	// decimal floating point; expected bytes from GNU as 2.42 -march=z13
+	ADTR	F3, F2, F1                 // b3d23012
+	AXTR	F13, F8, F4                // b3dad048
+	SDTR	F15, F14, F0               // b3d3f00e
+	SXTR	F1, F5, F9                 // b3db1095
+	MDTR	F7, F6, F5                 // b3d07056
+	MXTR	F0, F4, F8                 // b3d80084
+	DDTR	F2, F11, F12               // b3d120cb
+	DXTR	F12, F9, F13               // b3d9c0d9
+	ADTRA	$9, F3, F2, F1            // b3d23912
+	AXTRA	$15, F13, F8, F4          // b3dadf48
+	SDTRA	$1, F15, F14, F0          // b3d3f10e
+	SXTRA	$12, F1, F5, F9           // b3db1c95
+	MDTRA	$0, F7, F6, F5            // b3d07056
+	MXTRA	$14, F0, F4, F8           // b3d80e84
+	DDTRA	$10, F2, F11, F12         // b3d12acb
+	DXTRA	$11, F12, F9, F13         // b3d9cbd9
+	CDTR	F1, F2                     // b3e40012
+	CXTR	F4, F13                    // b3ec004d
+	KDTR	F15, F0                    // b3e000f0
+	KXTR	F8, F12                    // b3e8008c
+	CEDTR	F3, F7                    // b3f40037
+	CEXTR	F9, F1                    // b3fc0091
+	LTDTR	F2, F1                    // b3d60012
+	LTXTR	F13, F4                   // b3de004d
+	LXR	F5, F8                      // b3650085
+	EEDTR	F2, R1                    // b3e50012
+	EEXTR	F12, R15                  // b3ed00fc
+	ESDTR	F7, R3                    // b3e70037
+	ESXTR	F1, R0                    // b3ef0001
+	CUDTR	F6, R9                    // b3e20096
+	CUXTR	F13, R4                   // b3ea004d
+	CDGTR	R2, F1                    // b3f10012
+	CXGTR	R15, F12                  // b3f900cf
+	CDSTR	R7, F3                    // b3f30037
+	CXSTR	R6, F9                    // b3fb0096
+	CDUTR	R0, F14                   // b3f200e0
+	CXUTR	R10, F5                   // b3fa005a
+	QADTR	$9, F2, F3, F1            // b3f53912
+	QAXTR	$15, F8, F13, F4          // b3fddf48
+	RRDTR	$8, R2, F3, F1            // b3f73812
+	RRXTR	$12, R7, F12, F9          // b3ffcc97
+	IEDTR	R2, F3, F1                // b3f63012
+	IEXTR	R11, F5, F8               // b3fe508b
+	FIDTR	$9, F2, F1                // b3d79012
+	FIXTR	$15, F13, F4              // b3dff04d
+	LDXTR	$8, F12, F1               // b3dd801c
+	CGDTR	$9, F2, R1                // b3e19012
+	CGXTR	$11, F13, R14             // b3e9b0ed
+	CFDTR	$9, F7, R5                // b9419057
+	CFXTR	$12, F4, R0               // b949c004
+	CLGDTR	$9, F2, R3               // b9429032
+	CLGXTR	$10, F9, R12             // b94aa0c9
+	CLFDTR	$14, F15, R6             // b943e06f
+	CLFXTR	$13, F0, R1              // b94bd010
+	CDGTRA	$8, R2, F1               // b3f18012
+	CDFTR	$0, R4, F6                // b9510064
+	CXFTR	$0, R15, F13              // b95900df
+	CDLGTR	$9, R2, F3               // b9529032
+	CXLGTR	$0, R5, F12              // b95a00c5
+	CDLFTR	$0, R8, F7               // b9530078
+	CXLFTR	$0, R9, F1               // b95b0019
+	LXDTR	$0, F3, F4                // b3dc0043
+	LXDTR	$8, F2, F13               // b3dc08d2
+	CSDTR	$1, F2, R3                // b3e30132
+	CSXTR	$0, F12, R6               // b3eb006c
+	SLDT	$4, F3, F1                 // ed3000041040
+	SLXT	$33, F12, F8               // edc000218048
+	SRDT	R5, F7, F6                 // ed7050006041
+	SRXT	$4095, F1, F5              // ed100fff5049
+	TDCDT	F1, $63                   // ed10003f0054
+	TDCXT	F13, $4095                // edd00fff0058
+	TDGDT	F7, $1                    // ed7000010055
+	TDGXT	F4, $3072                 // ed400c000059
+	CDZT	$0, $16, (R5), F1          // ed0f500010aa
+	CXZT	$8, $34, 4095(R15), F4     // ed21ffff48ab
+	CDPT	$9, $9, 12(R3), F7         // ed08300c79ae
+	CXPT	$0, $18, (R2), F12         // ed112000c0af
+	CZDT	$12, $16, F3, 8(R6)        // ed0f60083ca8
+	CZXT	$13, $1, F13, (R1)         // ed001000dda9
+	CPDT	$9, $9, F2, 100(R4)        // ed08406429ac
+	CPXT	$1, $18, F8, 7(R9)         // ed11900781ad
+	SRNMT	$7                        // b2b90007
+	SRNMT	$0                        // b2b90000
+
 	UNDEF                          // 00000000
 	BRRK			       // 0001
 	NOPH                           // 0700

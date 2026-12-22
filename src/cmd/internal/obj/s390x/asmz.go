@@ -224,6 +224,30 @@ var optab = []Optab{
 	{i: 50, as: ALTDBR, a1: C_FREG, a6: C_FREG},
 	{i: 51, as: ATCDB, a1: C_FREG, a6: C_SCON},
 
+	// decimal floating point
+	{i: 130, as: AADTR, a1: C_FREG, a2: C_FREG, a6: C_FREG},
+	{i: 131, as: AADTRA, a1: C_SCON, a2: C_FREG, a3: C_FREG, a6: C_FREG},
+	{i: 132, as: ACDTR, a1: C_FREG, a6: C_FREG},
+	{i: 133, as: ALTDTR, a1: C_FREG, a6: C_FREG},
+	{i: 133, as: AEEDTR, a1: C_FREG, a6: C_REG},
+	{i: 133, as: ACDGTR, a1: C_REG, a6: C_FREG},
+	{i: 134, as: AQADTR, a1: C_SCON, a2: C_FREG, a3: C_FREG, a6: C_FREG},
+	{i: 134, as: ARRDTR, a1: C_SCON, a2: C_REG, a3: C_FREG, a6: C_FREG},
+	{i: 135, as: AIEDTR, a1: C_REG, a2: C_FREG, a6: C_FREG},
+	{i: 136, as: AFIDTR, a1: C_SCON, a2: C_FREG, a6: C_FREG},
+	{i: 136, as: ACGDTR, a1: C_SCON, a2: C_FREG, a6: C_REG},
+	{i: 136, as: ACDGTRA, a1: C_SCON, a2: C_REG, a6: C_FREG},
+	{i: 137, as: ALXDTR, a1: C_SCON, a2: C_FREG, a6: C_FREG},
+	{i: 137, as: ACSDTR, a1: C_SCON, a2: C_FREG, a6: C_REG},
+	{i: 138, as: ASLDT, a1: C_SCON, a2: C_FREG, a6: C_FREG},
+	{i: 138, as: ASLDT, a1: C_REG, a2: C_FREG, a6: C_FREG},
+	{i: 139, as: ATDCDT, a1: C_FREG, a6: C_SCON},
+	{i: 140, as: ACDZT, a1: C_SCON, a3: C_SCON, a4: C_SOREG, a6: C_FREG},
+	{i: 140, as: ACDZT, a1: C_SCON, a3: C_SCON, a4: C_SAUTO, a6: C_FREG},
+	{i: 141, as: ACZDT, a1: C_SCON, a3: C_SCON, a4: C_FREG, a6: C_SOREG},
+	{i: 141, as: ACZDT, a1: C_SCON, a3: C_SCON, a4: C_FREG, a6: C_SAUTO},
+	{i: 142, as: ASRNMT, a1: C_SCON},
+
 	// load symbol address (plus offset)
 	{i: 19, as: AMOVD, a1: C_SYMADDR, a6: C_REG},
 	{i: 93, as: AMOVD, a1: C_GOTADDR, a6: C_REG},
@@ -1100,6 +1124,87 @@ func buildop(ctxt *obj.Link) {
 			opset(ALTEBR, r)
 		case ATCDB:
 			opset(ATCEB, r)
+		case AADTR:
+			opset(AAXTR, r)
+			opset(ASDTR, r)
+			opset(ASXTR, r)
+			opset(AMDTR, r)
+			opset(AMXTR, r)
+			opset(ADDTR, r)
+			opset(ADXTR, r)
+		case AADTRA:
+			opset(AAXTRA, r)
+			opset(ASDTRA, r)
+			opset(ASXTRA, r)
+			opset(AMDTRA, r)
+			opset(AMXTRA, r)
+			opset(ADDTRA, r)
+			opset(ADXTRA, r)
+		case ACDTR:
+			opset(ACXTR, r)
+			opset(AKDTR, r)
+			opset(AKXTR, r)
+			opset(ACEDTR, r)
+			opset(ACEXTR, r)
+		case ALTDTR:
+			opset(ALTXTR, r)
+			opset(ALXR, r)
+		case AEEDTR:
+			opset(AEEXTR, r)
+			opset(AESDTR, r)
+			opset(AESXTR, r)
+			opset(ACUDTR, r)
+			opset(ACUXTR, r)
+		case ACDGTR:
+			opset(ACXGTR, r)
+			opset(ACDSTR, r)
+			opset(ACXSTR, r)
+			opset(ACDUTR, r)
+			opset(ACXUTR, r)
+		case AQADTR:
+			opset(AQAXTR, r)
+		case ARRDTR:
+			opset(ARRXTR, r)
+		case AIEDTR:
+			opset(AIEXTR, r)
+		case AFIDTR:
+			opset(AFIXTR, r)
+			opset(ALDXTR, r)
+		case ACGDTR:
+			opset(ACGXTR, r)
+			opset(ACFDTR, r)
+			opset(ACFXTR, r)
+			opset(ACLGDTR, r)
+			opset(ACLGXTR, r)
+			opset(ACLFDTR, r)
+			opset(ACLFXTR, r)
+		case ACDGTRA:
+			opset(ACDFTR, r)
+			opset(ACXFTR, r)
+			opset(ACDLGTR, r)
+			opset(ACXLGTR, r)
+			opset(ACDLFTR, r)
+			opset(ACXLFTR, r)
+		case ALXDTR:
+		case ACSDTR:
+			opset(ACSXTR, r)
+		case ASLDT:
+			opset(ASLXT, r)
+			opset(ASRDT, r)
+			opset(ASRXT, r)
+		case ATDCDT:
+			opset(ATDCXT, r)
+			opset(ATDGDT, r)
+			opset(ATDGXT, r)
+		case ACDZT:
+			opset(ACXZT, r)
+			opset(ACDPT, r)
+			opset(ACXPT, r)
+		case ACZDT:
+			opset(ACZXT, r)
+			opset(ACPDT, r)
+			opset(ACPXT, r)
+		case ASRNMT:
 		case AVL:
 			opset(AVLLEZB, r)
 			opset(AVLLEZH, r)
@@ -3541,6 +3646,9 @@ func (c *ctxtz) asmout(p *obj.Prog, asm *[]byte) {
 		}
 		d2 := c.regoff(&p.To)
 		zRXE(opcode, uint32(p.From.Reg), 0, 0, uint32(d2), 0, asm)
+
+	case 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142:
+		c.asmoutDFP(p, o, asm)
 
 	case 62: // equivalent of Mul64 in math/bits
 		zRRE(op_MLGR, uint32(p.To.Reg), uint32(p.From.Reg), asm)

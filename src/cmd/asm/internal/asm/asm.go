@@ -922,13 +922,16 @@ func (p *Parser) asmInstruction(op obj.As, cond string, a []obj.Addr) {
 			break
 		}
 		if p.arch.Family == sys.S390X {
-			if a[1].Type != obj.TYPE_REG {
-				p.errorf("second operand must be a register in %s instruction", op)
-				return
-			}
 			prog.From = a[0]
-			prog.Reg = p.getRegister(prog, op, &a[1])
-			prog.AddRestSource(a[2])
+			if a[1].Type == obj.TYPE_REG {
+				prog.Reg = p.getRegister(prog, op, &a[1])
+				prog.AddRestSource(a[2])
+			} else {
+				// For example, the decimal-floating-point
+				// zoned and packed conversions:
+				// $M3, $length, memory, register.
+				prog.AddRestSourceArgs([]obj.Addr{a[1], a[2]})
+			}
 			prog.To = a[3]
 			break
 		}
