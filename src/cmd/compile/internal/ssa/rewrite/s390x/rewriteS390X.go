@@ -124,6 +124,8 @@ func RewriteValue(v *ssa.Value) bool {
 	case ssaop.OpCom8:
 		v.Op = ssaop.OpS390XNOTW
 		return true
+	case ssaop.OpCondSelect:
+		return rewriteValue_OpCondSelect(v)
 	case ssaop.OpConst16:
 		return rewriteValue_OpConst16(v)
 	case ssaop.OpConst32:
@@ -1424,6 +1426,35 @@ func rewriteValue_OpCeil(v *ssa.Value) bool {
 		v.AddArg(x)
 		return true
 	}
+}
+func rewriteValue_OpCondSelect(v *ssa.Value) bool {
+	v_2 := v.Args[2]
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (CondSelect <t> x y boolval)
+	// cond: (t.IsInteger() || t.IsPtrShaped() || t.IsBoolean())
+	// result: (LOCGR {s390x.LessOrGreater} y x (CMPWUconst (MOVBZreg <typ.Bool> boolval) [0]))
+	for {
+		t := v.Type
+		x := v_0
+		y := v_1
+		boolval := v_2
+		if !(t.IsInteger() || t.IsPtrShaped() || t.IsBoolean()) {
+			break
+		}
+		v.Reset(ssaop.OpS390XLOCGR)
+		v.Aux = ssa.S390xCCMaskToAux(s390x.LessOrGreater)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XCMPWUconst, types.TypeFlags)
+		v0.AuxInt = ssa.Int32ToAuxInt(0)
+		v1 := b.NewValue0(v.Pos, ssaop.OpS390XMOVBZreg, typ.Bool)
+		v1.AddArg(boolval)
+		v0.AddArg(v1)
+		v.AddArg3(y, x, v0)
+		return true
+	}
+	return false
 }
 func rewriteValue_OpConst16(v *ssa.Value) bool {
 	// match: (Const16 [val])
@@ -7923,6 +7954,41 @@ func rewriteValue_OpS390XLOCGR(v *ssa.Value) bool {
 	v_2 := v.Args[2]
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
+	// match: (LOCGR {s390x.LessOrGreater} x y (CMPWUconst (LOCGR {d} (MOVDconst [0]) (MOVDconst [c]) cmp) [0]))
+	// cond: int32(c) != 0
+	// result: (LOCGR {d} x y cmp)
+	for {
+		if ssa.AuxToS390xCCMask(v.Aux) != s390x.LessOrGreater {
+			break
+		}
+		x := v_0
+		y := v_1
+		if v_2.Op != ssaop.OpS390XCMPWUconst || ssa.AuxIntToInt32(v_2.AuxInt) != 0 {
+			break
+		}
+		v_2_0 := v_2.Args[0]
+		if v_2_0.Op != ssaop.OpS390XLOCGR {
+			break
+		}
+		d := ssa.AuxToS390xCCMask(v_2_0.Aux)
+		cmp := v_2_0.Args[2]
+		v_2_0_0 := v_2_0.Args[0]
+		if v_2_0_0.Op != ssaop.OpS390XMOVDconst || ssa.AuxIntToInt64(v_2_0_0.AuxInt) != 0 {
+			break
+		}
+		v_2_0_1 := v_2_0.Args[1]
+		if v_2_0_1.Op != ssaop.OpS390XMOVDconst {
+			break
+		}
+		c := ssa.AuxIntToInt64(v_2_0_1.AuxInt)
+		if !(int32(c) != 0) {
+			break
+		}
+		v.Reset(ssaop.OpS390XLOCGR)
+		v.Aux = ssa.S390xCCMaskToAux(d)
+		v.AddArg3(x, y, cmp)
+		return true
+	}
 	// match: (LOCGR {c} x y (InvertFlags cmp))
 	// result: (LOCGR {c.ReverseComparison()} x y cmp)
 	for {

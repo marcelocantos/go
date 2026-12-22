@@ -338,6 +338,12 @@
 (Neq64F      x y) => (LOCGR {s390x.NotEqual} (MOVDconst [0]) (MOVDconst [1]) (FCMP x y))
 (Neq32F      x y) => (LOCGR {s390x.NotEqual} (MOVDconst [0]) (MOVDconst [1]) (FCMPS x y))
 
+// Lowering conditional selects. LOCGR replaces its first argument with its
+// second when the condition holds, so the value chosen for a true bool goes
+// second.
+(CondSelect <t> x y boolval) && (t.IsInteger() || t.IsPtrShaped() || t.IsBoolean())
+  => (LOCGR {s390x.LessOrGreater} y x (CMPWUconst (MOVBZreg <typ.Bool> boolval) [0]))
+
 // Lowering loads
 (Load <t> ptr mem) && (ssa.Is64BitInt(t) ||ssa.IsPtr(t)) => (MOVDload ptr mem)
 (Load <t> ptr mem) && ssa.Is32BitInt(t) &&  t.IsSigned() => (MOVWload ptr mem)
@@ -576,6 +582,12 @@
 (CLIJ {s390x.LessOrGreater} (LOCGR {d} (MOVDconst [0]) (MOVDconst [x]) cmp) [0] yes no)
   && int32(x) != 0
   => (BRC {d} cmp yes no)
+
+// Fold boolean tests into conditional selects, as into blocks above.
+// Note: this must match CondSelect lowering.
+(LOCGR {s390x.LessOrGreater} x y (CMPWUconst (LOCGR {d} (MOVDconst [0]) (MOVDconst [c]) cmp) [0]))
+  && int32(c) != 0
+  => (LOCGR {d} x y cmp)
 
 // Canonicalize BRC condition code mask by removing impossible conditions.
 // Integer comparisons cannot generate the unordered condition.
