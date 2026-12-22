@@ -444,7 +444,7 @@ func hypotExact(ca u128, ka int, cb u128, kb int) (r [hypotWords]uint64, ok bool
 }
 
 // sqMod64 has bit k set for each square k modulo 64.
-const sqMod64 = 1<<0 | 1<<1 | 1<<4 | 1<<9 | 1<<16 | 1<<17 | 1<<25 | 1<<33 |
+const sqMod64 uint64 = 1<<0 | 1<<1 | 1<<4 | 1<<9 | 1<<16 | 1<<17 | 1<<25 | 1<<33 |
 	1<<36 | 1<<41 | 1<<49 | 1<<57
 
 // scaledWords returns c × 10^k, which must be below 2^(64×hypotWords).
