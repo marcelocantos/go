@@ -120,8 +120,11 @@ var decimalGdbChecks = []decimalGdbCheck{
 	// Locals.
 	{"z64", "0", false},
 	{"z128", "0", false},
-	{"nz64", "-0", true},
-	{"nz128", "-0", true},
+	// nz64 and nz128 are constants in the optimized build, where
+	// Copysign folds, and a variable folded to a constant has no
+	// location: gdb finds no nz64, and only nz128's low word.
+	{"nz64", "-0", false},
+	{"nz128", "-0", false},
 	{"sp64", "{0, -0, NaN, Infinity, -Infinity}", true},
 	{"sp128", "{0, -0, NaN, Infinity, -Infinity}", true},
 	{"sp128[4]", "-Infinity", true},
