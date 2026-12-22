@@ -216,3 +216,72 @@ func BenchmarkExponential(b *testing.B) {
 		moneySink128 = s
 	})
 }
+
+// BenchmarkTrigonometric measures the trigonometric, inverse
+// trigonometric and hyperbolic functions of IEEE 754-2019 clause 9.2 on
+// angles and ratios of every 34 digits, which take the fixed-point paths,
+// and one row, Sin/128/huge, on arguments far beyond 10^38, which take
+// the wide-precision kernel's reduction.
+func BenchmarkTrigonometric(b *testing.B) {
+	const m = 7
+	third := decimal128(1) / 3
+	angles := []decimal128{third, 1.2 * third, 0.1 + third, 2.5 * third, 4 * third, 0.05 * third, 3.5 * third, 1.9 * third}
+	ratios := []decimal128{third, -0.6 * third, 0.9 * third, 1.5 * third, -2.1 * third, 0.3 * third, 2.7 * third, -0.15 * third}
+	above1 := []decimal128{1 + third, 2 + third, 1.5 + third, 10 + third, 3 + third, 1.01 + third, 7 + third, 100 + third}
+	huge := []decimal128{1e100 * third, 7e300 * third, 3e1000 * third, 1e6000 * third, 5e50 * third, 9e200 * third, 2e4000 * third, 8e80 * third}
+	unary := []struct {
+		name string
+		f    func(decimal128) decimal128
+		xs   []decimal128
+	}{
+		{"Sin/128", decimal.Sin[decimal128], angles},
+		{"Sin/128/huge", decimal.Sin[decimal128], huge},
+		{"Cos/128", decimal.Cos[decimal128], angles},
+		{"Tan/128", decimal.Tan[decimal128], angles},
+		{"SinPi/128", decimal.SinPi[decimal128], ratios},
+		{"CosPi/128", decimal.CosPi[decimal128], ratios},
+		{"TanPi/128", decimal.TanPi[decimal128], ratios},
+		{"Asin/128", decimal.Asin[decimal128], ratios},
+		{"Acos/128", decimal.Acos[decimal128], ratios},
+		{"Atan/128", decimal.Atan[decimal128], angles},
+		{"AsinPi/128", decimal.AsinPi[decimal128], ratios},
+		{"AcosPi/128", decimal.AcosPi[decimal128], ratios},
+		{"AtanPi/128", decimal.AtanPi[decimal128], angles},
+		{"Sinh/128", decimal.Sinh[decimal128], angles},
+		{"Cosh/128", decimal.Cosh[decimal128], angles},
+		{"Tanh/128", decimal.Tanh[decimal128], angles},
+		{"Asinh/128", decimal.Asinh[decimal128], angles},
+		{"Acosh/128", decimal.Acosh[decimal128], above1},
+		{"Atanh/128", decimal.Atanh[decimal128], ratios},
+	}
+	for _, u := range unary {
+		b.Run(u.name, func(b *testing.B) {
+			var s decimal128
+			for i := 0; i < b.N; i++ {
+				s = u.f(u.xs[i&m])
+			}
+			moneySink128 = s
+		})
+	}
+	b.Run("Atan2/128", func(b *testing.B) {
+		var s decimal128
+		for i := 0; i < b.N; i++ {
+			s = decimal.Atan2(ratios[i&m], angles[(i+3)&m])
+		}
+		moneySink128 = s
+	})
+	b.Run("Atan2Pi/128", func(b *testing.B) {
+		var s decimal128
+		for i := 0; i < b.N; i++ {
+			s = decimal.Atan2Pi(ratios[i&m], angles[(i+3)&m])
+		}
+		moneySink128 = s
+	})
+	b.Run("Sin/64", func(b *testing.B) {
+		var s decimal64
+		for i := 0; i < b.N; i++ {
+			s = decimal.Sin(decimal64(angles[i&m]))
+		}
+		moneySink64 = s
+	})
+}

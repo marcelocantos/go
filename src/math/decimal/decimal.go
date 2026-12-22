@@ -17,11 +17,13 @@
 // apart into its coefficient and exponent and putting it back together
 // ([Decompose] and [Compose]).
 //
-// It also provides the square root, the powers, the exponential and the
-// logarithms. Those are correctly rounded: each returns the value of its
+// It also provides the square root, the powers, the exponentials and the
+// logarithms, and the trigonometric and hyperbolic functions and their
+// inverses. Those are correctly rounded: each returns the value of its
 // type nearest to the exact result, with ties to even. They are slower
 // than the arithmetic, hundreds of nanoseconds to a few microseconds a
-// call, and they do not allocate, except for the rare result so close to
+// call (tens of microseconds for sin, cos and tan of an argument beyond
+// 10^38), and they do not allocate, except for the rare result so close to
 // a rounding boundary that it takes many times the usual precision to
 // tell which side it is on.
 //
@@ -708,6 +710,239 @@ func RSqrt[D Decimal](x D) D { return impl.RSqrt[D](x) }
 //	Powr(+Inf, y) = +Inf for y > 0
 //	Powr(+Inf, y) = +0 for y < 0
 func Powr[D Decimal](x, y D) D { return impl.Powr[D](x, y) }
+
+// Sin returns the sine of the radian argument x, correctly rounded (the
+// sin operation of IEEE 754-2019 clause 9.2). The argument is reduced
+// exactly, however large it is.
+//
+// Special cases are:
+//
+//	Sin(±0) = ±0
+//	Sin(±Inf) = NaN
+//	Sin(NaN) = NaN
+func Sin[D Decimal](x D) D { return impl.Sin[D](x) }
+
+// Cos returns the cosine of the radian argument x, correctly rounded (the
+// cos operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Cos(±0) = 1
+//	Cos(±Inf) = NaN
+//	Cos(NaN) = NaN
+func Cos[D Decimal](x D) D { return impl.Cos[D](x) }
+
+// Tan returns the tangent of the radian argument x, correctly rounded
+// (the tan operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Tan(±0) = ±0
+//	Tan(±Inf) = NaN
+//	Tan(NaN) = NaN
+func Tan[D Decimal](x D) D { return impl.Tan[D](x) }
+
+// SinPi returns the sine of pi×x, correctly rounded (the sinPi operation
+// of IEEE 754-2019 clause 9.2). It is exact where the value is rational:
+// SinPi(0.5) is 1 and SinPi(3) is 0.
+//
+// Special cases are:
+//
+//	SinPi(±0) = ±0
+//	SinPi(n) = +0 for an integer n > 0, -0 for n < 0
+//	SinPi(±Inf) = NaN
+//	SinPi(NaN) = NaN
+func SinPi[D Decimal](x D) D { return impl.SinPi[D](x) }
+
+// CosPi returns the cosine of pi×x, correctly rounded (the cosPi
+// operation of IEEE 754-2019 clause 9.2). It is exact where the value is
+// rational: CosPi(1) is -1.
+//
+// Special cases are:
+//
+//	CosPi(±0) = 1
+//	CosPi(n + 0.5) = +0 for an integer n
+//	CosPi(±Inf) = NaN
+//	CosPi(NaN) = NaN
+func CosPi[D Decimal](x D) D { return impl.CosPi[D](x) }
+
+// TanPi returns the tangent of pi×x, correctly rounded (the tanPi
+// operation of IEEE 754-2019 clause 9.2). It is exact where the value is
+// rational: TanPi(0.25) is 1.
+//
+// Special cases are:
+//
+//	TanPi(±0) = ±0
+//	TanPi(n) = +0 for a positive even or negative odd integer n
+//	TanPi(n) = -0 for a positive odd or negative even integer n
+//	TanPi(n + 0.5) = +Inf for an even integer n, -Inf for an odd one
+//	TanPi(±Inf) = NaN
+//	TanPi(NaN) = NaN
+func TanPi[D Decimal](x D) D { return impl.TanPi[D](x) }
+
+// Asin returns the arcsine, in radians, of x, correctly rounded (the asin
+// operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Asin(±0) = ±0
+//	Asin(x) = NaN if x < -1 or x > 1
+//	Asin(NaN) = NaN
+func Asin[D Decimal](x D) D { return impl.Asin[D](x) }
+
+// Acos returns the arccosine, in radians, of x, correctly rounded (the
+// acos operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Acos(1) = +0
+//	Acos(x) = NaN if x < -1 or x > 1
+//	Acos(NaN) = NaN
+func Acos[D Decimal](x D) D { return impl.Acos[D](x) }
+
+// Atan returns the arctangent, in radians, of x, correctly rounded (the
+// atan operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Atan(±0) = ±0
+//	Atan(±Inf) = ±Pi/2, rounded
+//	Atan(NaN) = NaN
+func Atan[D Decimal](x D) D { return impl.Atan[D](x) }
+
+// Atan2 returns the arctangent of y/x, using the signs of the two to
+// determine the quadrant of the return value, correctly rounded (the
+// atan2 operation of IEEE 754-2019 clause 9.2). Pi and its fractions are
+// rounded.
+//
+// Special cases are (in order):
+//
+//	Atan2(y, NaN) = NaN
+//	Atan2(NaN, x) = NaN
+//	Atan2(+0, x>=0) = +0
+//	Atan2(-0, x>=0) = -0
+//	Atan2(+0, x<=-0) = +Pi
+//	Atan2(-0, x<=-0) = -Pi
+//	Atan2(y>0, 0) = +Pi/2
+//	Atan2(y<0, 0) = -Pi/2
+//	Atan2(+Inf, +Inf) = +Pi/4
+//	Atan2(-Inf, +Inf) = -Pi/4
+//	Atan2(+Inf, -Inf) = 3Pi/4
+//	Atan2(-Inf, -Inf) = -3Pi/4
+//	Atan2(y>0, +Inf) = +0
+//	Atan2(y<0, +Inf) = -0
+//	Atan2(y>0, -Inf) = +Pi
+//	Atan2(y<0, -Inf) = -Pi
+//	Atan2(+Inf, x) = +Pi/2 for finite x
+//	Atan2(-Inf, x) = -Pi/2 for finite x
+func Atan2[D Decimal](y, x D) D { return impl.Atan2[D](y, x) }
+
+// AsinPi returns the arcsine of x in half-revolutions, Asin(x)/Pi,
+// correctly rounded (the asinPi operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	AsinPi(±0) = ±0
+//	AsinPi(±1) = ±0.5
+//	AsinPi(x) = NaN if x < -1 or x > 1
+//	AsinPi(NaN) = NaN
+func AsinPi[D Decimal](x D) D { return impl.AsinPi[D](x) }
+
+// AcosPi returns the arccosine of x in half-revolutions, Acos(x)/Pi,
+// correctly rounded (the acosPi operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	AcosPi(1) = +0
+//	AcosPi(±0) = 0.5
+//	AcosPi(-1) = 1
+//	AcosPi(x) = NaN if x < -1 or x > 1
+//	AcosPi(NaN) = NaN
+func AcosPi[D Decimal](x D) D { return impl.AcosPi[D](x) }
+
+// AtanPi returns the arctangent of x in half-revolutions, Atan(x)/Pi,
+// correctly rounded (the atanPi operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	AtanPi(±0) = ±0
+//	AtanPi(±1) = ±0.25
+//	AtanPi(±Inf) = ±0.5
+//	AtanPi(NaN) = NaN
+func AtanPi[D Decimal](x D) D { return impl.AtanPi[D](x) }
+
+// Atan2Pi returns the arctangent of y/x in half-revolutions,
+// Atan2(y, x)/Pi, correctly rounded (the atan2Pi operation of IEEE
+// 754-2019 clause 9.2). Its special cases are those of [Atan2] divided by
+// Pi, which are exact, and it is exact where |y| = |x|: ±0.25 or ±0.75.
+func Atan2Pi[D Decimal](y, x D) D { return impl.Atan2Pi[D](y, x) }
+
+// Sinh returns the hyperbolic sine of x, correctly rounded (the sinh
+// operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Sinh(±0) = ±0
+//	Sinh(±Inf) = ±Inf
+//	Sinh(NaN) = NaN
+//
+// Very large values overflow to ±Inf.
+func Sinh[D Decimal](x D) D { return impl.Sinh[D](x) }
+
+// Cosh returns the hyperbolic cosine of x, correctly rounded (the cosh
+// operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Cosh(±0) = 1
+//	Cosh(±Inf) = +Inf
+//	Cosh(NaN) = NaN
+//
+// Very large values overflow to +Inf.
+func Cosh[D Decimal](x D) D { return impl.Cosh[D](x) }
+
+// Tanh returns the hyperbolic tangent of x, correctly rounded (the tanh
+// operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Tanh(±0) = ±0
+//	Tanh(±Inf) = ±1
+//	Tanh(NaN) = NaN
+func Tanh[D Decimal](x D) D { return impl.Tanh[D](x) }
+
+// Asinh returns the inverse hyperbolic sine of x, correctly rounded (the
+// asinh operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Asinh(±0) = ±0
+//	Asinh(±Inf) = ±Inf
+//	Asinh(NaN) = NaN
+func Asinh[D Decimal](x D) D { return impl.Asinh[D](x) }
+
+// Acosh returns the inverse hyperbolic cosine of x, correctly rounded (the
+// acosh operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Acosh(+Inf) = +Inf
+//	Acosh(1) = +0
+//	Acosh(x) = NaN if x < 1
+//	Acosh(NaN) = NaN
+func Acosh[D Decimal](x D) D { return impl.Acosh[D](x) }
+
+// Atanh returns the inverse hyperbolic tangent of x, correctly rounded
+// (the atanh operation of IEEE 754-2019 clause 9.2).
+//
+// Special cases are:
+//
+//	Atanh(1) = +Inf
+//	Atanh(±0) = ±0
+//	Atanh(-1) = -Inf
+//	Atanh(x) = NaN if x < -1 or x > 1
+//	Atanh(NaN) = NaN
+func Atanh[D Decimal](x D) D { return impl.Atanh[D](x) }
 
 // Ldexp returns frac × 10**exp, the inverse of [Logb] as [math.Ldexp] is
 // of math.Logb, with the radix of the format, ten (the scaleB operation of
