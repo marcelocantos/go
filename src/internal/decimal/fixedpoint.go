@@ -4,7 +4,10 @@
 
 package decimal
 
-import "math/bits"
+import (
+	"internal/bid"
+	"math/bits"
+)
 
 // This file holds a fixed-point evaluation of e^x and ln x, the first
 // path of the exponentials, logarithms and powers (fixedpointelementary.go).
@@ -326,7 +329,7 @@ func expFixed(o *[5]uint64, neg bool, n int, less1 bool, window int) (z u128, ab
 	// The last exponent of decimal128's range is left out, for rounding
 	// up to the next.
 	e10 = k + n - 33
-	if cmpU(z, pow10U(33)) < 0 || cmpU(z, pow10U(34)) >= 0 || e10 < -6176 || e10 > 6110 {
+	if cmpU(z, pow10U(33)) < 0 || cmpU(z, pow10U(34)) >= 0 || e10 < bid.MinExp128 || e10 > bid.MaxExp128-1 {
 		return z, false, 0, false
 	}
 	return z, cmpU(fr, half) >= 0, e10, true
