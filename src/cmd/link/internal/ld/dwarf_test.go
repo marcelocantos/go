@@ -1751,6 +1751,84 @@ func main() {
 	}
 }
 
+// TestNoOptRegParamLocations checks that in a build with "-N -l" every
+// named parameter that arrives in registers has a location. On
+// linux/s390x the spills of a multi-word parameter are merged into one
+// store-multiple, through copies into consecutive registers; the
+// compiler once failed to recognize them as the end of the prolog and
+// gave every parameter of such a function an empty location.
+func TestNoOptRegParamLocations(t *testing.T) {
+	testenv.MustHaveGoBuild(t)
+	t.Parallel()
+
+	const prog = `
+package main
+
+//go:noinline
+func addStr(s string, n int) int { return len(s) + n }
+
+//go:noinline
+func add2(a, b int64) int64 { return a + b }
+
+//go:noinline
+func mix(c complex128, b []byte, f float64) float64 { return real(c) + float64(len(b)) + f }
+
+func main() { println(addStr("x", 1), add2(1, 2), mix(1, nil, 2)) }
+`
+	for _, goarch := range []string{"amd64", "arm64", "s390x"} {
+		t.Run(goarch, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "test.go")
+			dst := filepath.Join(dir, "out.exe")
+			if err := os.WriteFile(src, []byte(prog), 0666); err != nil {
+				t.Fatal(err)
+			}
+			cmd := testenv.Command(t, testenv.GoToolPath(t), "build", NoOpt, "-o", dst, src)
+			cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+goarch, "CGO_ENABLED=0")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("build error: %v\n%s", err, out)
+			}
+			f, err := objfilepkg.Open(dst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			d, err := f.DWARF()
+			if err != nil {
+				t.Fatalf("error reading DWARF: %v", err)
+			}
+			ex := &dwtest.Examiner{}
+			if err := ex.Populate(d.Reader()); err != nil {
+				t.Fatalf("error reading DWARF: %v", err)
+			}
+			for _, fn := range []string{"main.addStr", "main.add2", "main.mix"} {
+				die := findSubprogramDIE(t, ex, fn)
+				params := 0
+				for _, child := range ex.Children(ex.IdxFromOffset(die.Offset)) {
+					name, _ := child.Val(dwarf.AttrName).(string)
+					if child.Tag != dwarf.TagFormalParameter || strings.HasPrefix(name, "~") {
+						continue
+					}
+					params++
+					switch loc := child.Val(dwarf.AttrLocation).(type) {
+					case []byte:
+						if len(loc) == 0 {
+							t.Errorf("%s: parameter %s has an empty location", fn, name)
+						}
+					case int64:
+						// A location list.
+					default:
+						t.Errorf("%s: parameter %s has no location (%T)", fn, name, loc)
+					}
+				}
+				if params == 0 {
+					t.Errorf("%s: no parameters found", fn)
+				}
+			}
+		})
+	}
+}
+
 func TestOptimizedOutParamHandling(t *testing.T) {
 	testenv.MustHaveGoBuild(t)
 

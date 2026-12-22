@@ -515,37 +515,57 @@ func (debugInfo *FuncDebug) PutLocationListDwarf4(entries []ssa.LocListEntry, ct
 //	    v68 = MOVSSstore <mem> {f4} v2 v67 v66
 //	    v38 = MOVQstoreconst <mem> {blob} [val=0,off=0] v2 v32
 //
+// A spill may store several argument registers at once, through copies
+// into the registers it needs: s390x merges the spills of the words of
+// one parameter into a store-multiple, as in
+//
+//	v5 = Copy <uintptr> v3 : R1
+//	v6 = Copy <int> v4 : R2
+//	v7 = STMG2 <mem> {s} [32] v2 v5 v6 v1
+//
 // Important: locatePrologEnd is expected to work properly only with
 // optimization turned off (e.g. "-N"). If optimization is enabled
 // we can't be assured of finding all input arguments spilled in the
 // entry block prolog.
 func locatePrologEnd(f *ssa.Func, needCloCtx bool) (ssa.ID, *ssa.Value) {
 
-	// returns true if this instruction looks like it moves an ABI
-	// register (or context register for rangefunc bodies) to the
-	// stack, along with the value being stored.
-	isRegMoveLike := func(v *ssa.Value) (bool, ssa.ID) {
-		n, ok := v.Aux.(*ir.Name)
-		var r ssa.ID
-		if (!ok || n.Class != ir.PPARAM) && !needCloCtx {
-			return false, r
+	// argOf returns the incoming register argument (or context register
+	// for rangefunc bodies) that a holds, directly or through register
+	// copies, and whether it is one.
+	argOf := func(a *ssa.Value) (ssa.ID, bool) {
+		for a.Op == ssaop.OpCopy {
+			a = a.Args[0]
 		}
-		regInputs, memInputs, spInputs := 0, 0, 0
+		if a.Op == ssaop.OpArgIntReg || a.Op == ssaop.OpArgFloatReg ||
+			(needCloCtx && a.Op.IsLoweredGetClosurePtr()) {
+			return a.ID, true
+		}
+		return 0, false
+	}
+
+	// returns true if this instruction looks like it moves one or more
+	// ABI registers (or the context register for rangefunc bodies) to
+	// the stack, along with the arguments being stored.
+	isRegMoveLike := func(v *ssa.Value) (bool, []ssa.ID) {
+		n, ok := v.Aux.(*ir.Name)
+		if (!ok || n.Class != ir.PPARAM) && !needCloCtx {
+			return false, nil
+		}
+		var regs []ssa.ID
+		memInputs, spInputs := 0, 0
 		for _, a := range v.Args {
-			if a.Op == ssaop.OpArgIntReg || a.Op == ssaop.OpArgFloatReg ||
-				(needCloCtx && a.Op.IsLoweredGetClosurePtr()) {
-				regInputs++
-				r = a.ID
+			if r, ok := argOf(a); ok {
+				regs = append(regs, r)
 			} else if a.Type.IsMemory() {
 				memInputs++
 			} else if a.Op == ssaop.OpSP {
 				spInputs++
 			} else {
-				return false, r
+				return false, nil
 			}
 		}
 		return v.Type.IsMemory() && memInputs == 1 &&
-			regInputs == 1 && spInputs == 1, r
+			len(regs) > 0 && spInputs == 1, regs
 	}
 
 	// OpArg*Reg values we've seen so far on our forward walk,
@@ -579,8 +599,14 @@ func locatePrologEnd(f *ssa.Func, needCloCtx bool) (ssa.ID, *ssa.Value) {
 			cloRegStore = v
 			continue
 		}
-		if ok, r := isRegMoveLike(v); ok {
-			if removed := removeReg(r); removed {
+		if ok, regs := isRegMoveLike(v); ok {
+			removed := false
+			for _, r := range regs {
+				if removeReg(r) {
+					removed = true
+				}
+			}
+			if removed {
 				if len(regArgs) == 0 {
 					// Found our last spill; return the value after
 					// it. Note that it is possible that this spill is
