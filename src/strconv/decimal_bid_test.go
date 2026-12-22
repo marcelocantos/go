@@ -1732,3 +1732,36 @@ func TestParseDecimalSignedNaN(t *testing.T) {
 		}
 	}
 }
+
+// TestFormatDecimalScientific checks the examples FormatDecimal's
+// documentation gives for 'a' and 'A', and that they read back as the
+// same value with the same quantum.
+func TestFormatDecimalScientific(t *testing.T) {
+	for _, tt := range []struct{ in, a, A string }{
+		{"1.50", "1.50", "1.50"},
+		{"12345678", "12345678", "12345678"},
+		{"0.000001", "0.000001", "0.000001"},
+		{"1E+3", "1e+3", "1E+3"},
+		{"1.2E-7", "1.2e-7", "1.2E-7"},
+		{"0E+3", "0e+3", "0E+3"},
+		{"Inf", "Infinity", "Infinity"},
+		{"-Inf", "-Infinity", "-Infinity"},
+	} {
+		x, err := ParseDecimal(tt.in, 128)
+		if err != nil {
+			t.Fatalf("ParseDecimal(%q): %v", tt.in, err)
+		}
+		for _, f := range []struct {
+			fmt  byte
+			want string
+		}{{'a', tt.a}, {'A', tt.A}} {
+			got := FormatDecimal(x, f.fmt, -1, 128)
+			if got != f.want {
+				t.Errorf("FormatDecimal(%s, %q, -1) = %q, want %q", tt.in, f.fmt, got, f.want)
+			}
+			if back, err := ParseDecimal(got, 128); err != nil || !decimal.SameQuantum(back, x) || back != x {
+				t.Errorf("ParseDecimal(%q) = %v, %v; not %s with its quantum", got, back, err, tt.in)
+			}
+		}
+	}
+}

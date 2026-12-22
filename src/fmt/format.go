@@ -616,11 +616,14 @@ func (f *fmt) fmtDecimal(d decimal128, size int, verb rune, prec int) {
 	}
 	// Special handling for infinities and NaN,
 	// which don't look like a number so shouldn't be padded with zeros.
-	if num[1] == 'I' || num[1] == 'N' {
+	// %a and %A write a NaN with its sign and a signaling one as "sNaN".
+	if num[1] == 'I' || num[1] == 'N' || num[1] == 's' {
 		oldZero := f.zero
 		f.zero = false
-		// Remove sign before NaN if not asked for.
-		if num[1] == 'N' && !f.space && !f.plus {
+		// Remove sign before NaN if not asked for, and for %a and %A
+		// before an infinity, which they write as "Infinity" with no "+",
+		// but keep a sign the value has ("-NaN", "-Infinity").
+		if (num[1] == 'N' || num[1] == 's' || verb == 'a' || verb == 'A') && num[0] == '+' && !f.space && !f.plus {
 			num = num[1:]
 		}
 		f.pad(num)

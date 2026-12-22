@@ -37,6 +37,8 @@ func AppendDecimalDir(dst []byte, d decimal128, fmt byte, prec, bitSize int, rd 
 		return appendRoundedDir(dst, d, 'f', prec, rd)
 	case 'e', 'E', 'g', 'G':
 		return appendRoundedDir(dst, d, fmt, prec, rd)
+	case 'a', 'A':
+		return appendScientificDir(dst, d, fmt, prec, rd)
 	}
 	// 'b' and the verbs that are not formats do not round.
 	return AppendDecimal(dst, d, fmt, prec, bitSize)

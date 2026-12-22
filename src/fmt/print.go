@@ -461,12 +461,16 @@ func (p *pp) fmtFloat(arg any, value reflect.Value, v float64, size int, verb ru
 // fmtDecimal formats a decimal. It mirrors fmtFloat but uses
 // strconv.AppendDecimal. %b is the coefficient and decimal exponent, the
 // radix-ten form of a float's %b. %x and %X, a hexadecimal fraction and a
-// binary exponent, are radix-two notations and are not supported.
+// binary exponent, are radix-two notations and are not supported. %a and
+// %A are the value exactly as stored, quantum included: C23's %DDa and
+// %DDA (ISO/IEC 9899:2024, 7.23.6.1), which are the General Decimal
+// Arithmetic specification's to-scientific-string, with %.Pa rounding to
+// P significant digits first.
 func (p *pp) fmtDecimal(arg any, value reflect.Value, d decimal128, size int, verb rune) {
 	switch verb {
 	case 'v':
 		p.fmt.fmtDecimal(d, size, 'g', -1)
-	case 'b', 'g', 'G':
+	case 'b', 'g', 'G', 'a', 'A':
 		p.fmt.fmtDecimal(d, size, verb, -1)
 	case 'f', 'e', 'E':
 		p.fmt.fmtDecimal(d, size, verb, 6)

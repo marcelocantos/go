@@ -849,6 +849,8 @@ var printVerbs = []printVerb{
 	// '#' is alternate format for several verbs.
 	// ' ' is spacer for numbers
 	{'%', noFlag, 0},
+	{'a', sharpNumFlag, argDecimal}, // C23's %DDa: a decimal exactly as stored
+	{'A', sharpNumFlag, argDecimal},
 	{'b', sharpNumFlag, argInt | argFloat | argComplex | argPointer | argDecimal},
 	{'c', "-", argRune | argInt},
 	{'d', numFlag, argInt | argPointer}, // note: when analyzing go1.27+ code, argPointer is disallowed

@@ -22,8 +22,11 @@ import "internal/decimal"
 //   - 'e' (-d.dddde±dd, a decimal exponent),
 //   - 'E' (-d.ddddE±dd, a decimal exponent),
 //   - 'f' (-ddd.dddd, no exponent),
-//   - 'g' ('e' for large exponents, 'f' otherwise), or
-//   - 'G' ('E' for large exponents, 'f' otherwise).
+//   - 'g' ('e' for large exponents, 'f' otherwise),
+//   - 'G' ('E' for large exponents, 'f' otherwise),
+//   - 'a' (the value exactly as stored, in the to-scientific-string form
+//     of the General Decimal Arithmetic specification, with 'e'), or
+//   - 'A' (the same with 'E', which is the specification's string).
 //
 // Hexadecimal formats ('x' and 'X') are not supported: IEEE 754-2019 defines
 // hexadecimal-significand text only for binary formats (clauses 5.4.3 and
@@ -31,8 +34,26 @@ import "internal/decimal"
 // of the syntax of Go's floating-point literals.
 //
 // Any other byte, as for FormatFloat, gives "%" followed by that byte for a
-// finite value. NaN and the infinities are "NaN", "+Inf" and "-Inf" whatever
-// the format, as for a float.
+// finite value. NaN and the infinities are "NaN", "+Inf" and "-Inf" in every
+// format but 'a' and 'A', as for a float.
+//
+// The formats 'a' and 'A' are C23's a and A conversions of a decimal
+// floating type (ISO/IEC 9899:2024, 7.23.6.1, with the length modifiers H,
+// D and DD), which are the General Decimal Arithmetic specification's
+// to-scientific-string. A value whose coefficient has n digits, at exponent
+// q, is in nonexponential notation with -q places when -(n+5) <= q <= 0:
+// an exponent of at most 0 and a leading digit at 10^-6 or above. Otherwise
+// it is one digit, the point and the others, and an exponent in as few
+// digits as it needs: 1.50 formats as "1.50", 12345678 as "12345678",
+// 0.000001 as "0.000001", 1E+3 as "1e+3" ('A': "1E+3"), 1.2E-7 as
+// "1.2e-7" and 0E+3 as "0e+3". ParseDecimal of the result returns the same
+// value and quantum. A precision from 1 up rounds the value to that many
+// significant digits first (to nearest, ties to even), as C23 does, and
+// lays out the coefficient of that many digits by the same test; a
+// precision of 0 or -1, or one the value's digits fit in, does not round.
+// Unlike the other formats, and as the specification does, 'a' and 'A'
+// write the infinities as "Infinity" and "-Infinity" and a NaN with its
+// sign, "NaN" or "sNaN", and its payload ("-NaN", "sNaN42").
 //
 // The precision prec has FormatFloat's meaning, except for the special
 // precision -1. For a binary float that means the fewest digits that
