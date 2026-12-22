@@ -24,6 +24,15 @@ var (
 	decimal128Val decimal128
 )
 
+// decimal128Inf and decimal128NaN are +Infinity and a quiet NaN, made by
+// division because the decimal types have no literal for them.
+var (
+	decimal128Zero decimal128
+	decimal128Inf  = 1 / decimal128Zero
+	decimal128NaN  = decimal128Zero / decimal128Zero
+	decimal64Cents = decimal64(0.00) // negated at run time: a constant has no -0
+)
+
 func init() {
 	fmtTests = append(fmtTests, []struct {
 		fmt string
@@ -86,6 +95,35 @@ func init() {
 		{"%v", decimal64(0.00), "0.00"},
 		{"%v", *new(decimal64), "0"},
 		{"%v", decimal128(1.50), "1.50"},
+		// %a and %A: the value exactly as stored, quantum included, as
+		// C23's %DDa and %DDA write it (ISO/IEC 9899:2024, 7.23.6.1),
+		// which is the General Decimal Arithmetic to-scientific-string.
+		{"%a", decimal128(1.50), "1.50"},
+		{"%A", decimal128(1.50), "1.50"},
+		{"%a", decimal128(12345678), "12345678"},
+		{"%a", decimal128(0.000001), "0.000001"},
+		{"%a", decimal128(0.0000001), "1e-7"},
+		{"%A", decimal128(0.0000001), "1E-7"},
+		{"%a", decimal128(1e3), "1e+3"},
+		{"%A", decimal128(1.20e3), "1.20E+3"},
+		{"%a", -decimal64Cents, "-0.00"},
+		{"%.3a", decimal128(1234.5), "1.23e+3"},
+		{"%.1a", decimal128(1.50), "2"},
+		{"%.10a", decimal128(1.50), "1.50"},
+		{"%+a", decimal128(1.50), "+1.50"},
+		{"% a", decimal128(1.50), " 1.50"},
+		{"%8a", decimal128(1.50), "    1.50"},
+		{"%-8a|", decimal128(1.50), "1.50    |"},
+		{"%08a", decimal128(-1.50), "-0001.50"},
+		{"%#a", decimal128(150), "150."},
+		{"%a", decimal128Inf, "Infinity"},
+		{"%A", -decimal128Inf, "-Infinity"},
+		{"%+a", decimal128Inf, "+Infinity"},
+		{"%08a", decimal128Inf, "Infinity"},
+		{"%a", -decimal128NaN, "-NaN"},
+		{"%a", decimal128NaN, "NaN"},
+		{"%+a", decimal128NaN, "+NaN"},
+		{"%v", -decimal128NaN, "NaN"},
 		{"%v", struct{ D namedDecimal }{1.50}, "{1.50}"},
 		{"%e", decimal128(1.0), "1.000000e+00"},
 		{"%f", decimal128(1.0), "1.000000"},

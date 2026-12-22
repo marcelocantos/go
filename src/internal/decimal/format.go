@@ -98,6 +98,10 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 	// so both widths have the same digits and the same rounding.
 	_ = bitSize
 
+	if fmt == 'a' || fmt == 'A' {
+		return appendScientific(dst, d, fmt, prec)
+	}
+
 	if bid.NativeDPD && prec >= 0 {
 		// Where decimal128 is stored as DPD, a precision is laid out with
 		// no conversion to UBD, as FormatDecimal does it: 'f' is the

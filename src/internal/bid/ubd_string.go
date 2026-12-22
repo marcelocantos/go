@@ -184,6 +184,18 @@ func UBDAppend128(dst []byte, x UBD128) []byte {
 	return ubdAppendRest128(dst, x, false)
 }
 
+// UBDAppendSci128 appends x in the to-scientific-string form of the
+// General Decimal Arithmetic specification: the value exactly as stored,
+// its quantum included. The finite forms are those of C23's %DDA (ISO/IEC
+// 9899:2024, 7.23.6.1, the A conversion of a _Decimal128 with no
+// precision): with n the digits of the coefficient and q the exponent,
+// plain notation with -q places when -(n+5) <= q <= 0, and otherwise one
+// digit before the point, all the others after it, and "E", the sign and
+// the exponent of the leading digit in as few digits as it needs. The
+// specials are the specification's: "Infinity", "-Infinity", and a NaN
+// with its sign, "NaN" or "sNaN", and its payload.
+func UBDAppendSci128(dst []byte, x UBD128) []byte { return ubdAppendSci128(dst, x) }
+
 // ubdAppendSci128 is UBDAppend128 for the to-scientific-string form of the
 // General Decimal Arithmetic specification (AppendSci128). The values on
 // the 8-digit path have the same plain notation in both forms.
