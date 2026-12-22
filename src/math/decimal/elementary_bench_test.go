@@ -164,6 +164,8 @@ func BenchmarkExponential(b *testing.B) {
 	amounts := money128
 	ints := []decimal128{3, 10, -2, 7, 12, -5, 1, 20}
 	legs := []decimal128{3, 4, 5, 12, 8, 15, 7, 24}
+	// Below 10^-35, where ln(1 + x) is x nudged toward zero.
+	tiny := []decimal128{1e-40, -3.5e-50, 7.25e-36, 1e-300, -2e-100, 9.99e-37, 4.2e-6000, -1e-38}
 	unary := []struct {
 		name string
 		f    func(decimal128) decimal128
@@ -178,6 +180,7 @@ func BenchmarkExponential(b *testing.B) {
 		{"Exp10m1/128", decimal.Exp10m1[decimal128], rates},
 		{"Log2/128", decimal.Log2[decimal128], amounts},
 		{"Log1p/128", decimal.Log1p[decimal128], rates},
+		{"Log1p/128/tiny", decimal.Log1p[decimal128], tiny},
 		{"Log2p1/128", decimal.Log2p1[decimal128], rates},
 		{"Log10p1/128", decimal.Log10p1[decimal128], rates},
 		{"RSqrt/128", decimal.RSqrt[decimal128], amounts},

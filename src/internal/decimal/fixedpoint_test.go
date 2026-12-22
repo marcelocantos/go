@@ -8,6 +8,8 @@ import (
 	"fmt"
 	. "internal/decimal"
 	"math/big"
+	"math/bits"
+	"math/rand/v2"
 	"testing"
 )
 
@@ -92,6 +94,69 @@ func TestFixedPointTables(t *testing.T) {
 		}
 		if want, _ := v.Float64(); got != want {
 			t.Errorf("pow10Float[%d] = %g, want %g", i, got, want)
+		}
+	}
+}
+
+// TestFixedSqr checks that fixedSqr gives what fixedMul gives for a
+// value times itself, on random words and on words of all ones, zeros
+// and single bits, where carries run furthest.
+func TestFixedSqr(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	special := []uint64{0, 1, 1 << 63, ^uint64(0), ^uint64(0) >> 1, 0x8000000000000001}
+	check := func(a [3]uint64) {
+		if got, want := FixedSqr(a), FixedMul(a, a); got != want {
+			t.Fatalf("FixedSqr(%#x) = %#x, want %#x", a, got, want)
+		}
+	}
+	for _, x := range special {
+		for _, y := range special {
+			for _, z := range special {
+				check([3]uint64{x, y, z})
+			}
+		}
+	}
+	n := 1_000_000
+	if testing.Short() {
+		n = 10_000
+	}
+	for range n {
+		check([3]uint64{r.Uint64(), r.Uint64(), r.Uint64()})
+		// Words with long runs of ones or zeros.
+		check([3]uint64{r.Uint64() >> r.IntN(64), ^(r.Uint64() >> r.IntN(64)), r.Uint64() << r.IntN(64)})
+	}
+}
+
+// TestDivPow10Word checks divPow10Word against bits.Div64 for every k,
+// at the ends of its range (a numerator of 0, and the high word at
+// 10^k - 1 with a low word of all ones) and on random numerators.
+func TestDivPow10Word(t *testing.T) {
+	r := rand.New(rand.NewPCG(3, 4))
+	n := 200_000
+	if testing.Short() {
+		n = 2_000
+	}
+	p := uint64(1)
+	for k := 0; k <= 19; k++ {
+		check := func(hi, lo uint64) {
+			q, rem := DivPow10Word(hi, lo, k)
+			wq, wrem := bits.Div64(hi, lo, p)
+			if q != wq || rem != wrem {
+				t.Fatalf("DivPow10Word(%#x, %#x, %d) = %d, %d, want %d, %d", hi, lo, k, q, rem, wq, wrem)
+			}
+		}
+		check(0, 0)
+		check(0, ^uint64(0))
+		check(p-1, ^uint64(0))
+		check(p-1, 0)
+		for range n {
+			hi := r.Uint64N(p)
+			check(hi, r.Uint64())
+			check(hi, r.Uint64N(p)) // a small remainder
+			check(hi, r.Uint64N(p)*p)
+		}
+		if k < 19 {
+			p *= 10
 		}
 	}
 }

@@ -11,12 +11,13 @@ import "math/bits"
 // and whether the rest is above or below a half. Each function returns
 // ok false when that does not decide the rounding, or when the operand is
 // outside the range it covers (near the ends of decimal128's range, or so
-// near 0 or 1 that the result is a short number nudged); the caller then
+// near 0 or 1 that the result is a short number nudged, but for the
+// logarithm of 1 + x, which nudges a tiny x itself); the caller then
 // computes the result in multiple precision (ziv). The callers decide the
 // exact results first, so a result here is never exact.
 //
 // It is the method of decimal128-c (FixedPointElementary.c and
-// D128PowFixedPoint.c), from decimal128-c-libbid's d128bid_exp,
+// D128PowFixedPoint.c, 7cc87a7), from decimal128-c-libbid's d128bid_exp,
 // d128bid_exp10, d128bid_expm1, d128bid_log, d128bid_log1p and
 // d128bid_pow. The functions of base 2 are those of base e on x ln 2, as
 // 10^x - 1 is e^x - 1 on x ln 10, and the logarithms of base 2 are those
@@ -42,6 +43,30 @@ func fixedResult(neg bool, z u128, aboveHalf bool, e10 int) result {
 	c, _ := mulU(z, u128{Lo: 10})
 	c = addU(c, u128{Lo: d})
 	return result{dec: dec{neg: neg, c: c, e: e10 - 1}, sticky: true}
+}
+
+// fixedNudge returns a result very slightly above, or when !above below,
+// c × 10^q (c not zero) in magnitude, by less than a tenth of a unit in
+// the 34th digit: for an f(x) that differs from x by far less than that.
+// decimal128-c's fixedNudge (00b09dc), from decimal128-c-libbid's
+// d128bid_nudge (src/bid_wide.c).
+func fixedNudge(neg bool, c u128, q int, above bool) result {
+	pad := 34 - digitsU(c)
+	for k := pad; k > 0; k -= 19 { // c × 10^pad < 10^34, so no step overflows
+		t := pow10Word[min(k, 19)]
+		hi, lo := bits.Mul64(c.Lo, t)
+		c = u128{Hi: hi + c.Hi*t, Lo: lo}
+	}
+	q -= pad
+	if above {
+		return fixedResult(neg, c, false, q)
+	}
+	// 10^33 less a little is 10^34 - 1 tenths and a little.
+	if c == pow10U(33) {
+		c = pow10U(34)
+		q--
+	}
+	return fixedResult(neg, subU(c, u128{Lo: 1}), true, q)
 }
 
 // fixedRound is fixedDecimal, then fixedResult.
@@ -320,7 +345,13 @@ func fixedLog(c u128, e, base int) (result, bool) {
 func fixedLog1p(neg bool, c u128, e, base int) (result, bool) {
 	sci := sciExp(c, e)
 	if sci < -35 {
-		return result{}, false
+		// ln(1 + x) is x - x^2/2 and less: x nudged toward zero by less
+		// than a tenth of a unit in the 34th digit. In base 2 or 10 it is
+		// not x, and the caller computes it.
+		if base != baseE {
+			return result{}, false
+		}
+		return fixedNudge(neg, c, e, neg), true
 	}
 	q := e
 	w := [7]uint64{c.Lo, c.Hi} // 1 + x = w × 10^q, exactly

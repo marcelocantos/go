@@ -43,6 +43,8 @@ var (
 	RootU     = rootU
 	DivPow10U = divPow10U
 	PowExact  = powExact
+
+	DivPow10Word = divPow10Word
 )
 
 // MpExp returns e^t and whether the evaluation gave a value.
@@ -84,3 +86,7 @@ var (
 	LogScale3, LogTable3        = &logScale3, &logTable3
 	Pow10Words, Pow10Float      = &pow10Words, &pow10Float
 )
+
+// The fixed-point products of fixedpoint.go.
+func FixedMul(a, b [3]uint64) [3]uint64 { return fixedMul(&a, &b) }
+func FixedSqr(a [3]uint64) [3]uint64    { return fixedSqr(&a) }
