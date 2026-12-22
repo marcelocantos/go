@@ -405,3 +405,180 @@ func powr128(x, y decimal128) decimal128 {
 	}
 	return format128.powrDec(unpackDec128(x), unpackDec128(y)).decimal128()
 }
+
+// The operations of trigonometric.go, inversetrigonometric.go and
+// hyperbolic.go.
+
+func Sin[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), sinR))
+	}
+	return D(unary128(decimal128(x), sinR))
+}
+
+func Cos[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), cosR))
+	}
+	return D(unary128(decimal128(x), cosR))
+}
+
+func Tan[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), tanR))
+	}
+	return D(unary128(decimal128(x), tanR))
+}
+
+func SinPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), sinPiR))
+	}
+	return D(unary128(decimal128(x), sinPiR))
+}
+
+func CosPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), cosPiR))
+	}
+	return D(unary128(decimal128(x), cosPiR))
+}
+
+func TanPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), tanPiR))
+	}
+	return D(unary128(decimal128(x), tanPiR))
+}
+
+func Asin[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), asinR))
+	}
+	return D(unary128(decimal128(x), asinR))
+}
+
+func Acos[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), acosR))
+	}
+	return D(unary128(decimal128(x), acosR))
+}
+
+func Atan[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), atanR))
+	}
+	return D(unary128(decimal128(x), atanR))
+}
+
+func AsinPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), asinPiR))
+	}
+	return D(unary128(decimal128(x), asinPiR))
+}
+
+func AcosPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), acosPiR))
+	}
+	return D(unary128(decimal128(x), acosPiR))
+}
+
+func AtanPi[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), atanPiR))
+	}
+	return D(unary128(decimal128(x), atanPiR))
+}
+
+func Sinh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), sinhR))
+	}
+	return D(unary128(decimal128(x), sinhR))
+}
+
+func Cosh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), coshR))
+	}
+	return D(unary128(decimal128(x), coshR))
+}
+
+func Tanh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), tanhR))
+	}
+	return D(unary128(decimal128(x), tanhR))
+}
+
+func Asinh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), asinhR))
+	}
+	return D(unary128(decimal128(x), asinhR))
+}
+
+func Acosh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), acoshR))
+	}
+	return D(unary128(decimal128(x), acoshR))
+}
+
+func Atanh[D Decimal](x D) D {
+	if is64(x) {
+		return D(unary64(decimal64(x), atanhR))
+	}
+	return D(unary128(decimal128(x), atanhR))
+}
+
+func sinR(f *format, x dec) result    { return f.trigDec(x, wideSin) }
+func cosR(f *format, x dec) result    { return f.trigDec(x, wideCos) }
+func tanR(f *format, x dec) result    { return f.trigDec(x, wideTan) }
+func sinPiR(f *format, x dec) result  { return f.trigPiDec(x, trigSinPi) }
+func cosPiR(f *format, x dec) result  { return f.trigPiDec(x, trigCosPi) }
+func tanPiR(f *format, x dec) result  { return f.trigPiDec(x, trigTanPi) }
+func asinR(f *format, x dec) result   { return f.asinDec(x, false, false) }
+func acosR(f *format, x dec) result   { return f.asinDec(x, true, false) }
+func atanR(f *format, x dec) result   { return f.atanDec(x, false) }
+func asinPiR(f *format, x dec) result { return f.asinDec(x, false, true) }
+func acosPiR(f *format, x dec) result { return f.asinDec(x, true, true) }
+func atanPiR(f *format, x dec) result { return f.atanDec(x, true) }
+func sinhR(f *format, x dec) result   { return f.hyperbolicDec(x, wideSinh) }
+func coshR(f *format, x dec) result   { return f.hyperbolicDec(x, wideCosh) }
+func tanhR(f *format, x dec) result   { return f.hyperbolicDec(x, wideTanh) }
+func asinhR(f *format, x dec) result  { return f.hyperbolicDec(x, wideAsinh) }
+func acoshR(f *format, x dec) result  { return f.hyperbolicDec(x, wideAcosh) }
+func atanhR(f *format, x dec) result  { return f.hyperbolicDec(x, wideAtanh) }
+
+func Atan2[D Decimal](y, x D) D {
+	if is64(x) {
+		return D(atan2Of64(decimal64(y), decimal64(x), false))
+	}
+	return D(atan2Of128(decimal128(y), decimal128(x), false))
+}
+
+func Atan2Pi[D Decimal](y, x D) D {
+	if is64(x) {
+		return D(atan2Of64(decimal64(y), decimal64(x), true))
+	}
+	return D(atan2Of128(decimal128(y), decimal128(x), true))
+}
+
+func atan2Of64(y, x decimal64, pi bool) decimal64 {
+	by, bx := BID64bits(y), BID64bits(x)
+	if bid.IsNaN64(by) || bid.IsNaN64(bx) {
+		return BID64frombits(bid.Add64(by, bx, bid.RoundTiesToEven))
+	}
+	return BID64frombits(format64.atan2Dec(unpack64(by), unpack64(bx), pi).pack64())
+}
+
+func atan2Of128(y, x decimal128, pi bool) decimal128 {
+	if isNaN128(y) || isNaN128(x) {
+		return nanResult128(y, x)
+	}
+	return format128.atan2Dec(unpackDec128(y), unpackDec128(x), pi).decimal128()
+}

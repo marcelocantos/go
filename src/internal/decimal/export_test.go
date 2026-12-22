@@ -90,3 +90,74 @@ var (
 // The fixed-point products of fixedpoint.go.
 func FixedMul(a, b [3]uint64) [3]uint64 { return fixedMul(&a, &b) }
 func FixedSqr(a [3]uint64) [3]uint64    { return fixedSqr(&a) }
+
+// The tables of fixedpointtrigtables.go and wideprecisionkernel.go.
+var (
+	TrigPiOver4, TrigInvPi = &trigPiOver4, &trigInvPi
+	TrigSin, TrigVers      = &trigSin, &trigVers
+	TrigAtanMid            = &trigAtanMid
+	TrigOddInv             = &trigOddInv
+	WideLn2, WidePi        = &wideLn2, &widePi
+	WideInvPi              = &wideInvPi
+)
+
+// TrigDecConstants returns pi/4, pi/2, 3pi/4 and pi as trigDecPiOver4
+// and the others hold them: the first 34 digits and whether the rest is
+// above a half.
+func TrigDecConstants() (c [4]u128, aboveHalf [4]bool) {
+	for i, k := range []trigConstant{trigDecPiOver4, trigDecPiOver2, trigDec3PiOver4, trigDecPi} {
+		c[i], aboveHalf[i] = k.c, k.aboveHalf
+	}
+	return c, aboveHalf
+}
+
+// The first paths and the wide-precision kernel of the trigonometric and
+// hyperbolic functions, for the test that compares them. A TrigResult is
+// a result's fields: the rounding of each is decided by them.
+type TrigResult struct {
+	Neg    bool
+	C      u128
+	E      int
+	Sticky bool
+}
+
+func trigResult(r result) TrigResult { return TrigResult{r.neg, r.c, r.e, r.sticky} }
+
+func trigResultOK(r result, ok bool) (TrigResult, bool) { return trigResult(r), ok }
+
+func FixedPointHyperbolic(fn int, neg bool, c u128, q int) (TrigResult, bool) {
+	return trigResultOK(fixedPointHyperbolic(wideHyperbolic(fn), neg, c, q))
+}
+
+func WideHyperbolicAt(bn, fn int, neg bool, c u128, q int) (TrigResult, bool) {
+	return trigResultOK(wideHyperbolicAt(bn, wideHyperbolic(fn), neg, c, q))
+}
+
+func FixedPointTrig(fn int, neg bool, c u128, q int) (TrigResult, bool) {
+	return trigResultOK(fixedPointTrig(wideTrig(fn), neg, c, q))
+}
+
+func WideTrigAt(bn, fn int, neg bool, c u128, q int) (TrigResult, bool) {
+	return trigResultOK(wideTrigAt(bn, wideTrig(fn), neg, c, q))
+}
+
+func FixedPointTrigPi(fn int, neg bool, n u128, k, a int) (TrigResult, bool) {
+	return trigResultOK(fixedPointTrigPi(wideTrigPi(fn), neg, n, k, a))
+}
+
+func WideTrigPiAt(bn, fn int, neg bool, n u128, k, a int) (TrigResult, bool) {
+	return trigResultOK(wideTrigPiAt(bn, wideTrigPi(fn), neg, n, k, a))
+}
+
+func FixedPointAngle(pi, neg, left bool, yc, xc u128, q int) (TrigResult, bool) {
+	return trigResultOK(fixedPointAngle(pi, neg, left, yc, xc, q, 0))
+}
+
+func FixedPointArcSinCos(acos, pi, neg bool, c u128, q int) (TrigResult, bool) {
+	return trigResultOK(fixedPointArcSinCos(acos, pi, neg, c, q))
+}
+
+// WideAngleAt takes fn 0 for atan2, 1 for asin and 2 for acos.
+func WideAngleAt(bn, fn int, pi, neg, left bool, yc u128, yq int, xc u128, xq int) (TrigResult, bool) {
+	return trigResultOK(wideAngleAt(bn, wideArc(fn), pi, neg, left, yc, yq, xc, xq))
+}
