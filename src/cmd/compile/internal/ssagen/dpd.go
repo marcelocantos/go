@@ -399,9 +399,13 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
 	}
 	// DQUA's FRA is y, and between two NaNs it propagates FRA's unless
-	// only FRB's is signaling, where the kernel propagates x's unless only
-	// y's is (ubdNaN2). With y not a NaN the two agree; a NaN y, rare and
-	// usually ruled out by a constant y, takes the portable function.
+	// only FRB's is signaling (section 5.4.2), where the kernel propagates
+	// x's unless only y's is (ubdNaN2, the General Decimal Arithmetic
+	// Specification's rule). They differ only when x and y are both NaNs
+	// and both quiet or both signaling: there the result is x's NaN made
+	// quiet, which is x with the signaling bit cleared, x being canonical.
+	// The test runs only when y is a NaN, rare and usually ruled out by a
+	// constant y.
 	yn := s.dpdIn128(args[1])
 	yh, _ := s.dpdWords(yn)
 	var q *ssa.Value
@@ -426,7 +430,20 @@ func (s *state) dpdRounding(n *ir.CallExpr, args []*ssa.Value, integral bool, fa
 	nanBits := s.constInt64(u64, int64(bid.NaN128Hi)) // combination 11111, in DPD as in BID
 	yNotNaN := s.newValue2(ssaop.OpNeq64, types.Types[types.TBOOL], s.newValue2(ssaop.OpAnd64, u64, yh, nanBits), nanBits)
 	return s.ubdEarlyExit(n.Type(), yNotNaN, s.dpdOut128(n.Type(), q), func() *ssa.Value {
-		return s.rtcall(fallback, true, []*types.Type{n.Type()}, args...)[0]
+		bl := types.Types[types.TBOOL]
+		xh, xl := s.dpdWords(xn)
+		qh, ql := s.dpdWords(q)
+		sBit := s.constInt64(u64, int64(bid.SignalingBit128Hi))
+		quietMask := ^bid.SignalingBit128Hi
+		// x is a NaN of y's kind when xh's NaN bits are all set and its
+		// signaling bit is y's: (xh&nan ^ nan) | (xh^yh)&s == 0.
+		notNaN := s.newValue2(ssaop.OpXor64, u64, s.newValue2(ssaop.OpAnd64, u64, xh, nanBits), nanBits)
+		otherKind := s.newValue2(ssaop.OpAnd64, u64, s.newValue2(ssaop.OpXor64, u64, xh, yh), sBit)
+		useX := s.newValue2(ssaop.OpEq64, bl, s.newValue2(ssaop.OpOr64, u64, notNaN, otherKind), s.constInt64(u64, 0))
+		xq := s.newValue2(ssaop.OpAnd64, u64, xh, s.constInt64(u64, int64(quietMask)))
+		rh := s.newValue3(ssaop.OpCondSelect, u64, xq, qh, useX)
+		rl := s.newValue3(ssaop.OpCondSelect, u64, xl, ql, useX)
+		return s.dpdOut128(n.Type(), s.dpdMake(rh, rl))
 	})
 }
 

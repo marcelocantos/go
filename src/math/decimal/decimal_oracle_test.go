@@ -399,13 +399,17 @@ func TestDecimalHelpersAreKernelCalls(t *testing.T) {
 				xs = append(xs, x)
 			}
 		}
-		// A few encodings no value text reaches: a signaling NaN, a
-		// negative NaN and non-canonical coefficients.
+		// A few encodings no value text reaches: signaling NaNs, negative
+		// NaNs, NaNs with payloads and non-canonical coefficients. Two
+		// signaling and three quiet NaNs, told apart by sign and payload,
+		// show which operand's NaN propagates when both are NaNs.
 		if w.name == "64" {
-			xs = append(xs, u64(bid.SNaN64), u64(bid.NaN64|bid.SignMask64), u64(bid.Form2Mask64|5<<51|0x7))
+			xs = append(xs, u64(bid.SNaN64), u64(bid.NaN64|bid.SignMask64), u64(bid.Form2Mask64|5<<51|0x7),
+				u64(bid.SNaN64|bid.SignMask64|7), u64(bid.NaN64|5))
 		} else {
 			xs = append(xs, bid.Uint128{Hi: bid.SNaN128Hi}, bid.Uint128{Hi: bid.NaN128Hi | bid.SignMask128Hi},
-				bid.Uint128{Hi: bid.Form2Mask128Hi | 7<<47, Lo: 3})
+				bid.Uint128{Hi: bid.Form2Mask128Hi | 7<<47, Lo: 3},
+				bid.Uint128{Hi: bid.SNaN128Hi | bid.SignMask128Hi, Lo: 7}, bid.Uint128{Hi: bid.NaN128Hi, Lo: 5})
 		}
 		n := 0
 		for _, x := range xs {

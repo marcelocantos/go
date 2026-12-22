@@ -359,7 +359,8 @@ func QuantizeCents128(x decimal128) decimal128 {
 }
 
 func QuantizeTowardZero128(x, y decimal128) decimal128 {
-	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]1, F[0-9]*[02468]" "CALL internal/decimal.quantize128"
+	// A NaN y takes x's NaN when both are quiet or both signaling, inline.
+	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]1, F[0-9]*[02468]" "ISEL" -"CALL"
 	return decimal.Quantize(x, y, decimal.RoundTowardZero)
 }
 
