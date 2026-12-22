@@ -17,6 +17,7 @@ package decimal
 
 import (
 	"internal/bid"
+	"internal/goarch"
 	"unsafe"
 )
 
@@ -95,10 +96,13 @@ func is64[D Decimal](x D) bool { return unsafe.Sizeof(x) == 8 }
 // the predicates of a decimal128 are DFP tests.
 
 // signWord returns the word of x that holds its sign and class, as stored:
-// the last eight bytes of the value, which are the value itself for a
-// decimal64 and the high word of a decimal128, the second in memory on
-// every target (see Bits128).
+// the value itself for a decimal64 and the high word of a decimal128, which
+// is the first in memory on a big-endian target and the second on a
+// little-endian one (see Bits128).
 func signWord[D Decimal](x *D) *uint64 {
+	if goarch.BigEndian {
+		return (*uint64)(unsafe.Pointer(x))
+	}
 	return (*uint64)(unsafe.Add(unsafe.Pointer(x), unsafe.Sizeof(*x)-8))
 }
 

@@ -14,6 +14,7 @@ package runtime
 
 import (
 	"internal/bid"
+	"internal/goarch"
 	"unsafe"
 )
 
@@ -30,13 +31,18 @@ func dmax128(xhi, xlo, yhi, ylo uint64) (hi, lo uint64) {
 }
 
 // d128words returns the decimal128 at p in UBD. A decimal128 is stored as
-// its low half followed by its high half, on every target (see dec.rules in
+// a 128-bit integer is, its low half first on a little-endian target and
+// its high half first on a big-endian one (see dec.rules in
 // cmd/compile/internal/ssa/_gen), and its high half is XORed with the high
 // word of the native encoding of 0E+0, so that all bits clear is the zero
 // value; UBD's mask is zero.
 func d128words(p unsafe.Pointer) bid.UBD128 {
 	x := (*[2]uint64)(p)
-	return ubd128(x[1]^bid.NativeZero128Hi, x[0])
+	hi, lo := x[1], x[0]
+	if goarch.BigEndian {
+		hi, lo = x[0], x[1]
+	}
+	return ubd128(hi^bid.NativeZero128Hi, lo)
 }
 
 // ubd128 and fromUBD128 convert between the native encoding, as its halves,

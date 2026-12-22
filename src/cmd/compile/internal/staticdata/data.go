@@ -6,6 +6,7 @@ package staticdata
 
 import (
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"go/constant"
 	"io"
@@ -333,9 +334,14 @@ func InitConst(n *ir.Name, noff int64, c ir.Node, wid int) {
 			lo, _ := ir.DecimalConst(c.Type(), c)
 			s.WriteInt(base.Ctxt, noff, 8, int64(lo))
 		case types.TDECIMAL128:
-			lo, hi := ir.DecimalConst(c.Type(), c)
-			s.WriteInt(base.Ctxt, noff, 8, int64(lo))
-			s.WriteInt(base.Ctxt, noff+8, 8, int64(hi))
+			// In the order of a 128-bit integer: the high word first
+			// on a big-endian target.
+			first, second := ir.DecimalConst(c.Type(), c)
+			if base.Ctxt.Arch.ByteOrder == binary.BigEndian {
+				first, second = second, first
+			}
+			s.WriteInt(base.Ctxt, noff, 8, int64(first))
+			s.WriteInt(base.Ctxt, noff+8, 8, int64(second))
 		}
 
 	case constant.Complex:

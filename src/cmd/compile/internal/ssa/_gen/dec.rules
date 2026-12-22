@@ -106,24 +106,44 @@
 (Decimal128Hi (DPD(Native|Memory)128 x)) => (Xor64 (Decimal128Hi <typ.UInt64> x) (Const64 <typ.UInt64> [0x2208000000000000]))
 (DPD(Native|Memory)128 (Decimal128Make lo hi)) => (Decimal128Make lo (Xor64 <typ.UInt64> hi (Const64 <typ.UInt64> [0x2208000000000000])))
 
-(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 =>
+// A decimal128 is stored in the target's order of a 128-bit integer: its
+// low word first where the target is little-endian, its high word first
+// where it is big-endian, as IBM's extended DFP format is stored on s390x
+// and C's _Decimal128 on each.
+(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 && !config.BigEndian =>
   (Decimal128Make
     (Load <typ.UInt64> ptr mem)
     (Load <typ.UInt64>
       (OffPtr <typ.UInt64Ptr> [8] ptr)
       mem)
     )
+(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 && config.BigEndian =>
+  (Decimal128Make
+    (Load <typ.UInt64>
+      (OffPtr <typ.UInt64Ptr> [8] ptr)
+      mem)
+    (Load <typ.UInt64> ptr mem)
+    )
 // Any decimal128, not only a Decimal128Make: where the value stays whole
 // (types.Decimal128Whole), a word read back through memory must still
 // forward from these stores.
-(Store {t} dst x mem) && t.IsDecimal() && t.Size() == 16 =>
+(Store {t} dst x mem) && t.IsDecimal() && t.Size() == 16 && !config.BigEndian =>
   (Store {typ.UInt64}
     (OffPtr <typ.UInt64Ptr> [8] dst)
     (Decimal128Hi <typ.UInt64> x)
     (Store {typ.UInt64} dst (Decimal128Lo <typ.UInt64> x) mem))
+(Store {t} dst x mem) && t.IsDecimal() && t.Size() == 16 && config.BigEndian =>
+  (Store {typ.UInt64}
+    (OffPtr <typ.UInt64Ptr> [8] dst)
+    (Decimal128Lo <typ.UInt64> x)
+    (Store {typ.UInt64} dst (Decimal128Hi <typ.UInt64> x) mem))
 
-(Decimal128Lo x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 => @x.Block (Load <typ.UInt64> ptr mem)
-(Decimal128Hi x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 => @x.Block (Load <typ.UInt64>
+(Decimal128Lo x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 && !config.BigEndian => @x.Block (Load <typ.UInt64> ptr mem)
+(Decimal128Hi x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 && !config.BigEndian => @x.Block (Load <typ.UInt64>
+      (OffPtr <typ.UInt64Ptr> [8] ptr)
+      mem)
+(Decimal128Hi x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 && config.BigEndian => @x.Block (Load <typ.UInt64> ptr mem)
+(Decimal128Lo x:(Load <t> ptr mem)) && t.IsDecimal() && t.Size() == 16 && config.BigEndian => @x.Block (Load <typ.UInt64>
       (OffPtr <typ.UInt64Ptr> [8] ptr)
       mem)
 

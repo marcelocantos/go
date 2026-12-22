@@ -240,7 +240,9 @@ func appendParamTypes(rts []*types.Type, t *types.Type) []*types.Type {
 			}
 			return append(rts, types.Types[types.TFLOAT64])
 		} else if t.IsDecimal() && t.Size() == 16 {
-			// decimal128: two uint64 halves (lo, hi).
+			// decimal128: two uint64 halves in memory order, the low
+			// word first on a little-endian target and the high word
+			// first on a big-endian one (see dec.rules).
 			return append(rts, types.Types[types.TUINT64], types.Types[types.TUINT64])
 		} else {
 			if int(t.Size()) <= types.RegSize || t.IsSIMD() {

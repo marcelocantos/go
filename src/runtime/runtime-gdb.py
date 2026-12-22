@@ -634,8 +634,9 @@ def decimal_memory_string(words, encoding, zero64, zero128hi):
 	"""Return the character form of a decimal in its memory form.
 
 	words is (x,) for a decimal64 and (lo, hi) for a decimal128, the
-	words in memory order: a decimal128 is its low word followed by its
-	high word on every target."""
+	low word first. (A decimal128 is stored as a 128-bit integer is: on
+	a big-endian target its high word comes first in memory, and the
+	caller swaps the words.)"""
 	if len(words) == 1:
 		if encoding == 'ubd':
 			encoding = 'bid'
@@ -673,6 +674,8 @@ class DecimalPrinter:
 			data = gdb.selected_inferior().read_memory(int(addr), size).tobytes()
 		order = decimal_byte_order()
 		words = tuple(int.from_bytes(data[i:i+8], order) for i in range(0, size, 8))
+		if order == 'big':
+			words = words[::-1]  # a decimal128's high word is first
 		return decimal_memory_string(words, DECIMAL_ENCODING, DECIMAL_ZERO64, DECIMAL_ZERO128_HI)
 
 

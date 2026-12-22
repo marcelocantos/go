@@ -44,6 +44,10 @@ func expandCalls(f *ssa.Func) {
 	}
 
 	// For 32-bit, need to deal with decomposition of 64-bit integers, which depends on endianness.
+	x.firstDecimal128Op, x.secondDecimal128Op = ssaop.OpDecimal128Lo, ssaop.OpDecimal128Hi
+	if f.Config.BigEndian {
+		x.firstDecimal128Op, x.secondDecimal128Op = ssaop.OpDecimal128Hi, ssaop.OpDecimal128Lo
+	}
 	if f.Config.BigEndian {
 		x.firstOp = ssaop.OpInt64Hi
 		x.secondOp = ssaop.OpInt64Lo
@@ -455,7 +459,7 @@ func (x *expandState) decomposeAsNecessary(pos src.XPos, b *ssa.Block, a, m0 *ss
 		if abi.WholeInPair(at) && rc.hasRegs() {
 			break // one value in a register pair
 		}
-		return x.decomposePair(pos, b, a, mem, x.typs.UInt64, x.typs.UInt64, ssaop.OpDecimal128Lo, ssaop.OpDecimal128Hi, &rc)
+		return x.decomposePair(pos, b, a, mem, x.typs.UInt64, x.typs.UInt64, x.firstDecimal128Op, x.secondDecimal128Op, &rc)
 
 	case types.TINT64:
 		if at.Size() > x.regSize {
@@ -630,6 +634,11 @@ func (x *expandState) rewriteSelectOrArg(pos src.XPos, b *ssa.Block, container, 
 		addArg(x.rewriteSelectOrArg(pos, b, container, nil, m0, x.typs.UInt64, rc.next(x.typs.UInt64)))
 		pos = pos.WithNotStmt()
 		addArg(x.rewriteSelectOrArg(pos, b, container, nil, m0, x.typs.UInt64, rc.next(x.typs.UInt64)))
+		if x.firstDecimal128Op == ssaop.OpDecimal128Hi {
+			// The parts are in memory order, high word first;
+			// Decimal128Make takes the low word first.
+			args[0], args[1] = args[1], args[0]
+		}
 		a = makeOf(a, ssaop.OpDecimal128Make, args)
 		x.commonSelectors[sk] = a
 		return a
@@ -948,6 +957,10 @@ type expandState struct {
 	secondOp   ssaop.Op    // for 64-bit integers on 32-bit machines, second word in memory
 	firstType  *types.Type // first half type, for Int64
 	secondType *types.Type // second half type, for Int64
+
+	// The words of a decimal128 in memory order: the low word first on a
+	// little-endian target, the high word first on a big-endian one.
+	firstDecimal128Op, secondDecimal128Op ssaop.Op
 
 	wideSelects     map[*ssa.Value]*ssa.Value // Selects that are not SSA-able, mapped to consuming stores.
 	commonSelectors map[selKey]*ssa.Value     // used to de-dupe selectors

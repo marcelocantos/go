@@ -6,6 +6,7 @@ package decimal
 
 import (
 	"internal/bid"
+	"internal/goarch"
 	"unsafe"
 )
 
@@ -134,14 +135,25 @@ func DPD128frombits(hi, lo uint64) decimal128 {
 // Bits64 and FromBits64 copy the native stored representation.
 func Bits64(d decimal64) uint64     { return *(*uint64)(unsafe.Pointer(&d)) }
 func FromBits64(b uint64) decimal64 { return *(*decimal64)(unsafe.Pointer(&b)) }
+
+// Bits128 and FromBits128 copy a decimal128's, whose words are stored as a
+// 128-bit integer's: the low word first on a little-endian target, the
+// high word first on a big-endian one.
 func Bits128(d decimal128) (hi, lo uint64) {
 	p := (*[2]uint64)(unsafe.Pointer(&d))
+	if goarch.BigEndian {
+		return p[0], p[1]
+	}
 	return p[1], p[0]
 }
 func FromBits128(hi, lo uint64) decimal128 {
 	var d decimal128
 	p := (*[2]uint64)(unsafe.Pointer(&d))
-	p[0], p[1] = lo, hi
+	if goarch.BigEndian {
+		p[0], p[1] = hi, lo
+	} else {
+		p[0], p[1] = lo, hi
+	}
 	return d
 }
 

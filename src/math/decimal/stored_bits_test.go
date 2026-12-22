@@ -7,6 +7,7 @@
 package decimal_test
 
 import (
+	"internal/goarch"
 	"runtime"
 	"testing"
 	"unsafe"
@@ -58,9 +59,16 @@ func TestStoredBitsFixed(t *testing.T) {
 		if got := *(*uint64)(unsafe.Pointer(&c.d64)); got != w.b64 {
 			t.Errorf("decimal64(%v) stored as %#x, want %#x", c.d64, got, w.b64)
 		}
-		words := *(*[2]uint64)(unsafe.Pointer(&c.d128)) // [lo, hi] in memory order of uint64s
-		if words[1] != w.hi || words[0] != w.lo {
-			t.Errorf("decimal128(%v) stored as %#x, %#x, want %#x, %#x", c.d128, words[1], words[0], w.hi, w.lo)
+		// A decimal128 is stored as a 128-bit integer: the low word
+		// first on a little-endian target, the high word first on a
+		// big-endian one.
+		words := *(*[2]uint64)(unsafe.Pointer(&c.d128))
+		hi, lo := words[1], words[0]
+		if goarch.BigEndian {
+			hi, lo = words[0], words[1]
+		}
+		if hi != w.hi || lo != w.lo {
+			t.Errorf("decimal128(%v) stored as %#x, %#x, want %#x, %#x", c.d128, hi, lo, w.hi, w.lo)
 		}
 	}
 }

@@ -8,6 +8,7 @@ package bid_test
 
 import (
 	"internal/bid"
+	"internal/goarch"
 	dec "math/decimal"
 	"testing"
 	"unsafe"
@@ -20,16 +21,23 @@ import (
 // contract reads them (see ubd.go): the inline paths must agree with the
 // kernel on every well-formed pattern, and must produce no malformed one.
 
-// rawUBD128 returns the decimal128 whose memory holds the UBD words x, low
-// word first.
+// rawUBD128 returns the decimal128 whose memory holds the UBD words x, in
+// the order of a 128-bit integer: low word first on a little-endian
+// target, high word first on a big-endian one.
 func rawUBD128(x bid.Uint128) decimal128 {
 	w := [2]uint64{x.Lo, x.Hi}
+	if goarch.BigEndian {
+		w = [2]uint64{x.Hi, x.Lo}
+	}
 	return *(*decimal128)(unsafe.Pointer(&w))
 }
 
 // wordsUBD128 returns the UBD words in the memory of d.
 func wordsUBD128(d decimal128) bid.Uint128 {
 	w := *(*[2]uint64)(unsafe.Pointer(&d))
+	if goarch.BigEndian {
+		return bid.Uint128{Hi: w[0], Lo: w[1]}
+	}
 	return bid.Uint128{Hi: w[1], Lo: w[0]}
 }
 
@@ -48,7 +56,7 @@ func TestOperatorsRawUBD(t *testing.T) {
 	}
 	// The memory form round-trips through the test's conversions.
 	if one := decimal128(1); wordsUBD128(one) != bid.UBDFromBID128(bid.Uint128{Hi: bid.Zero128Hi, Lo: 1}) {
-		t.Fatalf("decimal128(1) is stored as %#x, not UBD low word first", wordsUBD128(one))
+		t.Fatalf("decimal128(1) is stored as %#x, not UBD in the order of a 128-bit integer", wordsUBD128(one))
 	}
 
 	pool := ubdPool128(t)

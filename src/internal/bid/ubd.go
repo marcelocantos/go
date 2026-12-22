@@ -291,10 +291,11 @@ func UBDNarrow128(x UBD128, mode RoundingDirection) uint64 { return ubdNarrow128
 // takes an encoded decimal128, for every operand pair their inline fast
 // paths do not decide (cmd/compile/internal/ssagen, initBIDKernelSyms). They
 // receive and return the stored words unchanged, each decimal128 as a
-// UBD128, low word first: the order in which a decimal128 is laid out in
-// memory and passed in registers, so that a call site moves nothing into
-// place and the result needs no reordering where it joins the inline
-// paths. Their names and signatures are a contract with the
+// UBD128, low word first: on a little-endian target the order in which a
+// decimal128 is laid out in memory and passed in registers, so that a call
+// site moves nothing into place and the result needs no reordering where
+// it joins the inline paths. (A big-endian target stores the high word
+// first, as a 128-bit integer.) Their names and signatures are a contract with the
 // compiler and stay fixed; what lies behind them may change. Each works on
 // UBD itself: it is the package's 128-bit arithmetic, written for UBD
 // (ubd_add.go, ubd_mul.go, ubd_div.go, ubd_quant.go, ubd_cmp.go,

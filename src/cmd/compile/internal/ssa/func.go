@@ -282,8 +282,17 @@ func (f *Func) SplitComplex(name *LocalSlot) (*LocalSlot, *LocalSlot) {
 	return r, i
 }
 
+// SplitDecimal128 returns the slots of the low and high words of a
+// decimal128, which is stored in the order of a 128-bit integer: the low
+// word first on a little-endian target, the high word first on a
+// big-endian one.
 func (f *Func) SplitDecimal128(name *LocalSlot) (*LocalSlot, *LocalSlot) {
 	t := types.Types[types.TUINT64]
+	if f.Config.BigEndian {
+		hi := f.SplitSlot(name, ".hi", 0, t)
+		lo := f.SplitSlot(name, ".lo", t.Size(), t)
+		return lo, hi
+	}
 	lo := f.SplitSlot(name, ".lo", 0, t)
 	hi := f.SplitSlot(name, ".hi", t.Size(), t)
 	return lo, hi

@@ -293,6 +293,7 @@ func rewriteValue_OpDPDNative128(v *ssa.Value) bool {
 func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
+	config := b.Func.Config
 	typ := &b.Func.Config.Types
 	// match: (Decimal128Hi (Decimal128Make _ hi))
 	// result: hi
@@ -335,7 +336,7 @@ func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
 		return true
 	}
 	// match: (Decimal128Hi x:(Load <t> ptr mem))
-	// cond: t.IsDecimal() && t.Size() == 16
+	// cond: t.IsDecimal() && t.Size() == 16 && !config.BigEndian
 	// result: @x.Block (Load <typ.UInt64> (OffPtr <typ.UInt64Ptr> [8] ptr) mem)
 	for {
 		x := v_0
@@ -345,7 +346,7 @@ func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
 		t := x.Type
 		mem := x.Args[1]
 		ptr := x.Args[0]
-		if !(t.IsDecimal() && t.Size() == 16) {
+		if !(t.IsDecimal() && t.Size() == 16 && !config.BigEndian) {
 			break
 		}
 		b = x.Block
@@ -357,11 +358,32 @@ func rewriteValue_OpDecimal128Hi(v *ssa.Value) bool {
 		v0.AddArg2(v1, mem)
 		return true
 	}
+	// match: (Decimal128Hi x:(Load <t> ptr mem))
+	// cond: t.IsDecimal() && t.Size() == 16 && config.BigEndian
+	// result: @x.Block (Load <typ.UInt64> ptr mem)
+	for {
+		x := v_0
+		if x.Op != ssaop.OpLoad {
+			break
+		}
+		t := x.Type
+		mem := x.Args[1]
+		ptr := x.Args[0]
+		if !(t.IsDecimal() && t.Size() == 16 && config.BigEndian) {
+			break
+		}
+		b = x.Block
+		v0 := b.NewValue0(v.Pos, ssaop.OpLoad, typ.UInt64)
+		v.CopyOf(v0)
+		v0.AddArg2(ptr, mem)
+		return true
+	}
 	return false
 }
 func rewriteValue_OpDecimal128Lo(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
+	config := b.Func.Config
 	typ := &b.Func.Config.Types
 	// match: (Decimal128Lo (Decimal128Make lo _))
 	// result: lo
@@ -396,7 +418,7 @@ func rewriteValue_OpDecimal128Lo(v *ssa.Value) bool {
 		return true
 	}
 	// match: (Decimal128Lo x:(Load <t> ptr mem))
-	// cond: t.IsDecimal() && t.Size() == 16
+	// cond: t.IsDecimal() && t.Size() == 16 && !config.BigEndian
 	// result: @x.Block (Load <typ.UInt64> ptr mem)
 	for {
 		x := v_0
@@ -406,13 +428,36 @@ func rewriteValue_OpDecimal128Lo(v *ssa.Value) bool {
 		t := x.Type
 		mem := x.Args[1]
 		ptr := x.Args[0]
-		if !(t.IsDecimal() && t.Size() == 16) {
+		if !(t.IsDecimal() && t.Size() == 16 && !config.BigEndian) {
 			break
 		}
 		b = x.Block
 		v0 := b.NewValue0(v.Pos, ssaop.OpLoad, typ.UInt64)
 		v.CopyOf(v0)
 		v0.AddArg2(ptr, mem)
+		return true
+	}
+	// match: (Decimal128Lo x:(Load <t> ptr mem))
+	// cond: t.IsDecimal() && t.Size() == 16 && config.BigEndian
+	// result: @x.Block (Load <typ.UInt64> (OffPtr <typ.UInt64Ptr> [8] ptr) mem)
+	for {
+		x := v_0
+		if x.Op != ssaop.OpLoad {
+			break
+		}
+		t := x.Type
+		mem := x.Args[1]
+		ptr := x.Args[0]
+		if !(t.IsDecimal() && t.Size() == 16 && config.BigEndian) {
+			break
+		}
+		b = x.Block
+		v0 := b.NewValue0(v.Pos, ssaop.OpLoad, typ.UInt64)
+		v.CopyOf(v0)
+		v1 := b.NewValue0(v.Pos, ssaop.OpOffPtr, typ.UInt64Ptr)
+		v1.AuxInt = ssa.Int64ToAuxInt(8)
+		v1.AddArg(ptr)
+		v0.AddArg2(v1, mem)
 		return true
 	}
 	return false
@@ -640,13 +685,13 @@ func rewriteValue_OpLoad(v *ssa.Value) bool {
 		return true
 	}
 	// match: (Load <t> ptr mem)
-	// cond: t.IsDecimal() && t.Size() == 16
+	// cond: t.IsDecimal() && t.Size() == 16 && !config.BigEndian
 	// result: (Decimal128Make (Load <typ.UInt64> ptr mem) (Load <typ.UInt64> (OffPtr <typ.UInt64Ptr> [8] ptr) mem) )
 	for {
 		t := v.Type
 		ptr := v_0
 		mem := v_1
-		if !(t.IsDecimal() && t.Size() == 16) {
+		if !(t.IsDecimal() && t.Size() == 16 && !config.BigEndian) {
 			break
 		}
 		v.Reset(ssaop.OpDecimal128Make)
@@ -658,6 +703,27 @@ func rewriteValue_OpLoad(v *ssa.Value) bool {
 		v2.AddArg(ptr)
 		v1.AddArg2(v2, mem)
 		v.AddArg2(v0, v1)
+		return true
+	}
+	// match: (Load <t> ptr mem)
+	// cond: t.IsDecimal() && t.Size() == 16 && config.BigEndian
+	// result: (Decimal128Make (Load <typ.UInt64> (OffPtr <typ.UInt64Ptr> [8] ptr) mem) (Load <typ.UInt64> ptr mem) )
+	for {
+		t := v.Type
+		ptr := v_0
+		mem := v_1
+		if !(t.IsDecimal() && t.Size() == 16 && config.BigEndian) {
+			break
+		}
+		v.Reset(ssaop.OpDecimal128Make)
+		v0 := b.NewValue0(v.Pos, ssaop.OpLoad, typ.UInt64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpOffPtr, typ.UInt64Ptr)
+		v1.AuxInt = ssa.Int64ToAuxInt(8)
+		v1.AddArg(ptr)
+		v0.AddArg2(v1, mem)
+		v2 := b.NewValue0(v.Pos, ssaop.OpLoad, typ.UInt64)
+		v2.AddArg2(ptr, mem)
+		v.AddArg2(v0, v2)
 		return true
 	}
 	return false
@@ -934,14 +1000,14 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 		return true
 	}
 	// match: (Store {t} dst x mem)
-	// cond: t.IsDecimal() && t.Size() == 16
+	// cond: t.IsDecimal() && t.Size() == 16 && !config.BigEndian
 	// result: (Store {typ.UInt64} (OffPtr <typ.UInt64Ptr> [8] dst) (Decimal128Hi <typ.UInt64> x) (Store {typ.UInt64} dst (Decimal128Lo <typ.UInt64> x) mem))
 	for {
 		t := ssa.AuxToType(v.Aux)
 		dst := v_0
 		x := v_1
 		mem := v_2
-		if !(t.IsDecimal() && t.Size() == 16) {
+		if !(t.IsDecimal() && t.Size() == 16 && !config.BigEndian) {
 			break
 		}
 		v.Reset(ssaop.OpStore)
@@ -954,6 +1020,32 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 		v2 := b.NewValue0(v.Pos, ssaop.OpStore, types.TypeMem)
 		v2.Aux = ssa.TypeToAux(typ.UInt64)
 		v3 := b.NewValue0(v.Pos, ssaop.OpDecimal128Lo, typ.UInt64)
+		v3.AddArg(x)
+		v2.AddArg3(dst, v3, mem)
+		v.AddArg3(v0, v1, v2)
+		return true
+	}
+	// match: (Store {t} dst x mem)
+	// cond: t.IsDecimal() && t.Size() == 16 && config.BigEndian
+	// result: (Store {typ.UInt64} (OffPtr <typ.UInt64Ptr> [8] dst) (Decimal128Lo <typ.UInt64> x) (Store {typ.UInt64} dst (Decimal128Hi <typ.UInt64> x) mem))
+	for {
+		t := ssa.AuxToType(v.Aux)
+		dst := v_0
+		x := v_1
+		mem := v_2
+		if !(t.IsDecimal() && t.Size() == 16 && config.BigEndian) {
+			break
+		}
+		v.Reset(ssaop.OpStore)
+		v.Aux = ssa.TypeToAux(typ.UInt64)
+		v0 := b.NewValue0(v.Pos, ssaop.OpOffPtr, typ.UInt64Ptr)
+		v0.AuxInt = ssa.Int64ToAuxInt(8)
+		v0.AddArg(dst)
+		v1 := b.NewValue0(v.Pos, ssaop.OpDecimal128Lo, typ.UInt64)
+		v1.AddArg(x)
+		v2 := b.NewValue0(v.Pos, ssaop.OpStore, types.TypeMem)
+		v2.Aux = ssa.TypeToAux(typ.UInt64)
+		v3 := b.NewValue0(v.Pos, ssaop.OpDecimal128Hi, typ.UInt64)
 		v3.AddArg(x)
 		v2.AddArg3(dst, v3, mem)
 		v.AddArg3(v0, v1, v2)
