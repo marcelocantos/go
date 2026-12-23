@@ -525,6 +525,7 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ssaop.OpS390XIEXTR, ssaop.OpS390XCUXTR, ssaop.OpS390XXIHF,
 		ssaop.OpS390XPairMake, ssaop.OpS390XPairWord, ssaop.OpS390XPairLGDR, ssaop.OpS390XPairLDGR,
 		ssaop.OpS390XPairZero, ssaop.OpS390XPairNEGHi, ssaop.OpS390XPairXORHi, ssaop.OpS390XPairLoad,
+		ssaop.OpS390XVXF, ssaop.OpS390XPairXORWord,
 		ssaop.OpS390XPairStoreHi, ssaop.OpS390XPairStoreLo:
 		dfpGenValue(s, v)
 	case ssaop.OpCopy:

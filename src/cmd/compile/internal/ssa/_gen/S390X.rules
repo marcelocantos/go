@@ -384,9 +384,8 @@
 (DPDLogb128 x) => (ADDconst [-6176-1] (ADD <typ.Int64> (EEXTR <typ.Int64> x) (ESXTR <typ.Int64> x)))
 (DPDDecodeBCD128 x) => (CUXTR x)
 // The memory form of a decimal128 differs from its native encoding in
-// the high word, XORed with DPDZero128Hi, whose right half is zero; the
-// sign is in the high word.
-(DPD(Native|Memory)128 x) => (PairXORHi [0x22080000] x)
+// the high word, XORed with DPDZero128Hi; the sign is in the high word.
+(DPD(Native|Memory)128 x) => (PairXORHi x (FMOVDconst <typ.Float64> [math.Float64frombits(0x2208000000000000)]))
 (Neg128D x) => (PairNEGHi x)
 (DecimalBitsToFloat ...) => (LDGR ...)
 (DecimalFloatToBits ...) => (LGDR ...)
@@ -394,11 +393,28 @@
 (DPDNegWord x) => (LGDR (FNEG <typ.Float64> (LDGR <typ.Float64> x)))
 (DPDCopysignWord x y) => (LGDR (CPSDR <typ.Float64> (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
 // The memory form of a DPD decimal is its encoding XORed with the
-// encoding of 0E+0 (DPDZero64, DPDZero128Hi), whose right halves are
-// zero: XOR the left half in a GPR.
+// encoding of 0E+0 (DPDZero64, DPDZero128Hi): XOR in the FPRs a word
+// that comes from or goes to them, with VX and the mask in an FPR (the
+// FPRs are the left halves of vector registers 0-15), as on ppc64le;
+// a word that stays in a GPR takes XIHF there, the right halves of the
+// masks being zero.
+(LDGR (XOR x (MOVDconst [c]))) && (c == 0x2238000000000000 || c == 0x2208000000000000) => (VXF (LDGR <typ.Float64> x) (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c))]))
+(XOR (LGDR x) (MOVDconst [c])) && (c == 0x2238000000000000 || c == 0x2208000000000000) => (LGDR (VXF <typ.Float64> x (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c))])))
+(LDGR (XIHF [c] x)) && (c == 0x22380000 || c == 0x22080000) => (VXF (LDGR <typ.Float64> x) (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c)<<32)]))
+(XIHF [c] (LGDR x)) && (c == 0x22380000 || c == 0x22080000) => (LGDR (VXF <typ.Float64> x (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c)<<32)])))
 (XOR x (MOVDconst [c])) && (c == 0x2238000000000000 || c == 0x2208000000000000) => (XIHF [c>>32] x)
-// A word on its way into a pair takes the XOR in the GPR it comes from.
-(PairXORHi [c] (PairMake (LDGR hi) lo)) => (PairMake (LDGR <typ.Float64> (XIHF <typ.UInt64> [c] hi)) lo)
+// A decimal word read from memory into an FPR is loaded there.
+(VXF (LDGR x:(MOVDload [off] {sym} ptr mem)) (FMOVDconst [c])) && x.Uses == 1 && ssa.Clobber(x) => @x.Block (VXF (FMOVDload <typ.Float64> [off] {sym} ptr mem) (FMOVDconst <typ.Float64> [c]))
+(PairMake <t> (LDGR x:(MOVDload [off0] {sym0} ptr0 mem0)) (LDGR y:(MOVDload [off1] {sym1} ptr1 mem1))) && x.Uses == 1 && y.Uses == 1 && x.Block == y.Block && ssa.Clobber(x, y) => @x.Block (PairMake <t> (FMOVDload <typ.Float64> [off0] {sym0} ptr0 mem0) (FMOVDload <typ.Float64> [off1] {sym1} ptr1 mem1))
+(PairMake <t> (LDGR x:(MOVDload [off] {sym} ptr mem)) lo) && x.Uses == 1 && x.Block == v.Block && ssa.Clobber(x) => (PairMake <t> (FMOVDload <typ.Float64> [off] {sym} ptr mem) lo)
+(PairMake <t> hi (LDGR x:(MOVDload [off] {sym} ptr mem))) && x.Uses == 1 && x.Block == v.Block && ssa.Clobber(x) => (PairMake <t> hi (FMOVDload <typ.Float64> [off] {sym} ptr mem))
+// The memory-form XOR of a decimal128: only the high word changes. The
+// high word XORed first and the pair made after: the pair is then made
+// of its words as they come, a pair load for two loads, the pair x
+// itself for its own two words.
+(PairMake <t> (VXF hi m) lo) => (PairXORHi (PairMake <t> hi lo) m)
+(PairMake <t> (PairXORWord [0] x m) lo) => (PairXORHi (PairMake <t> (PairWord <typ.Float64> [0] x) lo) m)
+(VXF (PairWord [i] x) m) => (PairXORWord [i] x m)
 // A decimal128 is one value in a pair register Pn = Fn:Fn+2
 // (types.Decimal128Whole): high word in Fn, low word in Fn+2. Its words
 // move to and from other registers, and the moves cancel between two of
@@ -411,7 +427,8 @@
 (PairWord [0] (PairMake hi _)) => hi
 (PairWord [1] (PairMake _ lo)) => lo
 (PairWord (PairZero)) => (FMOVDconst [0])
-(PairWord [1] (PairXORHi x)) => (PairWord [1] x)
+(PairWord [1] (PairXORHi x _)) => (PairWord [1] x)
+(PairWord [0] (PairXORHi x m)) => (PairXORWord [0] x m)
 (PairMake (FMOVDconst [0]) (FMOVDconst [0])) => (PairZero)
 (PairMake (LDGR (MOVDconst [0])) (LDGR (MOVDconst [0]))) => (PairZero)
 (PairMake (PairWord [0] x) (PairWord [1] x)) => x
@@ -428,6 +445,10 @@
 (Store {t} ptr (Decimal128Lo x) mem) => (FMOVDstore ptr (PairWord <typ.Float64> [1] x) mem)
 (Store {t} ptr (LGDR y:(PairWord x)) mem) && t.Size() == 8 => (FMOVDstore ptr y mem)
 (MOVDstore [off] {sym} ptr (LGDR y:(PairWord x)) mem) => (FMOVDstore [off] {sym} ptr y mem)
+(Store {t} ptr (LGDR y:(VXF _ _)) mem) && t.Size() == 8 => (FMOVDstore ptr y mem)
+(MOVDstore [off] {sym} ptr (LGDR y:(VXF _ _)) mem) => (FMOVDstore [off] {sym} ptr y mem)
+(Store {t} ptr (LGDR y:(PairXORWord _ _)) mem) && t.Size() == 8 => (FMOVDstore ptr y mem)
+(MOVDstore [off] {sym} ptr (LGDR y:(PairXORWord _ _)) mem) => (FMOVDstore [off] {sym} ptr y mem)
 // The two word loads of a decimal128 are one pair load, in the loads'
 // block, where their memory is current.
 (PairMake hi:(FMOVDload [off0] {sym} ptr mem) lo:(FMOVDload [off1] {sym} ptr mem)) && int64(off1) == int64(off0)+8 && hi.Block == lo.Block && hi.Uses == 1 && lo.Uses == 1 && ssa.Clobber(hi, lo) => @hi.Block (PairLoad <v.Type> [off0] {sym} ptr mem)

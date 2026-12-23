@@ -470,6 +470,9 @@ func init() {
 		{name: "CUXTR", argLength: 1, reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{r2, r3}}, asm: "CUXTR", typ: "(UInt64,UInt64)"}, // the rightmost 32 digits of arg0 in unsigned packed decimal, (high, low) in the pair R2:R3
 
 		{name: "XIHF", argLength: 1, reg: gp11, asm: "XIHF", aux: "Int64", resultInArg0: true, clobberFlags: true}, // arg0 ^ auxint<<32: XOR the leftmost word with auxint, a uint32
+		// The bits of arg0 ^ arg1, the left doublewords of their vector
+		// registers, in which the FPRs are (the decimals' memory-form mask).
+		{name: "VXF", argLength: 2, reg: fp21, asm: "VX", typ: "Float64", commutative: true, earlyOk: true},
 
 		// A decimal128 in a pair register and its words.
 		{name: "PairMake", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{pairReg}}, earlyOk: true},                                           // decimal128 from its high word (arg0) and low word (arg1)
@@ -478,7 +481,8 @@ func init() {
 		{name: "PairLDGR", argLength: 2, reg: regInfo{inputs: []regMask{gp, gp}, outputs: []regMask{pairReg}}, earlyOk: true},                                           // decimal128 from GPR words, high (arg0) and low (arg1)
 		{name: "PairZero", argLength: 0, reg: regInfo{outputs: []regMask{pairReg}}, rematerializeable: true, earlyOk: true},                                             // decimal128 with all zero bits
 		{name: "PairNEGHi", argLength: 1, reg: dfpPP, resultInArg0: true, earlyOk: true},                                                                                // arg0 with the sign of its high word flipped (LCDFR)
-		{name: "PairXORHi", argLength: 1, aux: "Int64", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{pairReg}}, resultInArg0: true, clobberFlags: true},  // arg0 with the leftmost word of its high word XORed with auxint, a uint32 (LGDR, XIHF, LDGR through REGTMP)
+		{name: "PairXORHi", argLength: 2, reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{pairReg}}, resultInArg0: true, earlyOk: true},                 // arg0 with its high word XORed with arg1, the memory-form mask (VX)
+		{name: "PairXORWord", argLength: 2, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg, fp}, outputs: []regMask{fp}}, typ: "Float64", earlyOk: true},           // word of arg0 (auxint as PairWord) XORed with arg1 (VX)
 		{name: "PairLoad", argLength: 2, reg: regInfo{inputs: []regMask{ptrspsb}, outputs: []regMask{pairReg}}, aux: "SymOff", faultOnNilArg0: true, symEffect: "Read"}, // decimal128 from arg0+auxint+aux, the high word first
 		{name: "PairStoreHi", argLength: 3, reg: regInfo{inputs: []regMask{ptrspsb, pairReg}}, aux: "SymOff", typ: "Mem", faultOnNilArg0: true, symEffect: "Write"},     // store the high word (Fn) of arg1 to arg0+auxint+aux
 		{name: "PairStoreLo", argLength: 3, reg: regInfo{inputs: []regMask{ptrspsb, pairReg}}, aux: "SymOff", typ: "Mem", faultOnNilArg0: true, symEffect: "Write"},     // store the low word (Fn+2) of arg1 to arg0+auxint+aux

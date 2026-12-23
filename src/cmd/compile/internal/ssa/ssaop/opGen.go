@@ -6514,6 +6514,7 @@ const (
 	OpS390XIEXTR
 	OpS390XCUXTR
 	OpS390XXIHF
+	OpS390XVXF
 	OpS390XPairMake
 	OpS390XPairWord
 	OpS390XPairLGDR
@@ -6521,6 +6522,7 @@ const (
 	OpS390XPairZero
 	OpS390XPairNEGHi
 	OpS390XPairXORHi
+	OpS390XPairXORWord
 	OpS390XPairLoad
 	OpS390XPairStoreHi
 	OpS390XPairStoreLo
@@ -107996,6 +107998,22 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:        "VXF",
+		ArgLen:      2,
+		Commutative: true,
+		EarlyOk:     true,
+		asm:         s390x.AVX,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 4294901760, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
+				{1, RegMask{V1: 4294901760, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 4294901760, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
+			},
+		},
+	},
+	{
 		Name:    "PairMake",
 		ArgLen:  2,
 		EarlyOk: true,
@@ -108078,16 +108096,31 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:         "PairXORHi",
-		AuxType:      AuxTypeInt64,
-		ArgLen:       1,
+		ArgLen:       2,
 		ResultInArg0: true,
-		ClobberFlags: true,
+		EarlyOk:      true,
 		Reg: RegInfo{
 			Inputs: []InputInfo{
 				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+				{1, RegMask{V1: 4294901760, V2: 0}},    // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
 			},
 			Outputs: []OutputInfo{
 				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+			},
+		},
+	},
+	{
+		Name:    "PairXORWord",
+		AuxType: AuxTypeInt8,
+		ArgLen:  2,
+		EarlyOk: true,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+				{1, RegMask{V1: 4294901760, V2: 0}},    // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 4294901760, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
 			},
 		},
 	},

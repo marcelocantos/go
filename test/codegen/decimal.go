@@ -9,13 +9,16 @@ package codegen
 
 import "math/decimal"
 
-// On linux/ppc64le the decimal operators are POWER's decimal
+// On linux/ppc64le and linux/s390x the decimal operators are the decimal
 // floating-point instructions, not runtime calls (see
 // cmd/compile/internal/ssagen/dpd.go). BID targets use integer fast paths
 // where proved exact, with runtime calls into the kernel for general cases.
+// On linux/s390x a decimal changes between its memory form and the native
+// encoding in its FPR, by VX with the mask in an FPR: never through a GPR.
 
 func Add64(x, y decimal64) decimal64 {
 	// ppc64le:"DADD" -"CALL"
+	// s390x:"ADTRA" "VX" -"LGDR" -"LDGR" -"XIHF" -"CALL"
 	// amd64:"CALL internal/bid.addSlow64" -"CALL runtime.dadd64"
 	// arm64:"CALL internal/bid.addSlow64" -"CALL runtime.dadd64"
 	return x + y
@@ -23,7 +26,16 @@ func Add64(x, y decimal64) decimal64 {
 
 func MulAdd64(x, y, z decimal64) decimal64 {
 	// ppc64le:"DMUL" "DADD" -"CALL"
+	// s390x:"MDTRA" "ADTRA" -"LGDR" -"LDGR" -"XIHF" -"CALL"
 	return x*y + z
+}
+
+// A decimal64 read from memory is loaded straight into an FPR and stored
+// from one.
+func AddPtr64(p, q, r *decimal64) {
+	// ppc64le:"DADD" "FMOVD [(]R[0-9]+[)], F[0-9]+" "FMOVD F[0-9]+, [(]R[0-9]+[)]" -"MTVSRD" -"MFVSRD" -"CALL"
+	// s390x:"ADTRA" "FMOVD [(]R[0-9]+[)], F[0-9]+" "FMOVD F[0-9]+, [(]R[0-9]+[)]" -"LGDR" -"LDGR" -"XIHF" -"CALL"
+	*r = *p + *q
 }
 
 func Sub64(x, y decimal64) decimal64 {
@@ -499,6 +511,7 @@ func Sum128(a []decimal128) decimal128 {
 	var s decimal128
 	for i := range a {
 		// ppc64le:"DADDQ" "XXLXOR VS([0-9]*[02468]), VS[0-9]+, VS[0-9]+" -"XXLXOR VS([0-9]*[13579]), VS[0-9]+, VS[0-9]+" "FMOVD [(]R[0-9]+[)], F[0-9]*[13579]" "FMOVD 8[(]R[0-9]+[)], F[0-9]*[02468]" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
+		// s390x:"AXTRA" "VX" "FMOVD [(]R[0-9]+[)], F[0-9]+" "FMOVD 8[(]R[0-9]+[)], F[0-9]+" -"FMOVD F[0-9]+, F[0-9]+" -"LXR" -"LGDR" -"LDGR" -"XIHF" -"CALL [^r]"
 		s += a[i]
 	}
 	return s
@@ -510,6 +523,7 @@ func Sum128(a []decimal128) decimal128 {
 // one's operand in place.
 func Chain128(p *[5]decimal128) decimal128 {
 	// ppc64le:"DADDQ" "DMULQ" "DDIVQ" "DSUBQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL"
+	// s390x:"AXTRA" "MXTRA" "DXTRA" "SXTRA" "VX" -"FMOVD F[0-9]+, F[0-9]+" -"LGDR" -"LDGR" -"XIHF" -"CALL"
 	r := (p[0]+p[1])*p[2]/p[3] - p[4]
 	return r
 }
@@ -521,6 +535,7 @@ func MulAdd128(a []decimal128, pm *decimal128) decimal128 {
 	m := *pm
 	for i := range a {
 		// ppc64le:"DMULQ" "DADDQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"CALL"
+		// s390x:"MXTRA" "AXTRA" -"FMOVD F[0-9]+, F[0-9]+" -"LGDR" -"LDGR" -"XIHF" -"CALL"
 		s = s*m + a[i]
 	}
 	return s
@@ -587,6 +602,6 @@ func id128(x decimal128) decimal128 { return x }
 // linux/s390x), with no moves around it.
 func Call128(p *decimal128) decimal128 {
 	// ppc64le:"CALL command-line-arguments.id128" "DMULQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
-	// s390x:"CALL command-line-arguments.id128" "MXTRA [$]8, F1, F0, F0" -"FMOVD F[0-9]+, F[0-9]+" -"LXR"
+	// s390x:"CALL command-line-arguments.id128" "MXTRA [$]8, F[0-9]+, F0, F0" -"FMOVD F[0-9]+, F[0-9]+" -"LXR"
 	return id128(*p) * *p
 }

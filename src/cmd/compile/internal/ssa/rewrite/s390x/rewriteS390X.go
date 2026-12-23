@@ -840,8 +840,6 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpS390XPairMake(v)
 	case ssaop.OpS390XPairWord:
 		return rewriteValue_OpS390XPairWord(v)
-	case ssaop.OpS390XPairXORHi:
-		return rewriteValue_OpS390XPairXORHi(v)
 	case ssaop.OpS390XRISBGZ:
 		return rewriteValue_OpS390XRISBGZ(v)
 	case ssaop.OpS390XRLL:
@@ -896,6 +894,10 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpS390XSumBytes4(v)
 	case ssaop.OpS390XSumBytes8:
 		return rewriteValue_OpS390XSumBytes8(v)
+	case ssaop.OpS390XVXF:
+		return rewriteValue_OpS390XVXF(v)
+	case ssaop.OpS390XXIHF:
+		return rewriteValue_OpS390XXIHF(v)
 	case ssaop.OpS390XXOR:
 		return rewriteValue_OpS390XXOR(v)
 	case ssaop.OpS390XXORW:
@@ -2069,13 +2071,16 @@ func rewriteValue_OpDPDLogb128(v *ssa.Value) bool {
 }
 func rewriteValue_OpDPDMemory128(v *ssa.Value) bool {
 	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
 	// match: (DPDMemory128 x)
-	// result: (PairXORHi [0x22080000] x)
+	// result: (PairXORHi x (FMOVDconst <typ.Float64> [math.Float64frombits(0x2208000000000000)]))
 	for {
 		x := v_0
 		v.Reset(ssaop.OpS390XPairXORHi)
-		v.AuxInt = ssa.Int64ToAuxInt(0x22080000)
-		v.AddArg(x)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+		v0.AuxInt = ssa.Float64ToAuxInt(math.Float64frombits(0x2208000000000000))
+		v.AddArg2(x, v0)
 		return true
 	}
 }
@@ -2133,13 +2138,16 @@ func rewriteValue_OpDPDNarrow(v *ssa.Value) bool {
 }
 func rewriteValue_OpDPDNative128(v *ssa.Value) bool {
 	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
 	// match: (DPDNative128 x)
-	// result: (PairXORHi [0x22080000] x)
+	// result: (PairXORHi x (FMOVDconst <typ.Float64> [math.Float64frombits(0x2208000000000000)]))
 	for {
 		x := v_0
 		v.Reset(ssaop.OpS390XPairXORHi)
-		v.AuxInt = ssa.Int64ToAuxInt(0x22080000)
-		v.AddArg(x)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+		v0.AuxInt = ssa.Float64ToAuxInt(math.Float64frombits(0x2208000000000000))
+		v.AddArg2(x, v0)
 		return true
 	}
 }
@@ -8680,6 +8688,56 @@ func rewriteValue_OpS390XFNEGS(v *ssa.Value) bool {
 func rewriteValue_OpS390XLDGR(v *ssa.Value) bool {
 	v_0 := v.Args[0]
 	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (LDGR (XOR x (MOVDconst [c])))
+	// cond: (c == 0x2238000000000000 || c == 0x2208000000000000)
+	// result: (VXF (LDGR <typ.Float64> x) (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c))]))
+	for {
+		if v_0.Op != ssaop.OpS390XXOR {
+			break
+		}
+		_ = v_0.Args[1]
+		v_0_0 := v_0.Args[0]
+		v_0_1 := v_0.Args[1]
+		for _i0 := 0; _i0 <= 1; _i0, v_0_0, v_0_1 = _i0+1, v_0_1, v_0_0 {
+			x := v_0_0
+			if v_0_1.Op != ssaop.OpS390XMOVDconst {
+				continue
+			}
+			c := ssa.AuxIntToInt64(v_0_1.AuxInt)
+			if !(c == 0x2238000000000000 || c == 0x2208000000000000) {
+				continue
+			}
+			v.Reset(ssaop.OpS390XVXF)
+			v0 := b.NewValue0(v.Pos, ssaop.OpS390XLDGR, typ.Float64)
+			v0.AddArg(x)
+			v1 := b.NewValue0(v.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+			v1.AuxInt = ssa.Float64ToAuxInt(math.Float64frombits(uint64(c)))
+			v.AddArg2(v0, v1)
+			return true
+		}
+		break
+	}
+	// match: (LDGR (XIHF [c] x))
+	// cond: (c == 0x22380000 || c == 0x22080000)
+	// result: (VXF (LDGR <typ.Float64> x) (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c)<<32)]))
+	for {
+		if v_0.Op != ssaop.OpS390XXIHF {
+			break
+		}
+		c := ssa.AuxIntToInt64(v_0.AuxInt)
+		x := v_0.Args[0]
+		if !(c == 0x22380000 || c == 0x22080000) {
+			break
+		}
+		v.Reset(ssaop.OpS390XVXF)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XLDGR, typ.Float64)
+		v0.AddArg(x)
+		v1 := b.NewValue0(v.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+		v1.AuxInt = ssa.Float64ToAuxInt(math.Float64frombits(uint64(c) << 32))
+		v.AddArg2(v0, v1)
+		return true
+	}
 	// match: (LDGR <t> (RISBGZ x {r}))
 	// cond: r == s390x.NewRotateParams(1, 63, 0)
 	// result: (LPDFR (LDGR <t> x))
@@ -10102,6 +10160,46 @@ func rewriteValue_OpS390XMOVDstore(v *ssa.Value) bool {
 		}
 		y := v_1.Args[0]
 		if y.Op != ssaop.OpS390XPairWord {
+			break
+		}
+		mem := v_2
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AuxInt = ssa.Int32ToAuxInt(off)
+		v.Aux = ssa.SymToAux(sym)
+		v.AddArg3(ptr, y, mem)
+		return true
+	}
+	// match: (MOVDstore [off] {sym} ptr (LGDR y:(VXF _ _)) mem)
+	// result: (FMOVDstore [off] {sym} ptr y mem)
+	for {
+		off := ssa.AuxIntToInt32(v.AuxInt)
+		sym := ssa.AuxToSym(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XVXF {
+			break
+		}
+		mem := v_2
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AuxInt = ssa.Int32ToAuxInt(off)
+		v.Aux = ssa.SymToAux(sym)
+		v.AddArg3(ptr, y, mem)
+		return true
+	}
+	// match: (MOVDstore [off] {sym} ptr (LGDR y:(PairXORWord _ _)) mem)
+	// result: (FMOVDstore [off] {sym} ptr y mem)
+	for {
+		off := ssa.AuxIntToInt32(v.AuxInt)
+		sym := ssa.AuxToSym(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XPairXORWord {
 			break
 		}
 		mem := v_2
@@ -12846,6 +12944,144 @@ func rewriteValue_OpS390XPairMake(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
 	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (PairMake <t> (LDGR x:(MOVDload [off0] {sym0} ptr0 mem0)) (LDGR y:(MOVDload [off1] {sym1} ptr1 mem1)))
+	// cond: x.Uses == 1 && y.Uses == 1 && x.Block == y.Block && ssa.Clobber(x, y)
+	// result: @x.Block (PairMake <t> (FMOVDload <typ.Float64> [off0] {sym0} ptr0 mem0) (FMOVDload <typ.Float64> [off1] {sym1} ptr1 mem1))
+	for {
+		t := v.Type
+		if v_0.Op != ssaop.OpS390XLDGR {
+			break
+		}
+		x := v_0.Args[0]
+		if x.Op != ssaop.OpS390XMOVDload {
+			break
+		}
+		off0 := ssa.AuxIntToInt32(x.AuxInt)
+		sym0 := ssa.AuxToSym(x.Aux)
+		mem0 := x.Args[1]
+		ptr0 := x.Args[0]
+		if v_1.Op != ssaop.OpS390XLDGR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XMOVDload {
+			break
+		}
+		off1 := ssa.AuxIntToInt32(y.AuxInt)
+		sym1 := ssa.AuxToSym(y.Aux)
+		mem1 := y.Args[1]
+		ptr1 := y.Args[0]
+		if !(x.Uses == 1 && y.Uses == 1 && x.Block == y.Block && ssa.Clobber(x, y)) {
+			break
+		}
+		b = x.Block
+		v0 := b.NewValue0(y.Pos, ssaop.OpS390XPairMake, t)
+		v.CopyOf(v0)
+		v1 := b.NewValue0(y.Pos, ssaop.OpS390XFMOVDload, typ.Float64)
+		v1.AuxInt = ssa.Int32ToAuxInt(off0)
+		v1.Aux = ssa.SymToAux(sym0)
+		v1.AddArg2(ptr0, mem0)
+		v2 := b.NewValue0(y.Pos, ssaop.OpS390XFMOVDload, typ.Float64)
+		v2.AuxInt = ssa.Int32ToAuxInt(off1)
+		v2.Aux = ssa.SymToAux(sym1)
+		v2.AddArg2(ptr1, mem1)
+		v0.AddArg2(v1, v2)
+		return true
+	}
+	// match: (PairMake <t> (LDGR x:(MOVDload [off] {sym} ptr mem)) lo)
+	// cond: x.Uses == 1 && x.Block == v.Block && ssa.Clobber(x)
+	// result: (PairMake <t> (FMOVDload <typ.Float64> [off] {sym} ptr mem) lo)
+	for {
+		t := v.Type
+		if v_0.Op != ssaop.OpS390XLDGR {
+			break
+		}
+		x := v_0.Args[0]
+		if x.Op != ssaop.OpS390XMOVDload {
+			break
+		}
+		off := ssa.AuxIntToInt32(x.AuxInt)
+		sym := ssa.AuxToSym(x.Aux)
+		mem := x.Args[1]
+		ptr := x.Args[0]
+		lo := v_1
+		if !(x.Uses == 1 && x.Block == v.Block && ssa.Clobber(x)) {
+			break
+		}
+		v.Reset(ssaop.OpS390XPairMake)
+		v.Type = t
+		v0 := b.NewValue0(x.Pos, ssaop.OpS390XFMOVDload, typ.Float64)
+		v0.AuxInt = ssa.Int32ToAuxInt(off)
+		v0.Aux = ssa.SymToAux(sym)
+		v0.AddArg2(ptr, mem)
+		v.AddArg2(v0, lo)
+		return true
+	}
+	// match: (PairMake <t> hi (LDGR x:(MOVDload [off] {sym} ptr mem)))
+	// cond: x.Uses == 1 && x.Block == v.Block && ssa.Clobber(x)
+	// result: (PairMake <t> hi (FMOVDload <typ.Float64> [off] {sym} ptr mem))
+	for {
+		t := v.Type
+		hi := v_0
+		if v_1.Op != ssaop.OpS390XLDGR {
+			break
+		}
+		x := v_1.Args[0]
+		if x.Op != ssaop.OpS390XMOVDload {
+			break
+		}
+		off := ssa.AuxIntToInt32(x.AuxInt)
+		sym := ssa.AuxToSym(x.Aux)
+		mem := x.Args[1]
+		ptr := x.Args[0]
+		if !(x.Uses == 1 && x.Block == v.Block && ssa.Clobber(x)) {
+			break
+		}
+		v.Reset(ssaop.OpS390XPairMake)
+		v.Type = t
+		v0 := b.NewValue0(x.Pos, ssaop.OpS390XFMOVDload, typ.Float64)
+		v0.AuxInt = ssa.Int32ToAuxInt(off)
+		v0.Aux = ssa.SymToAux(sym)
+		v0.AddArg2(ptr, mem)
+		v.AddArg2(hi, v0)
+		return true
+	}
+	// match: (PairMake <t> (VXF hi m) lo)
+	// result: (PairXORHi (PairMake <t> hi lo) m)
+	for {
+		t := v.Type
+		if v_0.Op != ssaop.OpS390XVXF {
+			break
+		}
+		m := v_0.Args[1]
+		hi := v_0.Args[0]
+		lo := v_1
+		v.Reset(ssaop.OpS390XPairXORHi)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XPairMake, t)
+		v0.AddArg2(hi, lo)
+		v.AddArg2(v0, m)
+		return true
+	}
+	// match: (PairMake <t> (PairXORWord [0] x m) lo)
+	// result: (PairXORHi (PairMake <t> (PairWord <typ.Float64> [0] x) lo) m)
+	for {
+		t := v.Type
+		if v_0.Op != ssaop.OpS390XPairXORWord || ssa.AuxIntToInt8(v_0.AuxInt) != 0 {
+			break
+		}
+		m := v_0.Args[1]
+		x := v_0.Args[0]
+		lo := v_1
+		v.Reset(ssaop.OpS390XPairXORHi)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XPairMake, t)
+		v1 := b.NewValue0(v.Pos, ssaop.OpS390XPairWord, typ.Float64)
+		v1.AuxInt = ssa.Int8ToAuxInt(0)
+		v1.AddArg(x)
+		v0.AddArg2(v1, lo)
+		v.AddArg2(v0, m)
+		return true
+	}
 	// match: (PairMake (FMOVDconst [0]) (FMOVDconst [0]))
 	// result: (PairZero)
 	for {
@@ -12951,7 +13187,7 @@ func rewriteValue_OpS390XPairWord(v *ssa.Value) bool {
 		v.AuxInt = ssa.Float64ToAuxInt(0)
 		return true
 	}
-	// match: (PairWord [1] (PairXORHi x))
+	// match: (PairWord [1] (PairXORHi x _))
 	// result: (PairWord [1] x)
 	for {
 		if ssa.AuxIntToInt8(v.AuxInt) != 1 || v_0.Op != ssaop.OpS390XPairXORHi {
@@ -12963,32 +13199,17 @@ func rewriteValue_OpS390XPairWord(v *ssa.Value) bool {
 		v.AddArg(x)
 		return true
 	}
-	return false
-}
-func rewriteValue_OpS390XPairXORHi(v *ssa.Value) bool {
-	v_0 := v.Args[0]
-	b := v.Block
-	typ := &b.Func.Config.Types
-	// match: (PairXORHi [c] (PairMake (LDGR hi) lo))
-	// result: (PairMake (LDGR <typ.Float64> (XIHF <typ.UInt64> [c] hi)) lo)
+	// match: (PairWord [0] (PairXORHi x m))
+	// result: (PairXORWord [0] x m)
 	for {
-		c := ssa.AuxIntToInt64(v.AuxInt)
-		if v_0.Op != ssaop.OpS390XPairMake {
+		if ssa.AuxIntToInt8(v.AuxInt) != 0 || v_0.Op != ssaop.OpS390XPairXORHi {
 			break
 		}
-		lo := v_0.Args[1]
-		v_0_0 := v_0.Args[0]
-		if v_0_0.Op != ssaop.OpS390XLDGR {
-			break
-		}
-		hi := v_0_0.Args[0]
-		v.Reset(ssaop.OpS390XPairMake)
-		v0 := b.NewValue0(v.Pos, ssaop.OpS390XLDGR, typ.Float64)
-		v1 := b.NewValue0(v.Pos, ssaop.OpS390XXIHF, typ.UInt64)
-		v1.AuxInt = ssa.Int64ToAuxInt(c)
-		v1.AddArg(hi)
-		v0.AddArg(v1)
-		v.AddArg2(v0, lo)
+		m := v_0.Args[1]
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpS390XPairXORWord)
+		v.AuxInt = ssa.Int8ToAuxInt(0)
+		v.AddArg2(x, m)
 		return true
 	}
 	return false
@@ -14998,9 +15219,124 @@ func rewriteValue_OpS390XSumBytes8(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpS390XVXF(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (VXF (LDGR x:(MOVDload [off] {sym} ptr mem)) (FMOVDconst [c]))
+	// cond: x.Uses == 1 && ssa.Clobber(x)
+	// result: @x.Block (VXF (FMOVDload <typ.Float64> [off] {sym} ptr mem) (FMOVDconst <typ.Float64> [c]))
+	for {
+		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
+			if v_0.Op != ssaop.OpS390XLDGR {
+				continue
+			}
+			x := v_0.Args[0]
+			if x.Op != ssaop.OpS390XMOVDload {
+				continue
+			}
+			off := ssa.AuxIntToInt32(x.AuxInt)
+			sym := ssa.AuxToSym(x.Aux)
+			mem := x.Args[1]
+			ptr := x.Args[0]
+			if v_1.Op != ssaop.OpS390XFMOVDconst {
+				continue
+			}
+			c := ssa.AuxIntToFloat64(v_1.AuxInt)
+			if !(x.Uses == 1 && ssa.Clobber(x)) {
+				continue
+			}
+			b = x.Block
+			v0 := b.NewValue0(x.Pos, ssaop.OpS390XVXF, typ.Float64)
+			v.CopyOf(v0)
+			v1 := b.NewValue0(x.Pos, ssaop.OpS390XFMOVDload, typ.Float64)
+			v1.AuxInt = ssa.Int32ToAuxInt(off)
+			v1.Aux = ssa.SymToAux(sym)
+			v1.AddArg2(ptr, mem)
+			v2 := b.NewValue0(x.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+			v2.AuxInt = ssa.Float64ToAuxInt(c)
+			v0.AddArg2(v1, v2)
+			return true
+		}
+		break
+	}
+	// match: (VXF (PairWord [i] x) m)
+	// result: (PairXORWord [i] x m)
+	for {
+		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
+			if v_0.Op != ssaop.OpS390XPairWord {
+				continue
+			}
+			i := ssa.AuxIntToInt8(v_0.AuxInt)
+			x := v_0.Args[0]
+			m := v_1
+			v.Reset(ssaop.OpS390XPairXORWord)
+			v.AuxInt = ssa.Int8ToAuxInt(i)
+			v.AddArg2(x, m)
+			return true
+		}
+		break
+	}
+	return false
+}
+func rewriteValue_OpS390XXIHF(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (XIHF [c] (LGDR x))
+	// cond: (c == 0x22380000 || c == 0x22080000)
+	// result: (LGDR (VXF <typ.Float64> x (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c)<<32)])))
+	for {
+		c := ssa.AuxIntToInt64(v.AuxInt)
+		if v_0.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		x := v_0.Args[0]
+		if !(c == 0x22380000 || c == 0x22080000) {
+			break
+		}
+		v.Reset(ssaop.OpS390XLGDR)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XVXF, typ.Float64)
+		v1 := b.NewValue0(v.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+		v1.AuxInt = ssa.Float64ToAuxInt(math.Float64frombits(uint64(c) << 32))
+		v0.AddArg2(x, v1)
+		v.AddArg(v0)
+		return true
+	}
+	return false
+}
 func rewriteValue_OpS390XXOR(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (XOR (LGDR x) (MOVDconst [c]))
+	// cond: (c == 0x2238000000000000 || c == 0x2208000000000000)
+	// result: (LGDR (VXF <typ.Float64> x (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c))])))
+	for {
+		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
+			if v_0.Op != ssaop.OpS390XLGDR {
+				continue
+			}
+			x := v_0.Args[0]
+			if v_1.Op != ssaop.OpS390XMOVDconst {
+				continue
+			}
+			c := ssa.AuxIntToInt64(v_1.AuxInt)
+			if !(c == 0x2238000000000000 || c == 0x2208000000000000) {
+				continue
+			}
+			v.Reset(ssaop.OpS390XLGDR)
+			v0 := b.NewValue0(v.Pos, ssaop.OpS390XVXF, typ.Float64)
+			v1 := b.NewValue0(v.Pos, ssaop.OpS390XFMOVDconst, typ.Float64)
+			v1.AuxInt = ssa.Float64ToAuxInt(math.Float64frombits(uint64(c)))
+			v0.AddArg2(x, v1)
+			v.AddArg(v0)
+			return true
+		}
+		break
+	}
 	// match: (XOR x (MOVDconst [c]))
 	// cond: (c == 0x2238000000000000 || c == 0x2208000000000000)
 	// result: (XIHF [c>>32] x)
@@ -15869,6 +16205,48 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 		}
 		y := v_1.Args[0]
 		if y.Op != ssaop.OpS390XPairWord {
+			break
+		}
+		mem := v_2
+		if !(t.Size() == 8) {
+			break
+		}
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AddArg3(ptr, y, mem)
+		return true
+	}
+	// match: (Store {t} ptr (LGDR y:(VXF _ _)) mem)
+	// cond: t.Size() == 8
+	// result: (FMOVDstore ptr y mem)
+	for {
+		t := ssa.AuxToType(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XVXF {
+			break
+		}
+		mem := v_2
+		if !(t.Size() == 8) {
+			break
+		}
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AddArg3(ptr, y, mem)
+		return true
+	}
+	// match: (Store {t} ptr (LGDR y:(PairXORWord _ _)) mem)
+	// cond: t.Size() == 8
+	// result: (FMOVDstore ptr y mem)
+	for {
+		t := ssa.AuxToType(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XPairXORWord {
 			break
 		}
 		mem := v_2

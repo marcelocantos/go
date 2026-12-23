@@ -47,6 +47,17 @@ func fmovd(s *ssagen.State, from, to int16) {
 	}
 }
 
+// vx emits VX to XOR the FPRs a and b into the FPR to. An FPR is the
+// left doubleword of the vector register of its number; the right
+// doublewords take part too, and nothing reads them.
+func vx(s *ssagen.State, a, b, to int16) {
+	v := func(r int16) int16 { return r - s390x.REG_F0 + s390x.REG_V0 }
+	p := s.Prog(s390x.AVX)
+	p.From = reg(v(b))
+	p.Reg = v(a)
+	p.To = reg(v(to))
+}
+
 // decimal128Spill emits the spill (store) or restore of a decimal128 in
 // the pair high:low to or from the stack slot of slot: the high word at
 // +0 and the low word at +8, the decimal128's big-endian memory layout.
@@ -215,14 +226,19 @@ func dfpGenValue(s *ssagen.State, v *ssa.Value) {
 		oh, ol := v.PairRegs()
 		opregreg(s, s390x.AFNEG, oh, ih) // LCDFR: the sign bit alone
 		fmovd(s, il, ol)
+	case ssaop.OpS390XVXF:
+		vx(s, v.Args[0].Reg(), v.Args[1].Reg(), v.Reg())
+	case ssaop.OpS390XPairXORWord:
+		h, l := v.Args[0].PairRegs()
+		src := h
+		if v.AuxInt8() == 1 {
+			src = l
+		}
+		vx(s, src, v.Args[1].Reg(), v.Reg())
 	case ssaop.OpS390XPairXORHi:
 		ih, il := v.Args[0].PairRegs()
 		oh, ol := v.PairRegs()
-		opregreg(s, s390x.ALGDR, s390x.REGTMP, ih)
-		p := s.Prog(s390x.AXIHF)
-		p.From = constant(v.AuxInt)
-		p.To = reg(s390x.REGTMP)
-		opregreg(s, s390x.ALDGR, oh, s390x.REGTMP)
+		vx(s, ih, v.Args[1].Reg(), oh)
 		fmovd(s, il, ol)
 	case ssaop.OpS390XPairLoad:
 		// The memory layout: the high word at +0, the low word at +8.
