@@ -96,10 +96,8 @@ func main() {
 // values gdb should show for them. In the optimized build gdb cannot find
 // some variables, or finds a register that has been reused, as it does for
 // variables of any type, so only the checks marked opt run there. Which of
-// those gdb can still find depends on the target's register allocation:
-// on linux/s390x gdb reports *p and r64 as optimized out, and loses p in
-// the same program with float64 and complex128 in place of the decimals.
-// So in the optimized build a check that gdb reports as optimized out is
+// those gdb can still find depends on the target's register allocation,
+// so in the optimized build a check that gdb reports as optimized out is
 // skipped; any value it does print must still be the right one.
 type decimalGdbCheck struct {
 	expr, want string

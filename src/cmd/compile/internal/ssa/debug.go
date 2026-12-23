@@ -422,10 +422,17 @@ func (state *DebugState) Liveness() []*BlockDebug {
 				for _, v := range b.Values {
 					slots := state.ValueNames[v.ID]
 
-					// Loads and stores inherit the names of their sources.
+					// Loads and stores inherit the names of their sources,
+					// and so do register copies: after regalloc a Copy is a
+					// move of its argument to another register, which
+					// regalloc makes when the argument's register is
+					// needed (a call result in R2 on s390x, which R2's next
+					// use overwrites). Without the name, the variable is
+					// lost when its first register is reused, and so is
+					// the copy's spill.
 					var source *Value
 					switch v.Op {
-					case ssaop.OpStoreReg:
+					case ssaop.OpStoreReg, ssaop.OpCopy:
 						source = v.Args[0]
 					case ssaop.OpLoadReg:
 						switch a := v.Args[0]; a.Op {
