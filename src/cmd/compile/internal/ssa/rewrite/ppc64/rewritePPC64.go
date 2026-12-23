@@ -14362,6 +14362,39 @@ func rewriteValue_OpPPC64XORconst(v *ssa.Value) bool {
 func rewriteValue_OpPPC64XXLXORF(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (XXLXORF (MTVSRD x:(MOVDloadidx ptr idx mem)) (FMOVDconst [c]))
+	// cond: x.Uses == 1 && ssa.Clobber(x)
+	// result: @x.Block (XXLXORF <typ.Float64> (FMOVDloadidx <typ.Float64> ptr idx mem) (FMOVDconst <typ.Float64> [c]))
+	for {
+		if v_0.Op != ssaop.OpPPC64MTVSRD {
+			break
+		}
+		x := v_0.Args[0]
+		if x.Op != ssaop.OpPPC64MOVDloadidx {
+			break
+		}
+		mem := x.Args[2]
+		ptr := x.Args[0]
+		idx := x.Args[1]
+		if v_1.Op != ssaop.OpPPC64FMOVDconst {
+			break
+		}
+		c := ssa.AuxIntToFloat64(v_1.AuxInt)
+		if !(x.Uses == 1 && ssa.Clobber(x)) {
+			break
+		}
+		b = x.Block
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64XXLXORF, typ.Float64)
+		v.CopyOf(v0)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64FMOVDloadidx, typ.Float64)
+		v1.AddArg3(ptr, idx, mem)
+		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64FMOVDconst, typ.Float64)
+		v2.AuxInt = ssa.Float64ToAuxInt(c)
+		v0.AddArg2(v1, v2)
+		return true
+	}
 	// match: (XXLXORF (PairWord [i] x) m)
 	// result: (PairXORWord [i] x m)
 	for {

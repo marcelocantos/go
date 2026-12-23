@@ -387,6 +387,9 @@
 // that comes from or goes to them, with the mask loaded from rodata.
 (MTVSRD (XOR x (MOVDconst [c]))) && (c == 0x2238000000000000 || c == 0x2208000000000000) => (XXLXORF <typ.Float64> (MTVSRD x) (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c))]))
 (XOR (MFVSRD x) (MOVDconst [c])) && (c == 0x2238000000000000 || c == 0x2208000000000000) => (MFVSRD (XXLXORF <typ.Float64> x (FMOVDconst <typ.Float64> [math.Float64frombits(uint64(c))])))
+// A decimal word loaded by index into a GPR for the XOR is loaded into
+// the FPR (MTVSRD of a plain load is FMOVDload below).
+(XXLXORF (MTVSRD x:(MOVDloadidx ptr idx mem)) (FMOVDconst [c])) && x.Uses == 1 && ssa.Clobber(x) => @x.Block (XXLXORF <typ.Float64> (FMOVDloadidx <typ.Float64> ptr idx mem) (FMOVDconst <typ.Float64> [c]))
 (DecimalBitsToFloat ...) => (MTVSRD ...)
 (DecimalFloatToBits ...) => (MFVSRD ...)
 (DPDAbsWord x) => (MFVSRD (FABS <typ.Float64> (MTVSRD x)))

@@ -232,8 +232,31 @@ func decimalPhiNative(f *ssa.Func, v *ssa.Value, uses []phiUse) bool {
 		v.Reset(ssaop.OpXor64)
 		v.AddArg2(p, f.ConstInt64(v.Type, c.mask))
 	}
+	if !c.whole && c.mask == int64(bid.DPDZero64) {
+		decimalPhiFloat(f, p)
+	}
 	if f.Pass.Debug > 0 {
 		f.Warnl(v.Pos, "decimal phi %v kept native as %v", v, p)
 	}
 	return true
+}
+
+// decimalPhiFloat moves the native decimal64 phi p, a uint64, to the
+// floating-point registers, where the decimal instructions take it: p
+// becomes the bits of a float64 phi of its arguments' bits as floats.
+// After lowering, the moves between the register files cancel (LDGR of
+// LGDR, MTVSRD of MFVSRD), between the phi and the instructions that
+// make and use its values, so that the loop variable stays in an FPR.
+func decimalPhiFloat(f *ssa.Func, p *ssa.Value) {
+	pf := p.Block.NewValue0(p.Pos, ssaop.OpPhi, f.Config.Types.Float64)
+	for i, a := range p.Args {
+		if a == p {
+			pf.AddArg(pf)
+			continue
+		}
+		pred := p.Block.Preds[i].Block()
+		pf.AddArg(pred.NewValue1(p.Pos, ssaop.OpDecimalBitsToFloat, f.Config.Types.Float64, a))
+	}
+	p.Reset(ssaop.OpDecimalFloatToBits)
+	p.AddArg(pf)
 }

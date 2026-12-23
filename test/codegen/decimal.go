@@ -517,6 +517,19 @@ func Sum128(a []decimal128) decimal128 {
 	return s
 }
 
+// A decimal64 running sum stays in an FPR in the native encoding: no
+// move of the sum between the register files and no change of its form
+// in the loop. Each element is loaded straight into an FPR, by index.
+func Sum64(a []decimal64) decimal64 {
+	var s decimal64
+	for i := range a {
+		// ppc64le:"DADD" "FMOVD [(]R[0-9]+[)][(]R[0-9]+[)], F[0-9]+" -"MTVSRD" -"MFVSRD" -"FMOVD F[0-9]+, F[0-9]+" -"CALL"
+		// s390x:"ADTRA" "FMOVD [(]R[0-9]+[)][(]R[0-9]+[*]1[)], F[0-9]+" -"LDGR" -"LGDR" -"XIHF" -"FMOVD F[0-9]+, F[0-9]+" -"CALL"
+		s += a[i]
+	}
+	return s
+}
+
 // A chain of decimal128 operations has no moves between its
 // instructions: each operand is loaded into a pair, changed to the
 // native encoding there, and the result of each instruction is the next
