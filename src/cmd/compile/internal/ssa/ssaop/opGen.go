@@ -6495,6 +6495,8 @@ const (
 	OpS390XCDTR
 	OpS390XCDGTRA
 	OpS390XCGDTR
+	OpS390XCDLGTR
+	OpS390XCLGDTR
 	OpS390XAXTRA
 	OpS390XSXTRA
 	OpS390XMXTRA
@@ -6504,6 +6506,8 @@ const (
 	OpS390XLDXTR
 	OpS390XCXGTR
 	OpS390XCGXTR
+	OpS390XCXLGTR
+	OpS390XCLGXTR
 	OpS390XFIXTR
 	OpS390XQAXTR
 	OpS390XQAXTRVar
@@ -7324,6 +7328,8 @@ const (
 	OpDPDNarrow
 	OpDPDFromInt64To128
 	OpDPDToInt64From128
+	OpDPDFromUint64To128
+	OpDPDToUint64From128
 	OpDPDRoundToIntegral128
 	OpDPDQuantize128
 	OpDPDQuantizeDRN128
@@ -7339,6 +7345,8 @@ const (
 	OpDPDDecodeBCD128
 	OpDPDFromInt64
 	OpDPDToInt64
+	OpDPDFromUint64
+	OpDPDToUint64
 	OpDecimalBitsToFloat
 	OpDecimalFloatToBits
 	OpDPDAbsWord
@@ -107740,6 +107748,33 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:   "CDLGTR",
+		ArgLen: 1,
+		asm:    s390x.ACDLGTR,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 23551, V2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R11 R12 R14
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 4294901760, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
+			},
+		},
+	},
+	{
+		Name:         "CLGDTR",
+		ArgLen:       1,
+		ClobberFlags: true,
+		asm:          s390x.ACLGDTR,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 4294901760, V2: 0}}, // F0 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 23551, V2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R11 R12 R14
+			},
+		},
+	},
+	{
 		Name:         "AXTRA",
 		ArgLen:       2,
 		ClobberFlags: true,
@@ -107852,6 +107887,33 @@ var OpcodeTable = [...]OpInfo{
 		ArgLen:       1,
 		ClobberFlags: true,
 		asm:          s390x.ACGXTR,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 23551, V2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R11 R12 R14
+			},
+		},
+	},
+	{
+		Name:   "CXLGTR",
+		ArgLen: 1,
+		asm:    s390x.ACXLGTR,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 23551, V2: 0}}, // R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R11 R12 R14
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+			},
+		},
+	},
+	{
+		Name:         "CLGXTR",
+		ArgLen:       1,
+		ClobberFlags: true,
+		asm:          s390x.ACLGXTR,
 		Reg: RegInfo{
 			Inputs: []InputInfo{
 				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
@@ -116524,6 +116586,16 @@ var OpcodeTable = [...]OpInfo{
 		Generic: true,
 	},
 	{
+		Name:    "DPDFromUint64To128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDToUint64From128",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
 		Name:    "DPDRoundToIntegral128",
 		AuxType: AuxTypeInt8,
 		ArgLen:  1,
@@ -116600,6 +116672,16 @@ var OpcodeTable = [...]OpInfo{
 	},
 	{
 		Name:    "DPDToInt64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDFromUint64",
+		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDToUint64",
 		ArgLen:  1,
 		Generic: true,
 	},

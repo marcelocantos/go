@@ -464,15 +464,16 @@ func Copysign128(x, y decimal128) decimal128 {
 
 // POWER has no unsigned Convert To Fixed before ISA 3.1: the conversion to
 // uint64 is two signed ones, of the value truncated and of it less 2^63.
+// z's CONVERT TO LOGICAL is the whole conversion, toward zero (M3 9).
 func ToUint64From128(x decimal128) uint64 {
 	// ppc64le:"DRINTNQ" "DSUBQ" "DCTFIXQ" -"CALL"
-	// s390x:"FIXTR [$]9," "SXTRA" "CGXTR [$]9," -"CALL"
+	// s390x:"CLGXTR [$]9," -"SXTRA" -"CGXTR" -"CALL"
 	return uint64(x)
 }
 
 func ToUint64(x decimal64) uint64 {
 	// ppc64le:"DCTQPQ" "DSUBQ" "DCTFIXQ" -"CALL"
-	// s390x:"LXDTR" "SXTRA" "CGXTR [$]9," -"CALL"
+	// s390x:"CLGDTR [$]9," -"LXDTR" -"CGXTR" -"CALL"
 	return uint64(x)
 }
 
@@ -486,9 +487,11 @@ func FromInt128(x int64) decimal128 {
 	return decimal128(x)
 }
 
+// POWER converts a uint64 as an int64 and adds 2^64 back when the top bit
+// was set; z's CONVERT FROM LOGICAL takes it as unsigned.
 func FromUint128(x uint64) decimal128 {
 	// ppc64le:"DCFFIXQ" "DADDQ" -"CALL"
-	// s390x:"CXGTR" "AXTRA" -"CALL"
+	// s390x:"CXLGTR" -"CXGTR" -"AXTRA" -"CALL"
 	// arm64:-"CALL"
 	// amd64:-"CALL"
 	// riscv64:"JAL X1, runtime.du64tod128"
@@ -497,7 +500,7 @@ func FromUint128(x uint64) decimal128 {
 
 func FromUint64To64(x uint64) decimal64 {
 	// ppc64le:"DCFFIXQ" "DADDQ" "DRDPQ" -"CALL"
-	// s390x:"CXGTR" "AXTRA" "LDXTR" -"CALL"
+	// s390x:"CDLGTR [$]8," -"CXGTR" -"LDXTR" -"CALL"
 	return decimal64(x)
 }
 

@@ -517,10 +517,10 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		p.To.Reg = v.Args[0].Reg()
 		ssagen.AddAux2(&p.To, v, sc.Off64())
 	case ssaop.OpS390XADTRA, ssaop.OpS390XSDTRA, ssaop.OpS390XMDTRA, ssaop.OpS390XDDTRA,
-		ssaop.OpS390XCDTR, ssaop.OpS390XCDGTRA, ssaop.OpS390XCGDTR,
+		ssaop.OpS390XCDTR, ssaop.OpS390XCDGTRA, ssaop.OpS390XCGDTR, ssaop.OpS390XCDLGTR, ssaop.OpS390XCLGDTR,
 		ssaop.OpS390XAXTRA, ssaop.OpS390XSXTRA, ssaop.OpS390XMXTRA, ssaop.OpS390XDXTRA,
 		ssaop.OpS390XCXTR, ssaop.OpS390XLXDTR, ssaop.OpS390XLDXTR, ssaop.OpS390XCXGTR,
-		ssaop.OpS390XCGXTR, ssaop.OpS390XFIXTR, ssaop.OpS390XQAXTR, ssaop.OpS390XQAXTRVar,
+		ssaop.OpS390XCGXTR, ssaop.OpS390XCXLGTR, ssaop.OpS390XCLGXTR, ssaop.OpS390XFIXTR, ssaop.OpS390XQAXTR, ssaop.OpS390XQAXTRVar,
 		ssaop.OpS390XTDCXT, ssaop.OpS390XCEXTR, ssaop.OpS390XEEXTR, ssaop.OpS390XESXTR,
 		ssaop.OpS390XIEXTR, ssaop.OpS390XCUXTR, ssaop.OpS390XXIHF,
 		ssaop.OpS390XPairMake, ssaop.OpS390XPairWord, ssaop.OpS390XPairLGDR, ssaop.OpS390XPairLDGR,

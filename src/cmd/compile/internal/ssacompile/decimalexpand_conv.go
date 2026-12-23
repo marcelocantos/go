@@ -196,6 +196,9 @@ func (d *dexp) dpdConv128(op ssaop.Op, v *ssa.Value, rt *types.Type) *ssa.Value 
 	case ssaop.OpCvtInt64to128D, ssaop.OpCvtUint64to128D:
 		d.integral[d.v.ID] = true
 		if op == ssaop.OpCvtUint64to128D && !zeroExtended(v) {
+			if ir.DecimalDPDUnsigned() {
+				return d.dpdOut128(rt, d.newValue1(ssaop.OpDPDFromUint64To128, d128, v))
+			}
 			return d.dpdFromUint64(v, rt)
 		}
 		// A uint64 zero-extended from a narrower integer is a
@@ -203,6 +206,9 @@ func (d *dexp) dpdConv128(op ssaop.Op, v *ssa.Value, rt *types.Type) *ssa.Value 
 		v = d.newValue1(ssaop.OpCopy, i64, v)
 		return d.dpdOut128(rt, d.newValue1(ssaop.OpDPDFromInt64To128, d128, v))
 	case ssaop.OpCvt128DtoUint64:
+		if ir.DecimalDPDUnsigned() {
+			return d.newValue1(ssaop.OpDPDToUint64From128, types.Types[types.TUINT64], d.dpdIn128(v))
+		}
 		return d.dpdToUint64(d.dpdIn128(v))
 	case ssaop.OpCvt128DtoInt64:
 		// DCTFIX gives math.MinInt64 for a NaN and the contract 0.

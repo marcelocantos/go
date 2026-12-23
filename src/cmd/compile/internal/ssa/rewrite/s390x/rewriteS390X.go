@@ -247,6 +247,10 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDFromInt64(v)
 	case ssaop.OpDPDFromInt64To128:
 		return rewriteValue_OpDPDFromInt64To128(v)
+	case ssaop.OpDPDFromUint64:
+		return rewriteValue_OpDPDFromUint64(v)
+	case ssaop.OpDPDFromUint64To128:
+		return rewriteValue_OpDPDFromUint64To128(v)
 	case ssaop.OpDPDInsertBiasedExp128:
 		return rewriteValue_OpDPDInsertBiasedExp128(v)
 	case ssaop.OpDPDInsertExp128:
@@ -295,6 +299,10 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDToInt64(v)
 	case ssaop.OpDPDToInt64From128:
 		return rewriteValue_OpDPDToInt64From128(v)
+	case ssaop.OpDPDToUint64:
+		return rewriteValue_OpDPDToUint64(v)
+	case ssaop.OpDPDToUint64From128:
+		return rewriteValue_OpDPDToUint64From128(v)
 	case ssaop.OpDPDWiden:
 		return rewriteValue_OpDPDWiden(v)
 	case ssaop.OpDecimal128Hi:
@@ -1923,6 +1931,32 @@ func rewriteValue_OpDPDFromInt64To128(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDPDFromUint64(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDFromUint64 x)
+	// result: (LGDR (CDLGTR x))
+	for {
+		x := v_0
+		v.Reset(ssaop.OpS390XLGDR)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XCDLGTR, typ.Float64)
+		v0.AddArg(x)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDFromUint64To128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDFromUint64To128 x)
+	// result: (CXLGTR x)
+	for {
+		x := v_0
+		v.Reset(ssaop.OpS390XCXLGTR)
+		v.AddArg(x)
+		return true
+	}
+}
 func rewriteValue_OpDPDInsertBiasedExp128(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
@@ -2372,6 +2406,32 @@ func rewriteValue_OpDPDToInt64From128(v *ssa.Value) bool {
 	for {
 		x := v_0
 		v.Reset(ssaop.OpS390XCGXTR)
+		v.AddArg(x)
+		return true
+	}
+}
+func rewriteValue_OpDPDToUint64(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDToUint64 x)
+	// result: (CLGDTR (LDGR <typ.Float64> x))
+	for {
+		x := v_0
+		v.Reset(ssaop.OpS390XCLGDTR)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XLDGR, typ.Float64)
+		v0.AddArg(x)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDToUint64From128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDToUint64From128 x)
+	// result: (CLGXTR x)
+	for {
+		x := v_0
+		v.Reset(ssaop.OpS390XCLGXTR)
 		v.AddArg(x)
 		return true
 	}

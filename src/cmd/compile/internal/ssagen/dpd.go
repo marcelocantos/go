@@ -282,8 +282,10 @@ func (s *state) dpdMinMax64(isMax bool, rt *types.Type, x, y *ssa.Value) *ssa.Va
 // or the 64-bit integer type for an integer result. It returns nil for the
 // conversions that stay runtime calls on a DPD target: those between
 // decimal and binary floating point, which the hardware lacks. The
-// conversions to and from uint64 go through decimal128, with its generic
-// conversion ops, which the decimal expand pass lowers.
+// conversions to and from uint64 are single ops on a target with unsigned
+// conversions (ir.DecimalDPDUnsigned); elsewhere they go through
+// decimal128, with its generic conversion ops, which the decimal expand
+// pass lowers.
 func (s *state) dpdConv64(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, tt *types.Type) *ssa.Value {
 	i64 := types.Types[types.TINT64]
 	d128 := types.Types[types.TDECIMAL128]
@@ -291,6 +293,10 @@ func (s *state) dpdConv64(v *ssa.Value, fk, tk types.Kind, smallUnsigned bool, t
 	case fk == types.TINT64 || fk == types.TUINT64 && smallUnsigned:
 		v = s.newValue1(ssaop.OpCopy, i64, v)
 		return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDFromInt64, types.Types[types.TUINT64], v))
+	case fk == types.TUINT64 && ir.DecimalDPDUnsigned():
+		return s.dpdOut64(tt, s.newValue1(ssaop.OpDPDFromUint64, types.Types[types.TUINT64], v))
+	case tk == types.TUINT64 && fk == types.TDECIMAL64 && ir.DecimalDPDUnsigned():
+		return s.newValue1(ssaop.OpDPDToUint64, tt, s.dpdIn64(v))
 	case fk == types.TUINT64:
 		// Exact in decimal128, then narrowed, which rounds once.
 		return s.newValue1(ssaop.OpCvt128Dto64D, tt, s.newValue1(ssaop.OpCvtUint64to128D, d128, v))

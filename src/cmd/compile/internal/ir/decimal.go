@@ -22,6 +22,13 @@ import (
 // which describe the target internal/bid itself was compiled for.
 func DecimalDPD() bool { return types.DecimalDFP() }
 
+// DecimalDPDUnsigned reports whether the DFP unit of a DecimalDPD target
+// converts between decimal and uint64 directly: z/Architecture's CONVERT
+// TO LOGICAL and CONVERT FROM LOGICAL (floating-point extension facility,
+// z196), which give the contract's results for every operand. POWER has
+// only signed conversions, so ppc64le offsets the operand by 2^63 or 2^64.
+func DecimalDPDUnsigned() bool { return DecimalDPD() && buildcfg.GOARCH == "s390x" }
+
 // SoftwareDecimalFastPaths reports whether the target, whose decimals are
 // in software, has the inline integer fast paths: the compiler writes the
 // fast paths of -d=decimalinline at the call site, for decimal64 (XBD) and

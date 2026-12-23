@@ -105,9 +105,9 @@ func dfpGenValue(s *ssagen.State, v *ssa.Value) {
 		p := s.Prog(v.Op.Asm())
 		p.From = reg(high(v.Args[0]))
 		p.To = reg(high(v.Args[1]))
-	case ssaop.OpS390XCDGTRA, ssaop.OpS390XCGDTR:
+	case ssaop.OpS390XCDGTRA, ssaop.OpS390XCGDTR, ssaop.OpS390XCDLGTR, ssaop.OpS390XCLGDTR:
 		m := int64(dfpTiesToEven)
-		if v.Op == ssaop.OpS390XCGDTR {
+		if v.Op == ssaop.OpS390XCGDTR || v.Op == ssaop.OpS390XCLGDTR {
 			m = dfpTowardZero
 		}
 		p := s.Prog(v.Op.Asm())
@@ -128,7 +128,14 @@ func dfpGenValue(s *ssagen.State, v *ssa.Value) {
 		p := s.Prog(v.Op.Asm())
 		p.From = reg(v.Args[0].Reg())
 		p.To = reg(high(v))
-	case ssaop.OpS390XCGXTR:
+	case ssaop.OpS390XCXLGTR:
+		// Exact, so the rounding method does not matter; the instruction
+		// has the field (RRF-e), which CXGTR lacks.
+		p := s.Prog(v.Op.Asm())
+		p.From = constant(dfpTiesToEven)
+		p.Reg = v.Args[0].Reg()
+		p.To = reg(high(v))
+	case ssaop.OpS390XCGXTR, ssaop.OpS390XCLGXTR:
 		p := s.Prog(v.Op.Asm())
 		p.From = constant(dfpTowardZero)
 		p.Reg = high(v.Args[0])

@@ -617,6 +617,10 @@ var genericOps = []opData{
 	{name: "DPDNarrow", argLength: 1, typ: "UInt64"},        // decimal128 arg0 to decimal64
 	{name: "DPDFromInt64To128", argLength: 1},               // int64 arg0 to decimal128, exactly
 	{name: "DPDToInt64From128", argLength: 1, typ: "Int64"}, // decimal128 arg0 to int64, as DPDToInt64
+	// uint64 arg0 to decimal128, exactly, and decimal128 arg0 to uint64 as
+	// DPDToUint64, on a target with unsigned conversions (ir.DecimalDPDUnsigned).
+	{name: "DPDFromUint64To128", argLength: 1},
+	{name: "DPDToUint64From128", argLength: 1, typ: "UInt64"},
 	// arg0 rounded to an integral value, with no inexact, in the direction
 	// auxint encodes as R<<2 | RMC of the Round To FP Integer instructions
 	// (Power ISA v3.1C, Book I, section 5.5.2).
@@ -663,6 +667,11 @@ var genericOps = []opData{
 
 	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"}, // int64 arg0 to decimal64
 	{name: "DPDToInt64", argLength: 1, typ: "Int64"},    // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64
+	// uint64 arg0 to decimal64, ties to even, and decimal64 arg0 to uint64,
+	// toward zero: 0 for a NaN and a value below 0, math.MaxUint64 above
+	// it; on a target with unsigned conversions (ir.DecimalDPDUnsigned).
+	{name: "DPDFromUint64", argLength: 1, typ: "UInt64"},
+	{name: "DPDToUint64", argLength: 1, typ: "UInt64"},
 	// The bits of arg0, a uint64 or a decimal64, as a float64, and back:
 	// a decimal's words in the floating-point registers of an ABI that
 	// passes decimals there (types.DecimalInFPRs).

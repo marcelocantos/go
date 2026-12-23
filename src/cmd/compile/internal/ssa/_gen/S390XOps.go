@@ -449,6 +449,8 @@ func init() {
 		{name: "CDTR", argLength: 2, reg: fp2flags, asm: "CDTR", typ: "Flags"},                     // compare decimal64 arg0 to arg1
 		{name: "CDGTRA", argLength: 1, reg: gpfp, asm: "CDGTRA", typ: "Float64"},                   // int64 arg0 to decimal64, ties to even
 		{name: "CGDTR", argLength: 1, reg: fpgp, asm: "CGDTR", clobberFlags: true},                 // decimal64 arg0 to int64, toward zero; saturating, NaN gives MinInt64
+		{name: "CDLGTR", argLength: 1, reg: gpfp, asm: "CDLGTR", typ: "Float64"},                   // uint64 arg0 to decimal64, ties to even
+		{name: "CLGDTR", argLength: 1, reg: fpgp, asm: "CLGDTR", clobberFlags: true},               // decimal64 arg0 to uint64, toward zero; saturating, NaN and negatives give 0
 
 		{name: "AXTRA", argLength: 2, reg: dfpPPP, asm: "AXTRA", clobberFlags: true},                                                              // decimal128 arg0 + arg1
 		{name: "SXTRA", argLength: 2, reg: dfpPPP, asm: "SXTRA", clobberFlags: true},                                                              // decimal128 arg0 - arg1
@@ -459,6 +461,8 @@ func init() {
 		{name: "LDXTR", argLength: 1, reg: dfpPP, asm: "LDXTR"},                                                                                   // decimal128 arg0 to decimal64, ties to even, in the high register of the result
 		{name: "CXGTR", argLength: 1, reg: dfpGP, asm: "CXGTR"},                                                                                   // int64 arg0 to decimal128, exactly
 		{name: "CGXTR", argLength: 1, reg: dfpPG, asm: "CGXTR", clobberFlags: true},                                                               // decimal128 arg0 to int64, toward zero; saturating, NaN gives MinInt64
+		{name: "CXLGTR", argLength: 1, reg: dfpGP, asm: "CXLGTR"},                                                                                 // uint64 arg0 to decimal128, exactly
+		{name: "CLGXTR", argLength: 1, reg: dfpPG, asm: "CLGXTR", clobberFlags: true},                                                             // decimal128 arg0 to uint64, toward zero; saturating, NaN and negatives give 0
 		{name: "FIXTR", argLength: 1, reg: dfpPP, asm: "FIXTR", aux: "Int8"},                                                                      // arg0 rounded to an integral value with no inexact; auxint the M3 rounding method
 		{name: "QAXTR", argLength: 2, reg: dfpPPP, asm: "QAXTR", aux: "Int8"},                                                                     // arg0 quantized to the exponent of arg1; auxint the M4 rounding method
 		{name: "QAXTRVar", argLength: 3, reg: regInfo{inputs: []regMask{ptr, pairReg, pairReg}, outputs: []regMask{pairReg}}, unsafePoint: true},  // arg1 quantized to the exponent of arg2, rounding by the FPC DFP rounding mode in arg0 (SRNMT), which is 0 again after

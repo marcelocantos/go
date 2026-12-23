@@ -352,6 +352,8 @@
 (DPDLeq64 x y) => (LOCGR {s390x.LessOrEqual} (MOVDconst [0]) (MOVDconst [1]) (CDTR (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
 (DPDFromInt64 x) => (LGDR (CDGTRA x))
 (DPDToInt64 x) => (CGDTR (LDGR <typ.Float64> x))
+(DPDFromUint64 x) => (LGDR (CDLGTR x))
+(DPDToUint64 x) => (CLGDTR (LDGR <typ.Float64> x))
 // decimal128 ops on whole values, in pair registers. An integer, an
 // exponent or a significance is in a GPR; a decimal64 in an FPR.
 (DPDAdd128 x y) => (AXTRA x y)
@@ -366,6 +368,8 @@
 (DPDNarrow x) => (LGDR (PairWord <typ.Float64> [0] (LDXTR <x.Type> x)))
 (DPDFromInt64To128 x) => (CXGTR x)
 (DPDToInt64From128 x) => (CGXTR x)
+(DPDFromUint64To128 x) => (CXLGTR x)
+(DPDToUint64From128 x) => (CLGXTR x)
 (DPDRoundToIntegral128 [m] x) && ssa.S390XIntegralRounding(m) >= 0 => (FIXTR [ssa.S390XIntegralRounding(m)] x)
 (DPDQuantize128 [m] x y) && ssa.S390XQuantizeRounding(m) >= 0 => (QAXTR [ssa.S390XQuantizeRounding(m)] x y)
 (DPDQuantizeDRN128 [m] x y) && ssa.S390XDRNRounding(m) >= 0 => (QAXTR [ssa.S390XDRNRounding(m)] x y)
