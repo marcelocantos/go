@@ -39,9 +39,13 @@ import "internal/bid"
 // rounding to nearest, ties to even.
 func appendScientific(dst []byte, d decimal128, fmt byte, prec int) []byte {
 	start := len(dst)
-	if prec <= 0 {
+	switch {
+	case prec <= 0 && bid.NativeDPD:
+		// From the BCD of its declets, with no conversion to UBD.
+		dst = bid.DPDAppendSci128(dst, dpdWords(d))
+	case prec <= 0:
 		dst = bid.UBDAppendSci128(dst, fmtUBD(decimalWords(d)))
-	} else {
+	default:
 		dst = appendScientificRounded(dst, d, prec, RoundTiesToEven)
 	}
 	return lowerExponent(dst, start, fmt)

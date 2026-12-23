@@ -354,3 +354,40 @@ func TestDPDToAsciiDigits128(t *testing.T) {
 		}
 	}
 }
+
+// TestDPDAppendSci128 checks DPDAppendSci128 against UBDAppendSci128 on
+// the UBD conversion of each operand: operands of every kind, coefficients
+// of every length at exponents across the range and around the edge of
+// plain notation, and a destination too short for the 8-digit path.
+func TestDPDAppendSci128(t *testing.T) {
+	g := newGen(dec128, "dpdappendsci")
+	var xs []bid.Uint128
+	for i := range numCases() {
+		x := g.next(i)
+		xs = append(xs, bid.DPDFromBID128(bid.Uint128{Hi: x.Hi, Lo: x.Lo}))
+	}
+	for k := 0; k <= bid.Precision128; k++ {
+		for _, e := range []int{bid.MinExp128, -k - 6, -k - 5, -k, -1, 0, 1, bid.MaxExp128} {
+			for _, c := range []bid.Uint128{pow10u128(k), sub1(pow10u128(k))} {
+				if !less128(c, pow10u128(bid.Precision128)) {
+					continue
+				}
+				for _, neg := range []bool{false, true} {
+					b, _ := bid.Pack128(neg, c, e)
+					xs = append(xs, bid.DPDFromBID128(b))
+				}
+			}
+		}
+	}
+	var buf [64]byte
+	for _, x := range xs {
+		u := bid.UBDFromDPD128(x)
+		want := string(bid.UBDAppendSci128(nil, bid.UBD128{Lo: u.Lo, Hi: u.Hi}))
+		if got := string(bid.DPDAppendSci128(buf[:0], x)); got != want {
+			t.Fatalf("DPDAppendSci128(%s) = %q, want %q", hex128(x), got, want)
+		}
+		if got := string(bid.DPDAppendSci128(nil, x)); got != want {
+			t.Fatalf("DPDAppendSci128(nil, %s) = %q, want %q", hex128(x), got, want)
+		}
+	}
+}

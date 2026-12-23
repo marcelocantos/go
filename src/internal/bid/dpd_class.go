@@ -489,6 +489,32 @@ func DPDUnpackDigits128(buf *[Precision128]byte, x Uint128) (kind Kind, neg bool
 	return KindFinite, neg, n, be - Bias128
 }
 
+// DPDAppendSci128 is UBDAppendSci128 for the DPD encoding x: x appended in
+// the to-scientific-string form of the General Decimal Arithmetic
+// specification, the finite forms those of C23's %DDA. The digits come
+// from the encoding with no conversion to UBD: a value on the 8-digit path
+// from the BCD of DFP Decode DPD To BCD, laid out in registers, and the
+// others from DPDUnpackDigits128 (CZXT on s390x). An infinity or a NaN is
+// converted to UBD and named as UBDAppendSci128 names it.
+func DPDAppendSci128(dst []byte, x Uint128) []byte {
+	if i := len(dst); cap(dst)-i >= Decimal8DigitsLen128 && DPDUnderTenDigits128(x) {
+		// The 8-digit path has the same plain notation in both forms.
+		if sign, frac, c, ok := DPDDecimal8DigitsParts128(x, false); ok {
+			return dst[:i+DPDRenderDecimal8Digits128((*[Decimal8DigitsLen128]byte)(dst[i:i+Decimal8DigitsLen128]), sign, frac, c)]
+		}
+	}
+	var digs [Precision128]byte
+	kind, neg, n, exp := DPDUnpackDigits128(&digs, x)
+	if kind != KindFinite {
+		u := UBDFromDPD128(x)
+		return ubdAppendRest128(dst, UBD128{Lo: u.Lo, Hi: u.Hi}, true)
+	}
+	if n == 0 {
+		digs[Precision128-1], n = '0', 1
+	}
+	return appendSciDecimal(dst, neg, digs[Precision128-n:], exp)
+}
+
 // dpdQuantizeExact128 returns the finite x at the biased exponent e, at
 // least its own, when x's coefficient ends in at least that many zeros: the
 // same value, exactly, as DFP Quantize Quad gives it against 1 at the
