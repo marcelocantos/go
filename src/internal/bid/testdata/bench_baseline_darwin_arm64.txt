@@ -2447,3 +2447,51 @@ BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2628211	        47.14 ns/
 BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2563432	        47.24 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2609754	        47.65 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDUnpackDigits/128/mixed-12         	 2583442	        46.64 ns/op	       0 B/op	       0 allocs/op
+#
+# Five rows were added for DPDParse128 (DPDParse/128/8digits, general,
+# exponent, nan, digits), the parse straight to DPD, with the same flags
+# (-test.bench 'BenchmarkKernel/DPDParse/128/'), on 2026-12-23 at 12:00 EST
+# on the same machine, load 2.98 3.74 4.78 at the start and 2.83 3.69 4.75
+# at the end, on the tree of the commit that adds them; the lines below are
+# that output unedited. On darwin/arm64 DPDParse128 runs in software; the
+# DFP path it exists for is that of s390x and ppc64le.
+BenchmarkKernel/DPDParse/128/8digits-12         	 3392094	        33.34 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3729158	        32.84 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3686574	        33.19 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3701304	        33.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3453212	        33.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3606961	        32.97 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3638236	        32.83 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/8digits-12         	 3758010	        32.67 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8736008	        14.47 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8834138	        14.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8648985	        14.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8714491	        14.53 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8668197	        14.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8936688	        14.42 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8312383	        14.75 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/general-12         	 8133547	        14.28 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3494326	        35.45 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3425031	        35.55 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3349086	        35.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3412078	        35.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3452242	        34.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3587438	        33.56 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3583921	        33.61 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/exponent-12        	 3614049	        33.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	31630971	         3.955 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	30479409	         3.962 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	31240171	         3.969 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	32390848	         3.940 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	32076624	         3.968 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	30408615	         3.942 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	31329211	         3.947 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/nan-12             	32366098	         3.950 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   50204	      2387 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   50301	      2373 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   49963	      2408 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   52011	      2375 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   51681	      2377 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   51589	      2414 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   49900	      2430 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDParse/128/digits-12          	   51621	      2395 ns/op	       0 B/op	       0 allocs/op
