@@ -222,6 +222,7 @@ func TestGdbDecimal(t *testing.T) {
 				blocks[string(subs[1])] = string(subs[2])
 			}
 			valueRe := regexp.MustCompile(`^\$[0-9]+ = (.*)$`)
+			piecesAsZero := gdbReadsFPRPiecesAsZero(t)
 			for _, c := range append(decimalGdbEntryChecks, decimalGdbChecks...) {
 				if build.opt && !c.opt {
 					continue
@@ -231,7 +232,7 @@ func TestGdbDecimal(t *testing.T) {
 					t.Logf("print %s: optimized out", c.expr)
 					continue
 				}
-				if build.opt && m != nil && m[1] == "0" && c.want != "0" && gdbReadsFPRPiecesAsZero && fprPiecesRe.MatchString(blocks["info "+c.expr]) {
+				if build.opt && m != nil && m[1] == "0" && c.want != "0" && piecesAsZero && fprPiecesRe.MatchString(blocks["info "+c.expr]) {
 					t.Logf("print %s: in floating-point register pieces, which gdb reads as zero on %s", c.expr, runtime.GOARCH)
 					continue
 				}
@@ -245,12 +246,18 @@ func TestGdbDecimal(t *testing.T) {
 
 // gdbReadsFPRPiecesAsZero reports whether gdb reads a variable whose
 // location is pieces of floating-point registers as all zero bits. gdb
-// 15.1 on linux/s390x does, for any such variable: a complex128 parameter
-// of Go 1.27.5 in $f0 and $f1 [8-byte pieces] prints as 0 + 0i, while the
-// registers hold its parts. A decimal128 in a register pair Fn:Fn+2 is
-// two such pieces, so in the optimized build a check of a variable that
-// gdb says is in them, and prints as 0, is skipped there.
-const gdbReadsFPRPiecesAsZero = runtime.GOARCH == "s390x"
+// before 17.1 on linux/s390x does, for any such variable: it takes an
+// 8-byte piece of an FPR from the right end of the 128-bit vector
+// register that holds it, where the FPR is the left end, so a complex128
+// in $f0 and $f2 [8-byte pieces] prints as 0 + 0i, from Go or from GCC.
+// gdb 17.1 has the fix (binutils-gdb 1722f289ee, "[gdb/tdep] Fix
+// gdb.base/store.exp on s390x"). A decimal128 in a register pair Fn:Fn+2
+// is two such pieces, so with an older gdb, in the optimized build, a
+// check of a variable that gdb says is in them, and prints as 0, is
+// skipped.
+func gdbReadsFPRPiecesAsZero(t *testing.T) bool {
+	return runtime.GOARCH == "s390x" && gdbMajorVersion(t) < 17
+}
 
 var (
 	identRe     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
