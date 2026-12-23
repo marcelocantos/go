@@ -113,10 +113,15 @@ func appendABIValueRegs(regs []ssaop.Register, p *abi.ABIParamAssignment, c *Con
 	return regs
 }
 
-// PairRegForAbiRegs returns the pair register whose low-word register is
-// ABI register lo and whose high-word register is ABI register hi.
-func PairRegForAbiRegs(lo, hi abi.RegIndex, c *Config) ssaop.Register {
-	l, h := int8(ArchRegForAbiReg(lo, c)), int8(ArchRegForAbiReg(hi, c))
+// PairRegForAbiRegs returns the pair register whose halves are ABI
+// registers first and second, the registers of a decimal128's words in
+// memory order: the low word's, then the high word's, on a little-endian
+// target, and the reverse on a big-endian one.
+func PairRegForAbiRegs(first, second abi.RegIndex, c *Config) ssaop.Register {
+	l, h := int8(ArchRegForAbiReg(first, c)), int8(ArchRegForAbiReg(second, c))
+	if c.BigEndian {
+		l, h = h, l
+	}
 	for _, p := range c.RegPairs {
 		if p.Low == l && p.High == h {
 			return ssaop.Register(p.Reg)

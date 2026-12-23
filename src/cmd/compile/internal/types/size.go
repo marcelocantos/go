@@ -790,14 +790,39 @@ func DecimalDFP() bool {
 }
 
 // DecimalInFPRs reports whether ABIInternal passes decimals in the
-// floating-point registers: on linux/ppc64le (DecimalDFP), whose decimal floating-point
-// instructions take their operands there, as the ELFv2 ABI does. A
-// decimal64 takes one FPR; a decimal128 takes an even/odd pair, its high
-// word in the even register, skipping an odd register to align (see
-// cmd/compile/internal/abi). The registers carry the bits of the value's
-// memory form, as the integer registers do elsewhere. On linux/s390x
-// decimals are still passed in the integer registers.
-func DecimalInFPRs() bool { return DecimalDFP() && buildcfg.GOARCH == "ppc64le" }
+// floating-point registers: on every DecimalDFP target, whose decimal
+// floating-point instructions take their operands there. A decimal64
+// takes one FPR; a decimal128 takes a register pair, its high word in the
+// pair's first register (see cmd/compile/internal/abi). On linux/ppc64le
+// the pair is even/odd, F2n:F2n+1, skipping an odd register to align, as
+// the ELFv2 ABI does. On linux/s390x it is Fn:Fn+2 (z/Architecture
+// Principles of Operation, "Floating-Point-Register Pairs"), the first
+// pair in the order F0:F2, F1:F3, F4:F6, F5:F7, … whose two registers are
+// both free; a float or a decimal64 takes the lowest free register whose
+// pair partner is taken, else the lowest free one, so as to keep pairs
+// whole (DecimalFPRHoles). The registers carry the bits of the value's
+// memory form, as the integer registers do elsewhere.
+func DecimalInFPRs() bool { return DecimalDFP() }
+
+// DecimalFPRHoles reports whether ABIInternal assigns floating-point
+// registers to keep the register pairs whole: on linux/s390x, whose pairs
+// are Fn:Fn+2 (see DecimalInFPRs and cmd/compile/internal/abi). A float or
+// decimal64 takes the lowest free FPR whose pair partner (Fn^2) is taken,
+// else the lowest free one (DecimalFPRPartnerFirst, with
+// GOEXPERIMENT=decimal: float parameters go to F0, F2, F1, F3, F4, F6, …,
+// also in functions without decimals; without the experiment, the lowest
+// free FPR), and a decimal128 takes the first pair with both FPRs free.
+// cmd/compile/internal/ssacompile sets it on the target's ABI
+// configuration (abi.ABIConfig.SetDecimalFPRHoles).
+func DecimalFPRHoles() bool { return DecimalInFPRs() && buildcfg.GOARCH == "s390x" }
+
+// DecimalFPRPartnerFirst reports whether, under DecimalFPRHoles, a float
+// or decimal64 prefers a free FPR whose pair partner is taken: only with
+// GOEXPERIMENT=decimal. Without it, a single register part takes the
+// lowest free FPR, so code without decimals gets its registers in order,
+// as upstream assigns them, while the decimal128s that the standard
+// library still uses internally keep their pairs.
+func DecimalFPRPartnerFirst() bool { return DecimalFPRHoles() && buildcfg.Experiment.Decimal }
 
 // Decimal128Whole reports whether a decimal128 stays one SSA value through
 // register allocation and code generation instead of being decomposed into

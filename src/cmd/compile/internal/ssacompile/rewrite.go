@@ -71,6 +71,10 @@ func applyRewrite(f *ssa.Func, rb ssa.BlockRewriter, rv ssa.ValueRewriter, deadc
 						// the use count of all of its arguments.
 						// Not quite a deadcode pass, because it does not handle cycles.
 						// But it should help Uses==1 rules to fire.
+						if ssa.IsDecimalBitCopy(v) {
+							// Its argument holds the same decimal.
+							f.MoveNames(v, v.Args[0])
+						}
 						v.Reset(ssaop.OpInvalid)
 						deadChange = true
 					}

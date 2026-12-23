@@ -12,6 +12,7 @@ import (
 	"cmd/internal/src"
 	"fmt"
 	"math"
+	"math/bits"
 	"sync"
 )
 
@@ -136,8 +137,9 @@ func RegisterTypes(apa []ABIParamAssignment) []*types.Type {
 
 // WholeInPair reports whether a value of type t is passed as one SSA
 // value in a register pair: a decimal128 under types.Decimal128Whole,
-// whose two ABI registers (the low word's, then the high word's) are the
-// halves of one pair register.
+// whose two ABI registers (its words' in memory order: the low word's,
+// then the high word's, on a little-endian target, and the reverse on a
+// big-endian one) are the halves of one pair register.
 func WholeInPair(t *types.Type) bool {
 	return t.IsDecimal() && t.Size() == 16 && types.DecimalInFPRs() && types.Decimal128Whole()
 }
@@ -360,12 +362,28 @@ type ABIConfig struct {
 	offsetForLocals int64 // e.g., obj.(*Link).Arch.FixedFrameSize -- extra linkage information on some architectures.
 	regAmounts      RegAmounts
 	which           obj.ABI
+	fprHoles        bool // see SetDecimalFPRHoles
+	partnerFirst    bool
 }
 
 // NewABIConfig returns a new ABI configuration for an architecture with
 // iRegsCount integer/pointer registers and fRegsCount floating point registers.
 func NewABIConfig(iRegsCount, fRegsCount int, offsetForLocals int64, which uint8) *ABIConfig {
 	return &ABIConfig{offsetForLocals: offsetForLocals, regAmounts: RegAmounts{iRegsCount, fRegsCount}, which: obj.ABI(which)}
+}
+
+// SetDecimalFPRHoles makes config assign floating-point registers as
+// linux/s390x's register pairs Fn:Fn+2 need (types.DecimalFPRHoles): a
+// decimal128 takes the first pair with both registers free, and any other
+// part the lowest free register, which may be one a pair passed over. With
+// partnerFirst (types.DecimalFPRPartnerFirst) that part prefers the lowest
+// free register whose pair partner is taken, to keep pairs whole
+// (allocateFloatHoles). It is a property of the configuration, not of the
+// host, so that a configuration made for another target keeps its own
+// rule.
+func (config *ABIConfig) SetDecimalFPRHoles(partnerFirst bool) {
+	config.fprHoles = true
+	config.partnerFirst = partnerFirst
 }
 
 // Which returns the ABI number
@@ -405,8 +423,10 @@ func (config *ABIConfig) NumParamRegs(typ *types.Type) int {
 func (config *ABIConfig) ABIAnalyzeTypes(params, results []*types.Type) *ABIParamResultInfo {
 	setup()
 	s := assignState{
-		stackOffset: config.offsetForLocals,
-		rTotal:      config.regAmounts,
+		stackOffset:  config.offsetForLocals,
+		rTotal:       config.regAmounts,
+		fprHoles:     config.fprHoles,
+		partnerFirst: config.partnerFirst,
 	}
 
 	assignParams := func(params []*types.Type, isResult bool) []ABIParamAssignment {
@@ -427,6 +447,7 @@ func (config *ABIConfig) ABIAnalyzeTypes(params, results []*types.Type) *ABIPara
 
 	// Outputs
 	s.rUsed = RegAmounts{}
+	s.floatUsed = 0
 	info.outparams = assignParams(results, true)
 	// The spill area is at a register-aligned offset and its size is rounded up to a register alignment.
 	// TODO in theory could align offset only to minimum required by spilled data types.
@@ -444,8 +465,10 @@ func (config *ABIConfig) ABIAnalyzeTypes(params, results []*types.Type) *ABIPara
 func (config *ABIConfig) ABIAnalyzeFuncType(ft *types.Type) *ABIParamResultInfo {
 	setup()
 	s := assignState{
-		stackOffset: config.offsetForLocals,
-		rTotal:      config.regAmounts,
+		stackOffset:  config.offsetForLocals,
+		rTotal:       config.regAmounts,
+		fprHoles:     config.fprHoles,
+		partnerFirst: config.partnerFirst,
 	}
 
 	assignParams := func(params []*types.Field, isResult bool) []ABIParamAssignment {
@@ -470,6 +493,7 @@ func (config *ABIConfig) ABIAnalyzeFuncType(ft *types.Type) *ABIParamResultInfo 
 
 	// Outputs
 	s.rUsed = RegAmounts{}
+	s.floatUsed = 0
 	info.outparams = assignParams(ft.Results(), true)
 	// The spill area is at a register-aligned offset and its size is rounded up to a register alignment.
 	// TODO in theory could align offset only to minimum required by spilled data types.
@@ -578,6 +602,14 @@ type assignState struct {
 	rUsed       RegAmounts // regs used by params completely assigned so far
 	stackOffset int64      // current stack offset
 	spillOffset int64      // current spill offset
+
+	// Under ABIConfig.SetDecimalFPRHoles (fprHoles): floatUsed has bit i
+	// set when float register index i is taken, and floatsOut is set
+	// when a value found no free register (or pair) for one of its parts.
+	fprHoles     bool
+	partnerFirst bool
+	floatUsed    uint64
+	floatsOut    bool
 }
 
 // align returns a rounded up to t's alignment.
@@ -610,6 +642,9 @@ func (state *assignState) allocateRegs(regs []RegIndex, t *types.Type) []RegInde
 	ri := state.rUsed.intRegs
 	rf := state.rUsed.floatRegs
 	if t.IsScalar() || t.IsPtrShaped() || t.IsSIMD() {
+		if state.fprHoles && (t.IsFloat() || t.IsComplex() || t.IsDecimal()) {
+			return state.allocateFloatHoles(regs, t)
+		}
 		if t.IsDecimal() && types.DecimalInFPRs() {
 			if t.Size() == 16 {
 				// An even/odd pair, as the ELFv2 ABI passes a quad-precision
@@ -665,6 +700,73 @@ func (state *assignState) allocateRegs(regs []RegIndex, t *types.Type) []RegInde
 	}
 	base.Fatalf("was not expecting type %s", t)
 	panic("unreachable")
+}
+
+// decimalPairsS390X are the float register indices of the first registers
+// of linux/s390x's floating-point register pairs Fn:Fn+2, in the order a
+// decimal128 takes them. Float register index i is Fi.
+var decimalPairsS390X = [...]int{0, 1, 4, 5, 8, 9, 12, 13}
+
+// allocateFloatHoles is allocateRegs for a float, complex or decimal
+// value under ABIConfig.SetDecimalFPRHoles. A decimal128 takes the first pair in
+// decimalPairsS390X whose two registers are both free, its high word in
+// the first (the parts are in memory order, see appendParamTypes). Any
+// other part takes the lowest free register whose pair partner (Fn^2) is
+// taken, so that it does not break up a whole free pair; if there is
+// none, the lowest free register. Float-only parameters therefore go to
+// F0, F2, F1, F3, F4, F6, F5, F7, ….
+func (state *assignState) allocateFloatHoles(regs []RegIndex, t *types.Type) []RegIndex {
+	base := state.rTotal.intRegs
+	take := func(f int) {
+		state.floatUsed |= 1 << f
+		state.rUsed.floatRegs++
+		regs = append(regs, RegIndex(base+f))
+	}
+	if t.IsDecimal() && t.Size() == 16 {
+		for _, f := range decimalPairsS390X {
+			if f+2 < state.rTotal.floatRegs && state.floatUsed&(1<<f|1<<(f+2)) == 0 {
+				take(f)
+				take(f + 2)
+				return regs
+			}
+		}
+		state.floatsOut = true
+		return regs
+	}
+	n := 1
+	if t.IsComplex() {
+		n = 2
+	}
+	for range n {
+		f := lowestFreeFloat(state.floatUsed, state.rTotal.floatRegs, state.partnerFirst)
+		if f < 0 {
+			state.floatsOut = true
+			return regs
+		}
+		take(f)
+	}
+	return regs
+}
+
+// lowestFreeFloat returns the float register index that a single
+// register part takes under ABIConfig.SetDecimalFPRHoles, given the taken
+// registers used of n: with partnerFirst, the lowest free one whose pair
+// partner (index^2) is taken; else, or if there is none, the lowest free
+// one; -1 if none is free.
+func lowestFreeFloat(used uint64, n int, partnerFirst bool) int {
+	all := uint64(1)<<n - 1
+	free := ^used & all
+	if free == 0 {
+		return -1
+	}
+	if partnerFirst {
+		// Bit i of partnerTaken is bit i^2 of used.
+		partnerTaken := (used&0x3333333333333333)<<2 | (used&0xcccccccccccccccc)>>2
+		if c := free & partnerTaken; c != 0 {
+			return bits.TrailingZeros64(c)
+		}
+	}
+	return bits.TrailingZeros64(free)
 }
 
 // synthOnce ensures that we only create the synth* fake types once.
@@ -739,13 +841,15 @@ func (state *assignState) tryAllocRegs(typ *types.Type) []RegIndex {
 	}
 
 	regs := make([]RegIndex, 0, int(intRegs)+int(floatRegs))
-	if types.DecimalInFPRs() {
-		// Aligning a decimal128 to a register pair can skip a register
-		// that floatRegs does not count.
-		saved := state.rUsed
+	if types.DecimalInFPRs() || state.fprHoles {
+		// Aligning a decimal128 to a register pair can skip registers
+		// that floatRegs does not count, so a value can run out of
+		// registers that the count says are free.
+		saved, savedUsed := state.rUsed, state.floatUsed
+		state.floatsOut = false
 		regs = state.allocateRegs(regs, typ)
-		if state.rUsed.floatRegs > state.rTotal.floatRegs {
-			state.rUsed = saved
+		if state.floatsOut || state.rUsed.floatRegs > state.rTotal.floatRegs {
+			state.rUsed, state.floatUsed = saved, savedUsed
 			return nil
 		}
 		return regs

@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -194,13 +195,19 @@ func TestGdbDecimal(t *testing.T) {
 				"-ex", fmt.Sprintf("break main.go:%d", bp),
 				"-ex", "run",
 			}
-			for _, c := range decimalGdbEntryChecks {
-				args = append(args, "-ex", "echo BEGIN "+c.expr+"\n", "-ex", "print "+c.expr, "-ex", "echo END\n")
+			// For a variable, gdb also says where it is (see
+			// gdbReadsFPRPiecesAsZero).
+			addChecks := func(checks []decimalGdbCheck) {
+				for _, c := range checks {
+					args = append(args, "-ex", "echo BEGIN "+c.expr+"\n", "-ex", "print "+c.expr, "-ex", "echo END\n")
+					if identRe.MatchString(c.expr) {
+						args = append(args, "-ex", "echo BEGIN info "+c.expr+"\n", "-ex", "info address "+c.expr, "-ex", "echo END\n")
+					}
+				}
 			}
+			addChecks(decimalGdbEntryChecks)
 			args = append(args, "-ex", "continue")
-			for _, c := range decimalGdbChecks {
-				args = append(args, "-ex", "echo BEGIN "+c.expr+"\n", "-ex", "print "+c.expr, "-ex", "echo END\n")
-			}
+			addChecks(decimalGdbChecks)
 			args = append(args, exe)
 			gdbArgsFixup(args)
 			got, err := exec.Command("gdb", args...).CombinedOutput()
@@ -224,6 +231,10 @@ func TestGdbDecimal(t *testing.T) {
 					t.Logf("print %s: optimized out", c.expr)
 					continue
 				}
+				if build.opt && m != nil && m[1] == "0" && c.want != "0" && gdbReadsFPRPiecesAsZero && fprPiecesRe.MatchString(blocks["info "+c.expr]) {
+					t.Logf("print %s: in floating-point register pieces, which gdb reads as zero on %s", c.expr, runtime.GOARCH)
+					continue
+				}
 				if m == nil || m[1] != c.want {
 					t.Errorf("print %s: got %q, want %q", c.expr, blocks[c.expr], "$N = "+c.want)
 				}
@@ -231,6 +242,20 @@ func TestGdbDecimal(t *testing.T) {
 		})
 	}
 }
+
+// gdbReadsFPRPiecesAsZero reports whether gdb reads a variable whose
+// location is pieces of floating-point registers as all zero bits. gdb
+// 15.1 on linux/s390x does, for any such variable: a complex128 parameter
+// of Go 1.27.5 in $f0 and $f1 [8-byte pieces] prints as 0 + 0i, while the
+// registers hold its parts. A decimal128 in a register pair Fn:Fn+2 is
+// two such pieces, so in the optimized build a check of a variable that
+// gdb says is in them, and prints as 0, is skipped there.
+const gdbReadsFPRPiecesAsZero = runtime.GOARCH == "s390x"
+
+var (
+	identRe     = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	fprPiecesRe = regexp.MustCompile(`\$f[0-9]+ \[8-byte piece\]`)
+)
 
 // gdbMajorVersion returns the major version of the gdb on PATH; it is
 // called after checkGdbVersion, which skips when there is none.

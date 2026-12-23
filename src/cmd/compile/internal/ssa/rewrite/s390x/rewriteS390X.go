@@ -10069,6 +10069,48 @@ func rewriteValue_OpS390XMOVDstore(v *ssa.Value) bool {
 	v_2 := v.Args[2]
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
+	// match: (MOVDstore [off] {sym} ptr y:(LGDR x) mem)
+	// cond: y.Type.IsDecimal()
+	// result: (FMOVDstore [off] {sym} ptr x mem)
+	for {
+		off := ssa.AuxIntToInt32(v.AuxInt)
+		sym := ssa.AuxToSym(v.Aux)
+		ptr := v_0
+		y := v_1
+		if y.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		x := y.Args[0]
+		mem := v_2
+		if !(y.Type.IsDecimal()) {
+			break
+		}
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AuxInt = ssa.Int32ToAuxInt(off)
+		v.Aux = ssa.SymToAux(sym)
+		v.AddArg3(ptr, x, mem)
+		return true
+	}
+	// match: (MOVDstore [off] {sym} ptr (LGDR y:(PairWord x)) mem)
+	// result: (FMOVDstore [off] {sym} ptr y mem)
+	for {
+		off := ssa.AuxIntToInt32(v.AuxInt)
+		sym := ssa.AuxToSym(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XPairWord {
+			break
+		}
+		mem := v_2
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AuxInt = ssa.Int32ToAuxInt(off)
+		v.Aux = ssa.SymToAux(sym)
+		v.AddArg3(ptr, y, mem)
+		return true
+	}
 	// match: (MOVDstore [off1] {sym} (ADDconst [off2] ptr) val mem)
 	// cond: ssa.Is20Bit(int64(off1)+int64(off2))
 	// result: (MOVDstore [off1+off2] {sym} ptr val mem)
@@ -15745,6 +15787,96 @@ func rewriteValue_OpStore(v *ssa.Value) bool {
 		v2.AddArg(val)
 		v1.AddArg3(ptr, v2, mem)
 		v.AddArg3(ptr, v0, v1)
+		return true
+	}
+	// match: (Store {t} ptr y:(LGDR x) mem)
+	// cond: y.Type.IsDecimal() && t.Size() == 8
+	// result: (FMOVDstore ptr x mem)
+	for {
+		t := ssa.AuxToType(v.Aux)
+		ptr := v_0
+		y := v_1
+		if y.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		x := y.Args[0]
+		mem := v_2
+		if !(y.Type.IsDecimal() && t.Size() == 8) {
+			break
+		}
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AddArg3(ptr, x, mem)
+		return true
+	}
+	// match: (Store {t} ptr (DecimalFloatToBits x) mem)
+	// cond: t.Size() == 8
+	// result: (FMOVDstore ptr x mem)
+	for {
+		t := ssa.AuxToType(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpDecimalFloatToBits {
+			break
+		}
+		x := v_1.Args[0]
+		mem := v_2
+		if !(t.Size() == 8) {
+			break
+		}
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AddArg3(ptr, x, mem)
+		return true
+	}
+	// match: (Store {t} ptr (Decimal128Hi x) mem)
+	// result: (FMOVDstore ptr (PairWord <typ.Float64> [0] x) mem)
+	for {
+		ptr := v_0
+		if v_1.Op != ssaop.OpDecimal128Hi {
+			break
+		}
+		x := v_1.Args[0]
+		mem := v_2
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XPairWord, typ.Float64)
+		v0.AuxInt = ssa.Int8ToAuxInt(0)
+		v0.AddArg(x)
+		v.AddArg3(ptr, v0, mem)
+		return true
+	}
+	// match: (Store {t} ptr (Decimal128Lo x) mem)
+	// result: (FMOVDstore ptr (PairWord <typ.Float64> [1] x) mem)
+	for {
+		ptr := v_0
+		if v_1.Op != ssaop.OpDecimal128Lo {
+			break
+		}
+		x := v_1.Args[0]
+		mem := v_2
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v0 := b.NewValue0(v.Pos, ssaop.OpS390XPairWord, typ.Float64)
+		v0.AuxInt = ssa.Int8ToAuxInt(1)
+		v0.AddArg(x)
+		v.AddArg3(ptr, v0, mem)
+		return true
+	}
+	// match: (Store {t} ptr (LGDR y:(PairWord x)) mem)
+	// cond: t.Size() == 8
+	// result: (FMOVDstore ptr y mem)
+	for {
+		t := ssa.AuxToType(v.Aux)
+		ptr := v_0
+		if v_1.Op != ssaop.OpS390XLGDR {
+			break
+		}
+		y := v_1.Args[0]
+		if y.Op != ssaop.OpS390XPairWord {
+			break
+		}
+		mem := v_2
+		if !(t.Size() == 8) {
+			break
+		}
+		v.Reset(ssaop.OpS390XFMOVDstore)
+		v.AddArg3(ptr, y, mem)
 		return true
 	}
 	// match: (Store {t} ptr val mem)

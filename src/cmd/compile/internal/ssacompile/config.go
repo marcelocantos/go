@@ -282,6 +282,9 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 
 	c.ABI0 = abi.NewABIConfig(0, 0, ctxt.Arch.FixedFrameSize, 0)
 	c.ABI1 = abi.NewABIConfig(len(c.IntParamRegs), len(c.FloatParamRegs), ctxt.Arch.FixedFrameSize, 1)
+	if arch == "s390x" && ctypes.DecimalFPRHoles() {
+		c.ABI1.SetDecimalFPRHoles(ctypes.DecimalFPRPartnerFirst())
+	}
 
 	if ctxt.Flag_shared {
 		// LoweredWB is secretly a CALL and CALLs on 386 in

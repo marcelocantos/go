@@ -195,7 +195,7 @@ func PopulateABIInRegArgOps(f *ssa.Func) {
 		home := abiRegIndexToRegister(regs[0])
 		if abi.WholeInPair(t) {
 			// One value in the pair register of its two ABI registers
-			// (low word, high word), as expand_calls passes it.
+			// (its words' in memory order), as expand_calls passes it.
 			home = int8(ssa.PairRegForAbiRegs(regs[0], regs[1], f.Config))
 		}
 		f.SetHome(v, &f.Config.Registers[home])
@@ -233,7 +233,8 @@ func PopulateABIInRegArgOps(f *ssa.Func) {
 		// each piece to see whether we've seen an arg reg op for it.
 		// Walk the values that carry the param (abi.RegisterValueTypes):
 		// one per register, except that a value kept whole in a register
-		// pair spans two, at the offset of its first (low word) register.
+		// pair spans two, at the offset of its first register (its word
+		// at offset 0).
 		types, offsets := inp.RegisterTypesAndOffsets()
 		vtypes := inp.AppendRegisterValueTypes(nil)
 		for i, k := 0, 0; i < len(vtypes); i++ {

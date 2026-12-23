@@ -8,6 +8,7 @@ import (
 	"internal/abi"
 	"internal/goarch"
 	"internal/goexperiment"
+	"math/bits"
 	"unsafe"
 )
 
@@ -88,6 +89,10 @@ type abiSeq struct {
 
 	stackBytes   uintptr // stack space used
 	iregs, fregs int     // registers used
+
+	// Under decimalFPRHoles, bit i is set when float register index i
+	// is taken.
+	fused uint64
 }
 
 func (a *abiSeq) dump() {
@@ -304,15 +309,70 @@ func (a *abiSeq) assignIntN(offset, size uintptr, n int, ptrMap uint8) bool {
 // Returns whether assignment succeeded.
 // decimalInFPRs reports whether the compiler passes decimals in the
 // floating-point registers (cmd/compile/internal/types.DecimalInFPRs): on
-// linux/ppc64le, unless GOEXPERIMENT=decimalsoft.
-const decimalInFPRs = goarch.IsPpc64le == 1 && !goexperiment.DecimalSoft
+// linux/ppc64le and linux/s390x, unless GOEXPERIMENT=decimalsoft.
+const decimalInFPRs = (goarch.IsPpc64le == 1 || goarch.IsS390x == 1) && !goexperiment.DecimalSoft
 
-// assignDecimal128Pair assigns the decimal128 at offset to an even/odd
-// floating-point register pair as the compiler does: float register index
-// i is F(i+1), so an odd index is an even register; an odd register is
-// skipped to reach one; the high word, at offset+8, goes in the even
+// decimalFPRHoles reports whether the compiler assigns floating-point
+// registers as linux/s390x's pairs Fn:Fn+2 need: a decimal128 takes the
+// first pair with both registers free, and any other part the register
+// lowestFreeFloat gives, which may be one a pair passed over
+// (cmd/compile/internal/types.DecimalFPRHoles).
+const decimalFPRHoles = decimalInFPRs && goarch.IsS390x == 1
+
+// decimalFPRPartnerFirst reports whether, under decimalFPRHoles, a single
+// register part prefers a free register whose pair partner is taken
+// (cmd/compile/internal/types.DecimalFPRPartnerFirst): only with
+// GOEXPERIMENT=decimal; without it, the lowest free register.
+const decimalFPRPartnerFirst = decimalFPRHoles && goexperiment.Decimal
+
+// lowestFreeFloat returns the float register index a single register
+// part takes under decimalFPRHoles, given the taken registers used: under
+// decimalFPRPartnerFirst, the lowest free one whose pair partner
+// (index^2) is taken; else, or if there is none, the lowest free one; -1
+// if none is free.
+func lowestFreeFloat(used uint64) int {
+	free := ^used & (1<<floatArgRegs - 1)
+	if free == 0 {
+		return -1
+	}
+	if decimalFPRPartnerFirst {
+		// Bit i of partnerTaken is bit i^2 of used.
+		partnerTaken := (used&0x3333333333333333)<<2 | (used&0xcccccccccccccccc)>>2
+		if c := free & partnerTaken; c != 0 {
+			return bits.TrailingZeros64(c)
+		}
+	}
+	return bits.TrailingZeros64(free)
+}
+
+// decimalPairsS390X are the float register indices of the first registers
+// of linux/s390x's floating-point register pairs Fn:Fn+2, in the order a
+// decimal128 takes them, as cmd/compile/internal/abi assigns them. Float
+// register index i is Fi.
+var decimalPairsS390X = [...]int{0, 1, 4, 5, 8, 9, 12, 13}
+
+// assignDecimal128Pair assigns the decimal128 at offset to a
+// floating-point register pair as the compiler does. On linux/s390x see
+// decimalFPRHoles. On linux/ppc64le the pair is even/odd: float register
+// index i is F(i+1), so an odd index is an even register; an odd register
+// is skipped to reach one; the high word, at offset+8, goes in the even
 // register and the low word in the odd.
 func (a *abiSeq) assignDecimal128Pair(offset uintptr) bool {
+	if decimalFPRHoles {
+		// The first pair Fn:Fn+2 whose two registers are both free; the
+		// high word, at offset (big-endian), goes in Fn.
+		for _, f := range decimalPairsS390X {
+			if f+2 < floatArgRegs && a.fused&(1<<f|1<<(f+2)) == 0 {
+				a.fused |= 1<<f | 1<<(f+2)
+				a.fregs += 2
+				a.steps = append(a.steps,
+					abiStep{kind: abiStepFloatReg, offset: offset, size: 8, freg: f},
+					abiStep{kind: abiStepFloatReg, offset: offset + 8, size: 8, freg: f + 2})
+				return true
+			}
+		}
+		return false
+	}
 	f := a.fregs
 	if f%2 == 0 {
 		f++
@@ -333,6 +393,25 @@ func (a *abiSeq) assignFloatN(offset, size uintptr, n int) bool {
 	}
 	if a.fregs+n > floatArgRegs || floatRegSize < size {
 		return false
+	}
+	if decimalFPRHoles {
+		// Each part takes the register lowestFreeFloat gives, as the
+		// compiler assigns them (cmd/compile/internal/abi.lowestFreeFloat).
+		for i := 0; i < n; i++ {
+			f := lowestFreeFloat(a.fused)
+			if f < 0 {
+				return false
+			}
+			a.fused |= 1 << f
+			a.fregs++
+			a.steps = append(a.steps, abiStep{
+				kind:   abiStepFloatReg,
+				offset: offset + uintptr(i)*size,
+				size:   size,
+				freg:   f,
+			})
+		}
+		return true
 	}
 	for i := 0; i < n; i++ {
 		a.steps = append(a.steps, abiStep{

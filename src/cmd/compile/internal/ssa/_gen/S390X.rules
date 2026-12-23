@@ -417,6 +417,17 @@
 (PairMake (PairWord [0] x) (PairWord [1] x)) => x
 (Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 => (PairMake (FMOVDload <typ.Float64> ptr mem) (FMOVDload <typ.Float64> [8] ptr mem))
 (Store {t} ptr val mem) && t.IsDecimal() && t.Size() == 16 => (FMOVDstore ptr (PairWord [0] val) (FMOVDstore <types.TypeMem> [8] ptr (PairWord [1] val) mem))
+// A decimal word that is in an FPR is stored from it, not moved to a GPR
+// first: a decimal64 (DecimalFloatToBits) and a word of a decimal128 in a
+// pair. Parameters reach the stack this way at -N, where the debug
+// information looks for an argument register stored to its slot.
+(Store {t} ptr y:(LGDR x) mem) && y.Type.IsDecimal() && t.Size() == 8 => (FMOVDstore ptr x mem)
+(MOVDstore [off] {sym} ptr y:(LGDR x) mem) && y.Type.IsDecimal() => (FMOVDstore [off] {sym} ptr x mem)
+(Store {t} ptr (DecimalFloatToBits x) mem) && t.Size() == 8 => (FMOVDstore ptr x mem)
+(Store {t} ptr (Decimal128Hi x) mem) => (FMOVDstore ptr (PairWord <typ.Float64> [0] x) mem)
+(Store {t} ptr (Decimal128Lo x) mem) => (FMOVDstore ptr (PairWord <typ.Float64> [1] x) mem)
+(Store {t} ptr (LGDR y:(PairWord x)) mem) && t.Size() == 8 => (FMOVDstore ptr y mem)
+(MOVDstore [off] {sym} ptr (LGDR y:(PairWord x)) mem) => (FMOVDstore [off] {sym} ptr y mem)
 // The two word loads of a decimal128 are one pair load, in the loads'
 // block, where their memory is current.
 (PairMake hi:(FMOVDload [off0] {sym} ptr mem) lo:(FMOVDload [off1] {sym} ptr mem)) && int64(off1) == int64(off0)+8 && hi.Block == lo.Block && hi.Uses == 1 && lo.Uses == 1 && ssa.Clobber(hi, lo) => @hi.Block (PairLoad <v.Type> [off0] {sym} ptr mem)

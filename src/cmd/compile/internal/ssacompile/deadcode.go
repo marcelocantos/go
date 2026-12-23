@@ -70,6 +70,11 @@ func deadcode(f *ssa.Func) {
 		s.Clear()
 		values := f.NamedValues[name]
 		for _, v := range values {
+			// A dead copy of a decimal's bits between register
+			// files leaves its name to the value it copied.
+			for !live[v.ID] && ssa.IsDecimalBitCopy(v) {
+				v = v.Args[0]
+			}
 			if live[v.ID] && !s.Contains(v.ID) {
 				values[j] = v
 				j++

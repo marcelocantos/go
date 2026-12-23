@@ -550,18 +550,24 @@ func Bits128(a []decimal128) (uint64, uint64) {
 }
 
 // A decimal128 parameter or result is one value in the pair register of
-// its two ABI registers, as item 10 assigns them (F2:F3 = P1 first), so
-// there is no move at entry or return.
+// its two ABI registers, as item 10 assigns them (F2:F3 = P1 first on
+// linux/ppc64le, F0:F2 = P0 first on linux/s390x), so there is no move at
+// entry or return.
 func ArgAdd128(x, y decimal128) decimal128 {
 	// ppc64le:"DADDQ F4, F2, F2" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	// s390x:"AXTRA [$]8, F1, F0, F0" -"FMOVD F[0-9]+, F[0-9]+" -"LXR"
 	return x + y
 }
 
 // A decimal128 after a float64 starts at an even FPR, skipping one:
 // a in F1, x in P1 (F2:F3), b in F4, F5 unused, y in P3 (F6:F7); the
-// results are P1, then F4.
+// results are P1, then F4. On linux/s390x a decimal128 takes the first
+// pair Fn:Fn+2 with both registers free and a float64 fills a register a
+// pair passed over: a in F0, x in P1 (F1:F3), b in F2, y in P4 (F4:F6);
+// the results are P0 (F0:F2), then F1, so the results move.
 func Mixed128(a float64, x decimal128, b float64, y decimal128) (decimal128, float64) {
 	// ppc64le:"DADDQ F6, F2, F2" "FADD F4, F1, F4" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	// s390x:"AXTRA [$]8, F4, F1, F4" "FADD F2, F0" "LXR F4, F0"
 	return x + y, a + b
 }
 
@@ -574,9 +580,10 @@ func Store128(p *decimal128, x, y decimal128) {
 //go:noinline
 func id128(x decimal128) decimal128 { return x }
 
-// A call takes its decimal128 argument and gives its result in P1, with no
-// moves around it.
+// A call takes its decimal128 argument and gives its result in P1 (P0 on
+// linux/s390x), with no moves around it.
 func Call128(p *decimal128) decimal128 {
 	// ppc64le:"CALL command-line-arguments.id128" "DMULQ" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD"
+	// s390x:"CALL command-line-arguments.id128" "MXTRA [$]8, F1, F0, F0" -"FMOVD F[0-9]+, F[0-9]+" -"LXR"
 	return id128(*p) * *p
 }
