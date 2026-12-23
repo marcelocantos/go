@@ -375,6 +375,7 @@
 // at most 33, cannot pass Xmax; the result is E(x) + E(reround(1, x at 0))
 // less twice the bias.
 (DPDLogb128 x) => (ADDconst [-2*6176] (ADD <typ.Int64> (MFVSRD (DXEXQ x)) (MFVSRD (DXEXQ (DRRNDQ <x.Type> [1] (MTVSRD (MOVDconst [1])) (DIEXQ <x.Type> (MTVSRD (MOVDconst [6176])) x))))))
+(DPDEncodeBCD128 <t> hi lo) => (DENBCDQ (PairMake <t> (MTVSRD hi) (MTVSRD lo)))
 (Select0 (DPDDecodeBCD128 x)) => (MFVSRD (PairWord <typ.Float64> [0] (DDEDPDQ <x.Type> x)))
 (Select1 (DPDDecodeBCD128 x)) => (MFVSRD (PairWord <typ.Float64> [1] (DDEDPDQ <x.Type> x)))
 // The memory form of a decimal128 differs from its native encoding in

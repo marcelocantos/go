@@ -216,6 +216,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDDiv128(v)
 	case ssaop.OpDPDDiv64:
 		return rewriteValue_OpDPDDiv64(v)
+	case ssaop.OpDPDEncodeBCD128:
+		return rewriteValue_OpDPDEncodeBCD128(v)
 	case ssaop.OpDPDEq128:
 		return rewriteValue_OpDPDEq128(v)
 	case ssaop.OpDPDEq64:
@@ -2023,6 +2025,28 @@ func rewriteValue_OpDPDDiv64(v *ssa.Value) bool {
 		v1.AddArg(x)
 		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
 		v2.AddArg(y)
+		v0.AddArg2(v1, v2)
+		v.AddArg(v0)
+		return true
+	}
+}
+func rewriteValue_OpDPDEncodeBCD128(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	b := v.Block
+	typ := &b.Func.Config.Types
+	// match: (DPDEncodeBCD128 <t> hi lo)
+	// result: (DENBCDQ (PairMake <t> (MTVSRD hi) (MTVSRD lo)))
+	for {
+		t := v.Type
+		hi := v_0
+		lo := v_1
+		v.Reset(ssaop.OpPPC64DENBCDQ)
+		v0 := b.NewValue0(v.Pos, ssaop.OpPPC64PairMake, t)
+		v1 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v1.AddArg(hi)
+		v2 := b.NewValue0(v.Pos, ssaop.OpPPC64MTVSRD, typ.Float64)
+		v2.AddArg(lo)
 		v0.AddArg2(v1, v2)
 		v.AddArg(v0)
 		return true

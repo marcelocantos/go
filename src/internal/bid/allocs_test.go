@@ -735,6 +735,12 @@ func allocCases() map[string]func() {
 				}
 			}
 		},
+		"DPDParse128": func() {
+			for _, s := range strs {
+				x, ok := bid.DPDParse128(s)
+				asU128, asBool = x, asBool || ok
+			}
+		},
 	}
 }
 

@@ -935,7 +935,7 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ssaop.OpPPC64DCMPUQ, ssaop.OpPPC64DCTQPQ, ssaop.OpPPC64DCFFIXQ, ssaop.OpPPC64DRDPQ,
 		ssaop.OpPPC64DCTFIXQ, ssaop.OpPPC64DRINTNQ, ssaop.OpPPC64DQUAQ, ssaop.OpPPC64DQUAQDRN,
 		ssaop.OpPPC64DQUAQVarDRN, ssaop.OpPPC64DTSTDCQ, ssaop.OpPPC64DTSTEXQ, ssaop.OpPPC64DXEXQ,
-		ssaop.OpPPC64DIEXQ, ssaop.OpPPC64DRRNDQ, ssaop.OpPPC64DDEDPDQ:
+		ssaop.OpPPC64DIEXQ, ssaop.OpPPC64DRRNDQ, ssaop.OpPPC64DDEDPDQ, ssaop.OpPPC64DENBCDQ:
 		dfp128(s, v)
 
 	case ssaop.OpPPC64FCMPU, ssaop.OpPPC64DCMPU, ssaop.OpPPC64CMP, ssaop.OpPPC64CMPW, ssaop.OpPPC64CMPU, ssaop.OpPPC64CMPWU:
@@ -2386,9 +2386,9 @@ func dfp128(s *ssagen.State, v *ssa.Value) {
 		p := s.Prog(v.Op.Asm())
 		p.From = reg(v.Args[0].Reg())
 		p.To = reg(pair(v))
-	case ssaop.OpPPC64DRDPQ, ssaop.OpPPC64DDEDPDQ:
+	case ssaop.OpPPC64DRDPQ, ssaop.OpPPC64DDEDPDQ, ssaop.OpPPC64DENBCDQ:
 		p := s.Prog(v.Op.Asm())
-		if v.Op == ssaop.OpPPC64DDEDPDQ {
+		if v.Op == ssaop.OpPPC64DDEDPDQ || v.Op == ssaop.OpPPC64DENBCDQ {
 			// DDEDPDQ $0 (unsigned, the rightmost 32 digits), FRB.
 			p.From = obj.Addr{Type: obj.TYPE_CONST, Offset: 0}
 			p.Reg = pair(v.Args[0])

@@ -664,6 +664,11 @@ var genericOps = []opData{
 	// The rightmost 32 digits of the coefficient of the finite arg0 in
 	// unsigned BCD, (hi, lo), as DFP Decode DPD To BCD gives them.
 	{name: "DPDDecodeBCD128", argLength: 1, typ: "(UInt64,UInt64)"},
+	// decimal128 with quantum one from 32 unsigned BCD digits, the high
+	// word arg0 and the low word arg1; and from the 32 ASCII digits at
+	// arg0 (zoned, s390x only), arg1 the memory. Used to parse numerals.
+	{name: "DPDEncodeBCD128", argLength: 2},
+	{name: "DPDFromZoned128", argLength: 2},
 
 	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"}, // int64 arg0 to decimal64
 	{name: "DPDToInt64", argLength: 1, typ: "Int64"},    // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64

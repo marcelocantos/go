@@ -548,6 +548,7 @@ func init() {
 		{name: "DXEXQ", argLength: 1, reg: dfpPF, asm: "DXEXQ", typ: "Float64"},                 // the biased exponent of arg0, or a negative code for an infinity or a NaN, as an int64
 		{name: "DIEXQ", argLength: 2, reg: dfpFPP, asm: "DIEXQ"},                                // arg1 with the biased exponent in arg0
 		{name: "DRRNDQ", argLength: 2, reg: dfpFPP, asm: "DRRNDQ", aux: "Int8"},                 // arg1 rerounded to the number of digits in arg0; auxint RMC
+		{name: "DENBCDQ", argLength: 1, reg: dfpPP, asm: "DENBCDQ"},                             // decimal128, quantum one, from the 32 unsigned BCD digits in arg0
 		{name: "DDEDPDQ", argLength: 1, reg: dfpPP, asm: "DDEDPDQ"},                             // the rightmost 32 digits of arg0 in unsigned BCD
 
 		{name: "CMP", argLength: 2, reg: gp2cr, asm: "CMP", typ: "Flags"},     // arg0 compare to arg1

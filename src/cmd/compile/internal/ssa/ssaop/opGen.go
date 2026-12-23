@@ -6092,6 +6092,7 @@ const (
 	OpPPC64DXEXQ
 	OpPPC64DIEXQ
 	OpPPC64DRRNDQ
+	OpPPC64DENBCDQ
 	OpPPC64DDEDPDQ
 	OpPPC64CMP
 	OpPPC64CMPU
@@ -6517,6 +6518,8 @@ const (
 	OpS390XESXTR
 	OpS390XIEXTR
 	OpS390XCUXTR
+	OpS390XCXUTR
+	OpS390XCXZT
 	OpS390XXIHF
 	OpS390XVXF
 	OpS390XPairMake
@@ -7343,6 +7346,8 @@ const (
 	OpDPDInsertBiasedExp128
 	OpDPDLogb128
 	OpDPDDecodeBCD128
+	OpDPDEncodeBCD128
+	OpDPDFromZoned128
 	OpDPDFromInt64
 	OpDPDToInt64
 	OpDPDFromUint64
@@ -101901,6 +101906,19 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:   "DENBCDQ",
+		ArgLen: 1,
+		asm:    ppc64.ADENBCDQ,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 0, V2: 562941363486720}}, // P0 P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15
+			},
+		},
+	},
+	{
 		Name:   "DDEDPDQ",
 		ArgLen: 1,
 		asm:    ppc64.ADDEDPDQ,
@@ -108040,6 +108058,34 @@ var OpcodeTable = [...]OpInfo{
 			Outputs: []OutputInfo{
 				{0, RegMask{V1: 4, V2: 0}}, // R2
 				{1, RegMask{V1: 8, V2: 0}}, // R3
+			},
+		},
+	},
+	{
+		Name:   "CXUTR",
+		ArgLen: 2,
+		asm:    s390x.ACXUTR,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 4, V2: 0}}, // R2
+				{1, RegMask{V1: 8, V2: 0}}, // R3
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+			},
+		},
+	},
+	{
+		Name:           "CXZT",
+		ArgLen:         2,
+		FaultOnNilArg0: true,
+		asm:            s390x.ACXZT,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{0, RegMask{V1: 23550, V2: 0}}, // R1 R2 R3 R4 R5 R6 R7 R8 R9 R11 R12 R14
+			},
+			Outputs: []OutputInfo{
+				{0, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
 			},
 		},
 	},
@@ -116663,6 +116709,16 @@ var OpcodeTable = [...]OpInfo{
 	{
 		Name:    "DPDDecodeBCD128",
 		ArgLen:  1,
+		Generic: true,
+	},
+	{
+		Name:    "DPDEncodeBCD128",
+		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDFromZoned128",
+		ArgLen:  2,
 		Generic: true,
 	},
 	{

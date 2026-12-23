@@ -235,6 +235,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDDiv128(v)
 	case ssaop.OpDPDDiv64:
 		return rewriteValue_OpDPDDiv64(v)
+	case ssaop.OpDPDEncodeBCD128:
+		return rewriteValue_OpDPDEncodeBCD128(v)
 	case ssaop.OpDPDEq128:
 		return rewriteValue_OpDPDEq128(v)
 	case ssaop.OpDPDEq64:
@@ -251,6 +253,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDFromUint64(v)
 	case ssaop.OpDPDFromUint64To128:
 		return rewriteValue_OpDPDFromUint64To128(v)
+	case ssaop.OpDPDFromZoned128:
+		return rewriteValue_OpDPDFromZoned128(v)
 	case ssaop.OpDPDInsertBiasedExp128:
 		return rewriteValue_OpDPDInsertBiasedExp128(v)
 	case ssaop.OpDPDInsertExp128:
@@ -1824,6 +1828,19 @@ func rewriteValue_OpDPDDiv64(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDPDEncodeBCD128(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (DPDEncodeBCD128 hi lo)
+	// result: (CXUTR hi lo)
+	for {
+		hi := v_0
+		lo := v_1
+		v.Reset(ssaop.OpS390XCXUTR)
+		v.AddArg2(hi, lo)
+		return true
+	}
+}
 func rewriteValue_OpDPDEq128(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
@@ -1954,6 +1971,19 @@ func rewriteValue_OpDPDFromUint64To128(v *ssa.Value) bool {
 		x := v_0
 		v.Reset(ssaop.OpS390XCXLGTR)
 		v.AddArg(x)
+		return true
+	}
+}
+func rewriteValue_OpDPDFromZoned128(v *ssa.Value) bool {
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (DPDFromZoned128 ptr mem)
+	// result: (CXZT ptr mem)
+	for {
+		ptr := v_0
+		mem := v_1
+		v.Reset(ssaop.OpS390XCXZT)
+		v.AddArg2(ptr, mem)
 		return true
 	}
 }

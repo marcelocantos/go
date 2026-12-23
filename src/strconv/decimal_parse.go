@@ -266,7 +266,8 @@ const maxDecimalExp = 6250
 
 // kernelParse is the kernel's Parse of the given bitSize, which reads the
 // character form, with roundTiesToEven. A decimal128 is parsed into UBD,
-// which is the stored form, with no conversion from BID.
+// which is the stored form, with no conversion from BID; where the stored
+// form is DPD, a numeral that needs no rounding is parsed straight to DPD.
 //
 // The kernel reads a NaN's sign, signaling bit and payload; ParseDecimal
 // keeps none of them, and every NaN comes back as the quiet NaN with a
@@ -280,6 +281,12 @@ func kernelParse(s string, bitSize int) (decimal128, bid.Status) {
 		}
 		z := bid.UBDWiden128(x)
 		return decimal.UBD128frombits(z.Hi, z.Lo), st
+	}
+	if bid.NativeDPD {
+		// Straight to DPD, the stored form, when no rounding is needed.
+		if x, ok := bid.DPDParse128(s); ok {
+			return decimal.FromBits128(x.Hi^bid.NativeZero128Hi, x.Lo), bid.Exact
+		}
 	}
 	x, st := bid.UBDParse128(s, bid.RoundTiesToEven)
 	if x.Hi>>59 == bid.UBDNaNTag {

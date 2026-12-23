@@ -855,6 +855,9 @@ func benchRowList() benchRows {
 		rs.add("Parse", "128", c.class, "Parse128", func(b *testing.B) {
 			loop1(b, []string{c.s}, func(s string) bits { x, _ := bid.Parse128(s, rne); return x })
 		})
+		rs.add("DPDParse", "128", c.class, "DPDParse128", func(b *testing.B) {
+			loop1(b, []string{c.s}, func(s string) bid.Uint128 { x, _ := bid.DPDParse128(s); return x })
+		})
 		if c.class != "digits" {
 			rs.add("Parse", "float64", c.class, "", func(b *testing.B) {
 				loop1(b, []string{c.s}, func(s string) float64 { x, _ := strconv.ParseFloat(s, 64); return x })

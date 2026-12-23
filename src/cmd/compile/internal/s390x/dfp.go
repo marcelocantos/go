@@ -184,6 +184,17 @@ func dfpGenValue(s *ssagen.State, v *ssa.Value) {
 		p := s.Prog(v.Op.Asm())
 		p.From = reg(high(v.Args[0]))
 		p.To = reg(v.Reg0())
+	case ssaop.OpS390XCXUTR:
+		// The operand in the even/odd pair R2:R3, the high word in R2.
+		p := s.Prog(v.Op.Asm())
+		p.From = reg(v.Args[0].Reg())
+		p.To = reg(high(v))
+	case ssaop.OpS390XCXZT:
+		// CXZT $0 (unsigned), $32, 0(arg0), Fpair.
+		p := s.Prog(v.Op.Asm())
+		p.From = constant(0)
+		p.AddRestSourceArgs([]obj.Addr{constant(32), {Type: obj.TYPE_MEM, Reg: v.Args[0].Reg()}})
+		p.To = reg(high(v))
 	case ssaop.OpS390XXIHF:
 		p := s.Prog(v.Op.Asm())
 		p.From = constant(v.AuxInt)

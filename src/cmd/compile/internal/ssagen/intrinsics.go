@@ -280,6 +280,17 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		c := s.newValue1(ssaop.OpDPDFromInt64To128, d128, args[0])
 		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[1], c))
 	}, sys.ArchPPC64LE, sys.ArchS390X)
+	// Numeral digits to DPD: BCD on both targets, ASCII (zoned) on s390x.
+	addDPD("internal/bid", "dpdFromBCDExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		d128 := types.Types[types.TDECIMAL128]
+		c := s.newValue2(ssaop.OpDPDEncodeBCD128, d128, args[0], args[1])
+		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[2], c))
+	}, sys.ArchPPC64LE, sys.ArchS390X)
+	addDPD("internal/bid", "dpdFromZonedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		d128 := types.Types[types.TDECIMAL128]
+		c := s.newValue2(ssaop.OpDPDFromZoned128, d128, args[0], s.mem())
+		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[1], c))
+	}, sys.ArchS390X)
 	addDPD("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDAbsWord, n.Type(), args[0])
 	}, sys.ArchPPC64LE, sys.ArchS390X)
