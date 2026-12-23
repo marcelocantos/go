@@ -2495,3 +2495,19 @@ BenchmarkKernel/DPDParse/128/digits-12          	   51681	      2377 ns/op	     
 BenchmarkKernel/DPDParse/128/digits-12          	   51589	      2414 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDParse/128/digits-12          	   49900	      2430 ns/op	       0 B/op	       0 allocs/op
 BenchmarkKernel/DPDParse/128/digits-12          	   51621	      2395 ns/op	       0 B/op	       0 allocs/op
+#
+# One row was added for DPDAppendSci128 (DPDAppendSci/128/mixed), plain
+# 'a' straight from DPD, with the same flags
+# (-test.bench 'BenchmarkKernel/DPDAppendSci/128/'), on 2026-12-23 at 16:06
+# EST on the same machine, load 1.94 1.58 1.77 at the start and 1.87 1.57
+# 1.76 at the end, on the tree of the commit that adds it; the lines below
+# are that output unedited. On darwin/arm64 DPDAppendSci128 runs in
+# software; the DFP path it exists for is that of s390x and ppc64le.
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2119689	        56.05 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2161604	        55.73 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2137922	        56.30 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2141052	        55.35 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2158957	        58.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 1939045	        57.37 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2155774	        55.86 ns/op	       0 B/op	       0 allocs/op
+BenchmarkKernel/DPDAppendSci/128/mixed-12         	 2149408	        55.80 ns/op	       0 B/op	       0 allocs/op
