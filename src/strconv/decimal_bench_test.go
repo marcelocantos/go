@@ -12,20 +12,21 @@ import (
 )
 
 // BenchmarkAppendDecimal128 appends decimal128 values at full precision
-// into a buffer with room: short values, which every target formats from
-// the coefficient in a register, among them the nonexponential form below
-// one at eight places or more, and long values of nine digits or more, in
-// the canonical form ('g') and the nonexponential form ('f'). A target that
-// stores decimal128 as DPD formats both from the encoding's BCD.
+// into a buffer with room: values on the 8-digit path (a coefficient below
+// 10^8), which every target formats from the coefficient in a register,
+// among them the nonexponential form below one at eight places or more, and
+// values on the general path, of nine digits or more, in the canonical
+// form ('g') and the nonexponential form ('f'). A target that stores
+// decimal128 as DPD formats both from the encoding's BCD.
 func BenchmarkAppendDecimal128(b *testing.B) {
 	benchmarks := []struct {
 		name string
 		d    decimal128
 		fmt  byte
 	}{
-		{"Short/g", decimal128(339.78), 'g'},
-		{"Short/f", decimal128(339.78), 'f'},
-		{"ShortInt/g", decimal128(33909), 'g'},
+		{"Digits5/g", decimal128(339.78), 'g'},
+		{"Digits5/f", decimal128(339.78), 'f'},
+		{"Digits5Int/g", decimal128(33909), 'g'},
 		{"Nonexponential9Places/f", decimal128(0.000001234), 'f'},
 		{"Digits9/g", decimal128(1234.56789), 'g'},
 		{"Digits9/f", decimal128(1234.56789), 'f'},

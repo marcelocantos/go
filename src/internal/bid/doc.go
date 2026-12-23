@@ -2509,7 +2509,7 @@
 // nanoseconds. TestParse8Digits checks it against the general scanner alone,
 // bit for bit, on every string of up to six characters over a small
 // alphabet and on random longer ones. Measured 2026-11-10 (Apple M4 Max,
-// interleaved, n=8): Parse/128/short 12.2 → 4.9 ns, Parse/64/short 11.5 →
+// interleaved, n=8): Parse/128/8digits 12.2 → 4.9 ns, Parse/64/8digits 11.5 →
 // 4.6; a word and a numeral of more than eight bytes after its sign pay a
 // length and first-byte check, an exponent form of at most eight bytes the
 // loads and the digit test.
