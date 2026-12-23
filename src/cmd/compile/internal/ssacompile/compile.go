@@ -439,6 +439,7 @@ var passes = [...]ssa.Pass{
 	{Name: "ptr stats", Fn: ptrStats},
 	{Name: "softfloat", Fn: softfloat, Required: true},
 	{Name: "branchelim", Fn: branchelim},
+	{Name: "decimal phi form", Fn: decimalPhiForm},
 	{Name: "late opt", Fn: opt, Required: true},
 	{Name: "dead auto elim", Fn: elimDeadAutosGeneric},
 	{Name: "sccp", Fn: sccp},

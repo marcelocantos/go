@@ -489,13 +489,16 @@ func ToFloat128(x decimal128) float64 {
 
 // On linux/ppc64le a decimal128 is one value in an FPR pair register
 // (F2n:F2n+1), on which the decimal instructions work whole: a loop's
-// running sum stays in one pair, starting from two XXLXOR, each element
-// loaded straight into a pair (the low word at +0 into the odd FPR, the
-// high word at +8 into the even one), with no moves in the loop.
+// running sum stays in one pair in the native encoding, from 0E+0, each
+// element loaded straight into a pair (the low word at +0 into the odd
+// FPR, the high word at +8 into the even one) and changed to the native
+// encoding there, with no moves in the loop; the sum is changed back to
+// the memory form once, after the loop. Likewise on linux/s390x
+// (Fn:Fn+2, the high word at +0).
 func Sum128(a []decimal128) decimal128 {
 	var s decimal128
-	for i := range a { // ppc64le:"XXLXOR VS([0-9]*[02468]), VS[0-9]+, VS[0-9]+" "XXLXOR VS([0-9]*[13579]), VS[0-9]+, VS[0-9]+"
-		// ppc64le:"DADDQ" "FMOVD [(]R[0-9]+[)], F[0-9]*[13579]" "FMOVD 8[(]R[0-9]+[)], F[0-9]*[02468]" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
+	for i := range a {
+		// ppc64le:"DADDQ" "XXLXOR VS([0-9]*[02468]), VS[0-9]+, VS[0-9]+" -"XXLXOR VS([0-9]*[13579]), VS[0-9]+, VS[0-9]+" "FMOVD [(]R[0-9]+[)], F[0-9]*[13579]" "FMOVD 8[(]R[0-9]+[)], F[0-9]*[02468]" -"FMOVD F[0-9]+, F[0-9]+" -"MTVSRD" -"MFVSRD" -"XXPERMDI" -"CALL [^r]"
 		s += a[i]
 	}
 	return s
