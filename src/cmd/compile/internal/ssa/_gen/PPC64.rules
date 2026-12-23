@@ -423,6 +423,11 @@
 (PairMake <t> (PairXORWord [0] x m) lo) => (PairXORHi (PairMake <t> (PairWord <typ.Float64> [0] x) lo) m)
 (PairMake (PairWord [0] x) (PairWord [1] x)) => x
 (XXLXORF (PairWord [i] x) m) => (PairXORWord [i] x m)
+(PairWord [1] (PairXORHi x _)) => (PairWord [1] x)
+(PairWord [0] (PairXORHi x m)) => (PairXORWord [0] x m)
+// Two memory-form XORs with the same mask cancel, whichever pass made them.
+(XXLXORF (XXLXORF x (FMOVDconst [c])) (FMOVDconst [d])) && c == d => x
+(XXLXORF (PairXORWord [i] x (FMOVDconst [c])) (FMOVDconst [d])) && c == d => (PairWord [i] x)
 (Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 => (PairMake (FMOVDload [8] ptr mem) (FMOVDload ptr mem))
 (Store {t} ptr val mem) && t.IsDecimal() && t.Size() == 16 => (FMOVDstore [8] ptr (PairWord [0] val) (FMOVDstore ptr (PairWord [1] val) mem))
 // The two word loads of a decimal128 are one pair load.

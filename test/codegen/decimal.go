@@ -40,6 +40,7 @@ func AddPtr64(p, q, r *decimal64) {
 
 func Sub64(x, y decimal64) decimal64 {
 	// ppc64le:"DSUB" -"CALL"
+	// s390x:"SDTRA" -"CALL"
 	// amd64:"CALL internal/bid.subSlow64" -"CALL runtime.dsub64"
 	// arm64:"CALL internal/bid.subSlow64" -"CALL runtime.dsub64"
 	return x - y
@@ -47,6 +48,7 @@ func Sub64(x, y decimal64) decimal64 {
 
 func Mul64(x, y decimal64) decimal64 {
 	// ppc64le:"DMUL" -"CALL"
+	// s390x:"MDTRA" -"CALL"
 	// amd64:"CALL internal/bid.mulSlow64" -"CALL runtime.dmul64"
 	// arm64:"CALL internal/bid.mulSlow64" -"CALL runtime.dmul64"
 	return x * y
@@ -54,6 +56,7 @@ func Mul64(x, y decimal64) decimal64 {
 
 func Div64(x, y decimal64) decimal64 {
 	// ppc64le:"DDIV" -"CALL"
+	// s390x:"DDTRA" -"CALL"
 	// amd64:"CALL internal/bid.div64" -"CALL runtime.ddiv64"
 	// arm64:"CALL internal/bid.div64" -"CALL runtime.ddiv64"
 	return x / y
@@ -61,6 +64,7 @@ func Div64(x, y decimal64) decimal64 {
 
 func Less64(x, y decimal64) bool {
 	// ppc64le:"DCMPU" -"CALL"
+	// s390x:"CDTR" -"CALL"
 	// arm64:"CALL internal/bid.quietCmpSlow64" -"UMULH" -"CALL runtime.dlt64"
 	// amd64:"CALL internal/bid.quietCmpSlow64" -"MULX?Q" -"CALL runtime.dlt64"
 	return x < y
@@ -68,6 +72,7 @@ func Less64(x, y decimal64) bool {
 
 func Add128(x, y decimal128) decimal128 {
 	// ppc64le:"DADDQ" -"CALL"
+	// s390x:"AXTRA" -"CALL"
 	// UBD (the default, ubdLevel 2): decimal128-go's first-level add path
 	// narrowed to one-word coefficients, one guard ((xh^yh) | xh<<15 == 0),
 	// in front of the kernel's ties-to-even entry; operands of opposite
@@ -79,6 +84,7 @@ func Add128(x, y decimal128) decimal128 {
 
 func Sub128(x, y decimal128) decimal128 {
 	// ppc64le:"DSUBQ" -"CALL"
+	// s390x:"SXTRA" -"CALL"
 	// UBD (the default, ubdLevel 2): the second-level add path narrowed to
 	// one-word coefficients: one borrow, the difference negated by the
 	// borrow's mask, +0 for an exact zero; in front of the kernel's
@@ -90,6 +96,7 @@ func Sub128(x, y decimal128) decimal128 {
 
 func Mul128(x, y decimal128) decimal128 {
 	// ppc64le:"DMULQ" -"CALL"
+	// s390x:"MXTRA" -"CALL"
 	// UBD (the default, ubdLevel 2): decimal128-go's first-level
 	// multiply path, one-word coefficients and a product below 2^112 (its
 	// high word shifted right by 48), in front of the kernel's ties-to-even
@@ -101,6 +108,7 @@ func Mul128(x, y decimal128) decimal128 {
 
 func Div128(x, y decimal128) decimal128 {
 	// ppc64le:"DDIVQ" -"CALL"
+	// s390x:"DXTRA" -"CALL"
 	// UBD: the kernel's ties-to-even entry at every level, nothing inline.
 	// arm64:"CALL internal/bid.ubdDivTTE128" -"CALL runtime.ddiv128"
 	// amd64:"CALL internal/bid.ubdDivTTE128" -"CALL runtime.ddiv128"
@@ -110,6 +118,7 @@ func Div128(x, y decimal128) decimal128 {
 
 func Eq128(x, y decimal128) bool {
 	// ppc64le:"DCMPUQ" -"CALL"
+	// s390x:"CXTR" -"CALL"
 	// UBD (the default, ubdLevel 2): operands of one qExp and one sign and
 	// one-word coefficients compared inline, with no NaN tag test (a NaN's
 	// coefficient prefix is in the high word), in front of the kernel's
@@ -232,31 +241,37 @@ func LocalZero128(x decimal128) bool {
 
 func Widen(x decimal64) decimal128 {
 	// ppc64le:"DCTQPQ" -"CALL"
+	// s390x:"LXDTR" -"CALL"
 	return decimal128(x)
 }
 
 func Narrow(x decimal128) decimal64 {
 	// ppc64le:"DRDPQ" -"CALL"
+	// s390x:"LDXTR [$]8," -"CALL"
 	return decimal64(x)
 }
 
 func FromInt(x int) decimal64 {
 	// ppc64le:"DCFFIX" -"CALL"
+	// s390x:"CDGTRA" -"CALL"
 	return decimal64(x)
 }
 
 func ToInt(x decimal64) int64 {
 	// ppc64le:"DRINTN" "DCTFIX" -"CALL"
+	// s390x:"CGDTR [$]9," -"CALL"
 	return int64(x)
 }
 
 func Min64(x, y decimal64) decimal64 {
 	// ppc64le:"DCMPU" -"CALL"
+	// s390x:"CDTR" -"CALL"
 	return min(x, y)
 }
 
 func Min128(x, y decimal128) decimal128 {
 	// ppc64le:"DCMPUQ" -"CALL"
+	// s390x:"CXTR" -"CALL"
 	// UBD (level 2): the kernel's entry, nothing inline.
 	// arm64:"CALL internal/bid.ubdMin128" -"CALL runtime.dmin128"
 	// amd64:"CALL internal/bid.ubdMin128" -"CALL runtime.dmin128"
@@ -266,6 +281,7 @@ func Min128(x, y decimal128) decimal128 {
 
 func Max128(x, y decimal128) decimal128 {
 	// ppc64le:"DCMPUQ" -"CALL"
+	// s390x:"CXTR" -"CALL"
 	// arm64:"CALL internal/bid.ubdMax128" -"CALL runtime.dmax128"
 	// amd64:"CALL internal/bid.ubdMax128" -"CALL runtime.dmax128"
 	// riscv64:"JAL X1, runtime.dmax128"
@@ -274,17 +290,20 @@ func Max128(x, y decimal128) decimal128 {
 
 func Neg64(x decimal64) decimal64 {
 	// ppc64le:"FNEG" -"CALL" -"DADD"
+	// s390x:"FNEG" -"CALL" -"ADTRA"
 	return -x
 }
 
 func Abs64(x decimal64) decimal64 {
 	// ppc64le:"FABS" -"CALL"
+	// s390x:"LPDFR" -"CALL"
 	return decimal.Abs(x)
 }
 
 func ToFloat(x decimal64) float64 {
 	// No instruction converts between the radices: a runtime call.
 	// ppc64le:"CALL runtime.dd64tof64"
+	// s390x:"CALL runtime.dd64tof64"
 	return float64(x)
 }
 
@@ -342,52 +361,62 @@ func TruncThroughDispatch128(x decimal128) decimal128 {
 // RMC 3 between setting FPSCR[DRN] and clearing it.
 func Trunc128(x decimal128) decimal128 {
 	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]1, F[0-9]*[02468]" -"CALL"
+	// s390x:"FIXTR [$]9," -"CALL"
 	return decimal.Trunc(x)
 }
 
 func Floor128(x decimal128) decimal128 {
 	// ppc64le:"DRINTNQ [$]1, F[0-9]*[02468], [$]1, F[0-9]*[02468]" -"CALL"
+	// s390x:"FIXTR [$]11," -"CALL"
 	return decimal.Floor(x)
 }
 
 func Ceil128(x decimal128) decimal128 {
 	// ppc64le:"DRINTNQ [$]1, F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"CALL"
+	// s390x:"FIXTR [$]10," -"CALL"
 	return decimal.Ceil(x)
 }
 
 func Round128(x decimal128) decimal128 {
 	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]2, F[0-9]*[02468]" -"CALL"
+	// s390x:"FIXTR [$]12," -"CALL"
 	return decimal.Round(x)
 }
 
 func RoundToEven128(x decimal128) decimal128 {
 	// ppc64le:"DRINTNQ [$]0, F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"CALL"
+	// s390x:"FIXTR [$]8," -"CALL"
 	return decimal.RoundToEven(x)
 }
 
 func QuantizeCents128(x decimal128) decimal128 {
 	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]2, F[0-9]*[02468]" -"CALL" -"BNE"
+	// s390x:"QAXTR [$]12," -"SRNMT" -"CALL"
 	return decimal.Quantize(x, 0.01, decimal.RoundTiesToAway)
 }
 
 func QuantizeTowardZero128(x, y decimal128) decimal128 {
 	// A NaN y takes x's NaN when both are quiet or both signaling, inline.
 	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]1, F[0-9]*[02468]" "ISEL" -"CALL"
+	// s390x:"QAXTR [$]9," -"SRNMT" -"CALL"
 	return decimal.Quantize(x, y, decimal.RoundTowardZero)
 }
 
 func QuantizeCeiling128(x decimal128) decimal128 {
 	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	// s390x:"QAXTR [$]10," -"SRNMT" -"CALL"
 	return decimal.Quantize(x, 0.01, decimal.RoundTowardPositive)
 }
 
 func Quantize05Up128(x decimal128) decimal128 {
 	// ppc64le:"MTFSFI [$]7, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" -"CALL"
+	// s390x:"QAXTR [$]15," -"SRNMT" -"CALL"
 	return decimal.Quantize(x, 0.01, decimal.Round05Up)
 }
 
 func QuantizeVarDirection128(x decimal128, d decimal.RoundingDirection) decimal128 {
 	// ppc64le:"MTFSF F[0-9]+, [$]0, [$]1, [$]1" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" "MTFSFI [$]0, [$]1, [$]7" -"CALL"
+	// s390x:"SRNMT [(]R[0-9]+[)]" "QAXTR [$]0," "SRNMT [$]0" -"CALL"
 	return decimal.Quantize(x, 0.01, d)
 }
 
@@ -403,11 +432,13 @@ func quantizeChecked(x, y decimal128, d decimal.RoundingDirection) decimal128 {
 
 func QuantizeInlinedDirection128(x, y decimal128) decimal128 {
 	// ppc64le:"DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]0, F[0-9]*[02468]" -"MTFSF"
+	// s390x:"QAXTR [$]8," -"SRNMT"
 	return quantizeChecked(x, y, decimal.RoundTiesToEven)
 }
 
 func QuantizeInlinedCeiling128(x, y decimal128) decimal128 {
 	// ppc64le:"MTFSFI [$]2, [$]1, [$]7" "DQUAQ F[0-9]*[02468], F[0-9]*[02468], [$]3, F[0-9]*[02468]" -"MTFSF F"
+	// s390x:"QAXTR [$]10," -"SRNMT"
 	return quantizeChecked(x, y, decimal.RoundTowardPositive)
 }
 
@@ -415,16 +446,19 @@ func QuantizeInlinedCeiling128(x, y decimal128) decimal128 {
 // Floating-Point Move instructions on its high word.
 func Abs128(x decimal128) decimal128 {
 	// ppc64le:"FABS" -"CALL"
+	// s390x:"LPDFR" -"CALL"
 	return decimal.Abs(x)
 }
 
 func Neg128(x decimal128) decimal128 {
 	// ppc64le:"FNEG" -"CALL"
+	// s390x:"FNEG" -"CALL"
 	return -x
 }
 
 func Copysign128(x, y decimal128) decimal128 {
 	// ppc64le:"FCPSGN" -"CALL"
+	// s390x:"CPSDR" -"CALL"
 	return decimal.Copysign(x, y)
 }
 
@@ -432,17 +466,20 @@ func Copysign128(x, y decimal128) decimal128 {
 // uint64 is two signed ones, of the value truncated and of it less 2^63.
 func ToUint64From128(x decimal128) uint64 {
 	// ppc64le:"DRINTNQ" "DSUBQ" "DCTFIXQ" -"CALL"
+	// s390x:"FIXTR [$]9," "SXTRA" "CGXTR [$]9," -"CALL"
 	return uint64(x)
 }
 
 func ToUint64(x decimal64) uint64 {
 	// ppc64le:"DCTQPQ" "DSUBQ" "DCTFIXQ" -"CALL"
+	// s390x:"LXDTR" "SXTRA" "CGXTR [$]9," -"CALL"
 	return uint64(x)
 }
 
 // From an integer, UBD is inline: the magnitude is the low word.
 func FromInt128(x int64) decimal128 {
 	// ppc64le:"DCFFIXQ" -"CALL"
+	// s390x:"CXGTR" -"CALL"
 	// arm64:-"CALL"
 	// amd64:-"CALL"
 	// riscv64:"JAL X1, runtime.di64tod128"
@@ -451,6 +488,7 @@ func FromInt128(x int64) decimal128 {
 
 func FromUint128(x uint64) decimal128 {
 	// ppc64le:"DCFFIXQ" "DADDQ" -"CALL"
+	// s390x:"CXGTR" "AXTRA" -"CALL"
 	// arm64:-"CALL"
 	// amd64:-"CALL"
 	// riscv64:"JAL X1, runtime.du64tod128"
@@ -459,11 +497,13 @@ func FromUint128(x uint64) decimal128 {
 
 func FromUint64To64(x uint64) decimal64 {
 	// ppc64le:"DCFFIXQ" "DADDQ" "DRDPQ" -"CALL"
+	// s390x:"CXGTR" "AXTRA" "LDXTR" -"CALL"
 	return decimal64(x)
 }
 
 func ToInt128(x decimal128) int64 {
 	// ppc64le:"DCTFIXQ" -"CALL"
+	// s390x:"CGXTR [$]9," -"CALL"
 	// arm64:"CALL internal/bid.ubdInt64From128"
 	// amd64:"CALL internal/bid.ubdInt64From128"
 	// riscv64:"JAL X1, runtime.dd128toi64"
@@ -487,6 +527,7 @@ func NarrowCall(x decimal128) decimal64 {
 func FromFloat128(x float64) decimal128 {
 	// No instruction converts between the radices: a runtime call.
 	// ppc64le:"CALL runtime.df64tod128"
+	// s390x:"CALL runtime.df64tod128"
 	// arm64:"CALL runtime.df64tod128"
 	// amd64:"CALL runtime.df64tod128"
 	return decimal128(x)
@@ -494,6 +535,7 @@ func FromFloat128(x float64) decimal128 {
 
 func ToFloat128(x decimal128) float64 {
 	// ppc64le:"CALL runtime.dd128tof64"
+	// s390x:"CALL runtime.dd128tof64"
 	// arm64:"CALL runtime.dd128tof64"
 	// amd64:"CALL runtime.dd128tof64"
 	return float64(x)
@@ -562,9 +604,10 @@ func nop128() {}
 // even FPR at 8: the slot has the memory layout.
 func Spill128(a []decimal128) decimal128 {
 	var s decimal128
-	for _, v := range a { // ppc64le:"FMOVD F[0-9]*[13579], command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\)" -"STXVD2X"
+	for _, v := range a { // ppc64le:"FMOVD F[0-9]*[13579], command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\)" -"STXVD2X" s390x:"FMOVD F[0-9]+, command-line-arguments..autotmp_[0-9]+-[0-9]+\\(SP\\)"
 		nop128()
 		// ppc64le:"DADDQ" "FMOVD command-line-arguments..autotmp_[0-9]+-[0-9]+\\(R1\\), F[0-9]*[13579]" -"LXVD2X"
+		// s390x:"AXTRA" "FMOVD command-line-arguments..autotmp_[0-9]+-[0-9]+\\(SP\\), F[0-9]+"
 		s += v
 	}
 	return s
@@ -576,7 +619,8 @@ func Bits128(a []decimal128) (uint64, uint64) {
 	for i := range a {
 		s += a[i]
 	}
-	// ppc64le:"MFVSRD F[0-9]*[02468], R[0-9]+" "MFVSRD F[0-9]*[13579], R[0-9]+" -"FMOVD F[0-9]+, F[0-9]+"
+	// ppc64le:"MFVSRD F[0-9]*[02468], R[0-9]+" "MFVSRD F[0-9]*[13579], R[0-9]+" -"FMOVD F[0-9]+, F[0-9]+" -"XXLXOR"
+	// s390x:"LGDR F[0-9]+, R[0-9]+" -"VX" -"FMOVD F[0-9]+, F[0-9]+"
 	return decimal.DPD128bits(s)
 }
 
@@ -605,6 +649,7 @@ func Mixed128(a float64, x decimal128, b float64, y decimal128) (decimal128, flo
 // Each word of a decimal128 in a pair is stored straight from its FPR.
 func Store128(p *decimal128, x, y decimal128) {
 	// ppc64le:"FMOVD F[0-9]*[13579], [(]R3[)]" "FMOVD F[0-9]*[02468], 8[(]R3[)]" -"FMOVD F[0-9]+, F[0-9]+"
+	// s390x:"FMOVD F[0-9]+, [(]R2[)]" "FMOVD F[0-9]+, 8[(]R2[)]" -"FMOVD F[0-9]+, F[0-9]+" -"LGDR"
 	*p = x + y
 }
 

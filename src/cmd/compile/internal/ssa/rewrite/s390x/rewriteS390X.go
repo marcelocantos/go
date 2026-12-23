@@ -15278,6 +15278,66 @@ func rewriteValue_OpS390XVXF(v *ssa.Value) bool {
 		}
 		break
 	}
+	// match: (VXF (VXF x (FMOVDconst [c])) (FMOVDconst [d]))
+	// cond: c == d
+	// result: x
+	for {
+		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
+			if v_0.Op != ssaop.OpS390XVXF {
+				continue
+			}
+			_ = v_0.Args[1]
+			v_0_0 := v_0.Args[0]
+			v_0_1 := v_0.Args[1]
+			for _i1 := 0; _i1 <= 1; _i1, v_0_0, v_0_1 = _i1+1, v_0_1, v_0_0 {
+				x := v_0_0
+				if v_0_1.Op != ssaop.OpS390XFMOVDconst {
+					continue
+				}
+				c := ssa.AuxIntToFloat64(v_0_1.AuxInt)
+				if v_1.Op != ssaop.OpS390XFMOVDconst {
+					continue
+				}
+				d := ssa.AuxIntToFloat64(v_1.AuxInt)
+				if !(c == d) {
+					continue
+				}
+				v.CopyOf(x)
+				return true
+			}
+		}
+		break
+	}
+	// match: (VXF (PairXORWord [i] x (FMOVDconst [c])) (FMOVDconst [d]))
+	// cond: c == d
+	// result: (PairWord [i] x)
+	for {
+		for _i0 := 0; _i0 <= 1; _i0, v_0, v_1 = _i0+1, v_1, v_0 {
+			if v_0.Op != ssaop.OpS390XPairXORWord {
+				continue
+			}
+			i := ssa.AuxIntToInt8(v_0.AuxInt)
+			_ = v_0.Args[1]
+			x := v_0.Args[0]
+			v_0_1 := v_0.Args[1]
+			if v_0_1.Op != ssaop.OpS390XFMOVDconst {
+				continue
+			}
+			c := ssa.AuxIntToFloat64(v_0_1.AuxInt)
+			if v_1.Op != ssaop.OpS390XFMOVDconst {
+				continue
+			}
+			d := ssa.AuxIntToFloat64(v_1.AuxInt)
+			if !(c == d) {
+				continue
+			}
+			v.Reset(ssaop.OpS390XPairWord)
+			v.AuxInt = ssa.Int8ToAuxInt(i)
+			v.AddArg(x)
+			return true
+		}
+		break
+	}
 	return false
 }
 func rewriteValue_OpS390XXIHF(v *ssa.Value) bool {

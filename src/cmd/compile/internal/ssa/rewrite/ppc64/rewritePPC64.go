@@ -12976,6 +12976,31 @@ func rewriteValue_OpPPC64PairWord(v *ssa.Value) bool {
 		v.AuxInt = ssa.Float64ToAuxInt(0)
 		return true
 	}
+	// match: (PairWord [1] (PairXORHi x _))
+	// result: (PairWord [1] x)
+	for {
+		if ssa.AuxIntToInt8(v.AuxInt) != 1 || v_0.Op != ssaop.OpPPC64PairXORHi {
+			break
+		}
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpPPC64PairWord)
+		v.AuxInt = ssa.Int8ToAuxInt(1)
+		v.AddArg(x)
+		return true
+	}
+	// match: (PairWord [0] (PairXORHi x m))
+	// result: (PairXORWord [0] x m)
+	for {
+		if ssa.AuxIntToInt8(v.AuxInt) != 0 || v_0.Op != ssaop.OpPPC64PairXORHi {
+			break
+		}
+		m := v_0.Args[1]
+		x := v_0.Args[0]
+		v.Reset(ssaop.OpPPC64PairXORWord)
+		v.AuxInt = ssa.Int8ToAuxInt(0)
+		v.AddArg2(x, m)
+		return true
+	}
 	return false
 }
 func rewriteValue_OpPPC64RLWINM(v *ssa.Value) bool {
@@ -14407,6 +14432,57 @@ func rewriteValue_OpPPC64XXLXORF(v *ssa.Value) bool {
 		v.Reset(ssaop.OpPPC64PairXORWord)
 		v.AuxInt = ssa.Int8ToAuxInt(i)
 		v.AddArg2(x, m)
+		return true
+	}
+	// match: (XXLXORF (XXLXORF x (FMOVDconst [c])) (FMOVDconst [d]))
+	// cond: c == d
+	// result: x
+	for {
+		if v_0.Op != ssaop.OpPPC64XXLXORF {
+			break
+		}
+		_ = v_0.Args[1]
+		x := v_0.Args[0]
+		v_0_1 := v_0.Args[1]
+		if v_0_1.Op != ssaop.OpPPC64FMOVDconst {
+			break
+		}
+		c := ssa.AuxIntToFloat64(v_0_1.AuxInt)
+		if v_1.Op != ssaop.OpPPC64FMOVDconst {
+			break
+		}
+		d := ssa.AuxIntToFloat64(v_1.AuxInt)
+		if !(c == d) {
+			break
+		}
+		v.CopyOf(x)
+		return true
+	}
+	// match: (XXLXORF (PairXORWord [i] x (FMOVDconst [c])) (FMOVDconst [d]))
+	// cond: c == d
+	// result: (PairWord [i] x)
+	for {
+		if v_0.Op != ssaop.OpPPC64PairXORWord {
+			break
+		}
+		i := ssa.AuxIntToInt8(v_0.AuxInt)
+		_ = v_0.Args[1]
+		x := v_0.Args[0]
+		v_0_1 := v_0.Args[1]
+		if v_0_1.Op != ssaop.OpPPC64FMOVDconst {
+			break
+		}
+		c := ssa.AuxIntToFloat64(v_0_1.AuxInt)
+		if v_1.Op != ssaop.OpPPC64FMOVDconst {
+			break
+		}
+		d := ssa.AuxIntToFloat64(v_1.AuxInt)
+		if !(c == d) {
+			break
+		}
+		v.Reset(ssaop.OpPPC64PairWord)
+		v.AuxInt = ssa.Int8ToAuxInt(i)
+		v.AddArg(x)
 		return true
 	}
 	return false

@@ -415,6 +415,9 @@
 (PairMake <t> (VXF hi m) lo) => (PairXORHi (PairMake <t> hi lo) m)
 (PairMake <t> (PairXORWord [0] x m) lo) => (PairXORHi (PairMake <t> (PairWord <typ.Float64> [0] x) lo) m)
 (VXF (PairWord [i] x) m) => (PairXORWord [i] x m)
+// Two memory-form XORs with the same mask cancel, whichever pass made them.
+(VXF (VXF x (FMOVDconst [c])) (FMOVDconst [d])) && c == d => x
+(VXF (PairXORWord [i] x (FMOVDconst [c])) (FMOVDconst [d])) && c == d => (PairWord [i] x)
 // A decimal128 is one value in a pair register Pn = Fn:Fn+2
 // (types.Decimal128Whole): high word in Fn, low word in Fn+2. Its words
 // move to and from other registers, and the moves cancel between two of
