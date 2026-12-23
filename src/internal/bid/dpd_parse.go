@@ -186,7 +186,7 @@ func dpdFromAscii8Digits(w uint64, be int) Uint128 {
 		store8Bytes(z[24:32], w)
 		return dpdFromZonedExp128(&z, be)
 	}
-	return dpdFromBCDExp128(0, uint64(asciiBCD8(w)), be)
+	return dpdFromBCDExp128(0, uint64(bcdFromAscii8Digits(w)), be)
 }
 
 // dpdFromDigits is the encoding, positive, of the n ASCII digits at
@@ -198,8 +198,8 @@ func dpdFromDigits(buf *[dpdParseBase + 40]byte, n, be int) Uint128 {
 		x = dpdFromZonedExp128((*[32]byte)(buf[end-32:end]), be)
 	} else {
 		g := buf[end-32 : end]
-		hi := uint64(asciiBCD8(load8Bytes(g[0:])))<<32 | uint64(asciiBCD8(load8Bytes(g[8:])))
-		lo := uint64(asciiBCD8(load8Bytes(g[16:])))<<32 | uint64(asciiBCD8(load8Bytes(g[24:])))
+		hi := uint64(bcdFromAscii8Digits(load8Bytes(g[0:])))<<32 | uint64(bcdFromAscii8Digits(load8Bytes(g[8:])))
+		lo := uint64(bcdFromAscii8Digits(load8Bytes(g[16:])))<<32 | uint64(bcdFromAscii8Digits(load8Bytes(g[24:])))
 		x = dpdFromBCDExp128(hi, lo, be)
 	}
 	if n > 32 {
@@ -214,9 +214,9 @@ func dpdFromDigits(buf *[dpdParseBase + 40]byte, n, be int) Uint128 {
 	return x
 }
 
-// asciiBCD8 packs the eight ASCII digits of w, first lowest, into eight
-// BCD digits, first highest.
-func asciiBCD8(w uint64) uint32 {
+// bcdFromAscii8Digits packs the eight ASCII digits of w, first lowest, into
+// eight BCD digits, first highest.
+func bcdFromAscii8Digits(w uint64) uint32 {
 	v := w & 0x0F0F_0F0F_0F0F_0F0F
 	v = (v<<4 | v>>8) & 0x00FF_00FF_00FF_00FF
 	v = (v<<8 | v>>16) & 0x0000_FFFF_0000_FFFF
