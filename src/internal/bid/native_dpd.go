@@ -34,4 +34,18 @@ func ToNative128(x Uint128) Uint128 { return DPDFromBID128(x) }
 
 func UBDFromNative128(x Uint128) Uint128 { return UBDFromDPD128(x) }
 
-func NativeFromUBD128(x Uint128) Uint128 { return DPDFromUBD128(x) }
+// NativeFromUBD128 converts in the DFP unit a finite x whose coefficient
+// fits an int64, every one of 18 digits or fewer (dpdFromInt64Exp128): the
+// software encoding divides the coefficient by 10^18 and looks its
+// declets up, which on a z17 is three quarters of parsing a short value.
+// The sign is set after, so that it is -0's too.
+func NativeFromUBD128(x Uint128) Uint128 {
+	if x.Hi>>60 != UBDSpecialTag && x.Hi&UBDCoeffMaskHi == 0 && x.Lo < 1<<63 {
+		r := dpdFromInt64Exp128(int64(x.Lo), int(int64(x.Hi)>>UBDExpShift+Bias128))
+		if x.Hi&UBDSignHi != 0 {
+			r.Hi |= SignMask128Hi
+		}
+		return r
+	}
+	return DPDFromUBD128(x)
+}

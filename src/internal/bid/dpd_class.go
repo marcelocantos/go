@@ -340,6 +340,19 @@ func dpdWithBiasedExp128(x Uint128, e int) Uint128 {
 	return Uint128{Hi: hi, Lo: x.Lo}
 }
 
+// dpdFromInt64Exp128 returns the decimal128 DPD encoding of c×10^(e-Bias128),
+// 0 <= e <= maxBiasedExp128, with coefficient |c|: what DFP Convert From
+// Fixed Quad and Insert Biased Exponent Quad give (DCFFIXQ and DIEXQ on
+// ppc64le, CXGTR and IEXTR on s390x), as which the compiler lowers it.
+func dpdFromInt64Exp128(c int64, e int) Uint128 {
+	var sign uint64
+	m := uint64(c)
+	if c < 0 {
+		sign, m = UBDSignHi, -m
+	}
+	return dpdWithBiasedExp128(DPDFromUBD128(Uint128{Hi: sign, Lo: m}), e)
+}
+
 // DPDLogb128 returns the exponent of the most significant digit of the
 // finite non-zero x, the integer part of log10(|x|) (logB, IEEE 754-2019
 // clause 5.3.3): Q(x) plus the number of digits of its coefficient, less
