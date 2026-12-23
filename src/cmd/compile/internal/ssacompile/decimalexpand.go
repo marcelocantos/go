@@ -17,8 +17,9 @@ import (
 // decimalExpand replaces the generic decimal128 operations, which ssagen
 // emits on every target, with the target's code for them:
 //
-//   - arm64 and amd64 (BID targets with the integer fast paths): the inline
-//     UBD fast paths of the ubdLevel setting, in front of a call to the
+//   - the targets of ir.SoftwareDecimalFastPaths (arm64, amd64, s390x,
+//     and linux/ppc64le with GOEXPERIMENT=decimalsoft): the inline UBD
+//     fast paths of the ubdLevel setting, in front of a call to the
 //     kernel's entry in internal/bid;
 //   - linux/ppc64le (ir.DecimalDPD): the DPD ops, which become POWER's
 //     decimal floating-point instructions;

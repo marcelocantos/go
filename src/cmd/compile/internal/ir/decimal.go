@@ -16,10 +16,11 @@ import (
 // rather than BID: whether a decimal value in memory is its DPD encoding
 // XORed with the DPD encoding of 0E+0. That is so on linux/ppc64le, whose
 // decimal floating-point unit works on DPD and to whose instructions the
-// compiler lowers the decimal operators. It is the target's choice, so the
+// compiler lowers the decimal operators, unless GOEXPERIMENT=decimalsoft
+// (types.DecimalDFP). It is the target's choice, so the
 // compiler decides it here and never through internal/bid's Native names,
 // which describe the target internal/bid itself was compiled for.
-func DecimalDPD() bool { return buildcfg.GOARCH == "ppc64le" }
+func DecimalDPD() bool { return types.DecimalDFP() }
 
 // SoftwareDecimalFastPaths reports whether the target, whose decimals are
 // in software, has the inline integer fast paths: the compiler writes the
@@ -27,13 +28,14 @@ func DecimalDPD() bool { return buildcfg.GOARCH == "ppc64le" }
 // decimal128 (UBD), and calls internal/bid's kernel entries directly for
 // the rest. On the other software targets a decimal operator is a runtime
 // call, except a comparison with a constant zero. It is false on a target
-// that lowers decimals to hardware instructions (DecimalDPD).
+// that lowers decimals to hardware instructions (DecimalDPD); linux/ppc64le
+// is a software target only with GOEXPERIMENT=decimalsoft.
 func SoftwareDecimalFastPaths() bool {
 	if DecimalDPD() {
 		return false
 	}
 	switch buildcfg.GOARCH {
-	case "amd64", "arm64", "s390x":
+	case "amd64", "arm64", "ppc64le", "s390x":
 		return true
 	}
 	return false

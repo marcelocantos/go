@@ -28,6 +28,7 @@ import (
 	"cmd/compile/internal/ssa/rewrite/s390x"
 	"cmd/compile/internal/ssa/rewrite/wasm"
 	"cmd/compile/internal/ssa/ssaop"
+	ctypes "cmd/compile/internal/types"
 	"cmd/internal/obj"
 )
 
@@ -128,7 +129,7 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 		c.FpRegMask = fpRegMaskPPC64
 		c.SpecialRegMask = specialRegMaskPPC64
 		c.SimdRegMask = simdRegMaskPPC64
-		if arch == "ppc64le" { // types.Decimal128Whole
+		if arch == "ppc64le" && ctypes.Decimal128Whole() {
 			// The pair registers P0-P15 (F2n:F2n+1).
 			for _, p := range regPairsPPC64 {
 				c.Decimal128RegMask = c.Decimal128RegMask.AddReg(ssaop.Register(p.Reg))

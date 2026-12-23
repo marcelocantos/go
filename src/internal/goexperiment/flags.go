@@ -110,6 +110,15 @@ type Flags struct {
 	// standard library.
 	Decimal bool
 
+	// DecimalSoft makes linux/ppc64le, whose decimal floating-point unit
+	// the compiler otherwise targets, a software decimal target like
+	// arm64 and amd64: decimal64 is stored as BID and decimal128 as UBD,
+	// decimals are passed in the integer registers, and the operators are
+	// the UBD fast paths and internal/bid's kernel instead of POWER's
+	// decimal instructions. It is for measuring hardware against software
+	// on the same machine. It has no effect on other targets.
+	DecimalSoft bool
+
 	// GreenTeaGC enables the Green Tea GC implementation.
 	GreenTeaGC bool
 

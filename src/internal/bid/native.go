@@ -2,14 +2,15 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build !ppc64le
+//go:build !ppc64le || goexperiment.decimalsoft
 
 package bid
 
 // The native encoding of the target this package is compiled for: the
 // encoding that a decimal value in memory holds once the zero mask is
 // removed. It is BID on every target but linux/ppc64le (see
-// native_ppc64le.go). The names are for code compiled for the target, the
+// native_ppc64le.go), and there too with GOEXPERIMENT=decimalsoft, which
+// makes it a software target like arm64 and amd64. The names are for code compiled for the target, the
 // runtime and math; cmd/compile, which runs on one target and compiles for
 // another, chooses by its target instead (cmd/compile/internal/ir).
 

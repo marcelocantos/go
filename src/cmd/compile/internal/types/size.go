@@ -775,18 +775,28 @@ func PtrDataSize(t *Type) int64 {
 	return x
 }
 
+// DecimalDFP reports whether the compiler targets a decimal
+// floating-point unit: linux/ppc64le, unless GOEXPERIMENT=decimalsoft
+// makes it a software decimal target like arm64 and amd64. The
+// predicates below, and cmd/compile/internal/ir's DecimalDPD, follow it.
+// The standard library follows the same choice by build tag
+// (internal/bid's native files, reflect's decimalInFPRs).
+func DecimalDFP() bool {
+	return buildcfg.GOARCH == "ppc64le" && !buildcfg.Experiment.DecimalSoft
+}
+
 // DecimalInFPRs reports whether ABIInternal passes decimals in the
-// floating-point registers: on linux/ppc64le, whose decimal floating-point
+// floating-point registers: on linux/ppc64le (DecimalDFP), whose decimal floating-point
 // instructions take their operands there, as the ELFv2 ABI does. A
 // decimal64 takes one FPR; a decimal128 takes an even/odd pair, its high
 // word in the even register, skipping an odd register to align (see
 // cmd/compile/internal/abi). The registers carry the bits of the value's
 // memory form, as the integer registers do elsewhere.
-func DecimalInFPRs() bool { return buildcfg.GOARCH == "ppc64le" }
+func DecimalInFPRs() bool { return DecimalDFP() }
 
 // Decimal128Whole reports whether a decimal128 stays one SSA value through
 // register allocation and code generation instead of being decomposed into
-// two uint64 words. On linux/ppc64le it is held in a pair register
+// two uint64 words. On linux/ppc64le (DecimalDFP) it is held in a pair register
 // Pn = F2n:F2n+1, its high word in F2n and its low word in F2n+1, as the
 // decimal instructions take it (see the Pair rules in PPC64.rules).
-func Decimal128Whole() bool { return buildcfg.GOARCH == "ppc64le" }
+func Decimal128Whole() bool { return DecimalDFP() }

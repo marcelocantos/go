@@ -9,7 +9,6 @@ package decimal_test
 import (
 	"math/decimal"
 	"math/rand/v2"
-	"runtime"
 	"slices"
 	"testing"
 )
@@ -66,7 +65,7 @@ func totalOrdered128() ([]decimal128, []string) {
 // decimal128 against the order of clause 5.10: every pair of a list in that
 // order, and sorting the shuffled list with TotalCompare.
 func TestTotalOrder128(t *testing.T) {
-	if runtime.GOARCH == "ppc64le" {
+	if dpdTarget {
 		t.Skip("decimal128 is not stored as UBD on ppc64le, where NaNs are ordered by sign alone")
 	}
 	xs, names := totalOrdered128()
@@ -107,7 +106,7 @@ func TestTotalOrder128(t *testing.T) {
 // TestTotalOrderMag128 checks TotalOrderMag on pairs whose order changes
 // when the signs are dropped.
 func TestTotalOrderMag128(t *testing.T) {
-	if runtime.GOARCH == "ppc64le" {
+	if dpdTarget {
 		t.Skip("decimal128 is not stored as UBD on ppc64le")
 	}
 	nan := decimal.NaNWithPayload(decimal128(1))
@@ -135,7 +134,7 @@ func TestTotalOrderMag128(t *testing.T) {
 // smaller exponent first, and NaNs follow the infinity, signaling before
 // quiet.
 func TestTotalCompareMag128(t *testing.T) {
-	if runtime.GOARCH == "ppc64le" {
+	if dpdTarget {
 		t.Skip("decimal128 is not stored as UBD on ppc64le")
 	}
 	q := func(x, e decimal128) decimal128 { return decimal.Quantize(x, e, decimal.RoundTiesToEven) }

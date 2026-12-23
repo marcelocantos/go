@@ -12,6 +12,7 @@ import (
 	"debug/elf"
 	"fmt"
 	"internal/bid"
+	"internal/goexperiment"
 	"internal/testenv"
 	"math/rand/v2"
 	"os"
@@ -504,13 +505,19 @@ func TestGdbDecimalZeroConsts(t *testing.T) {
 	if err := os.WriteFile(src, []byte("package main\n\nfunc main() { var d decimal64 = 1.50; println(d) }\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	// ppc64le stores DPD unless GOEXPERIMENT=decimalsoft, which the
+	// builds below inherit.
+	ppcZero64, ppcZeroHi := bid.DPDZero64, bid.DPDZero128Hi
+	if goexperiment.DecimalSoft {
+		ppcZero64, ppcZeroHi = bid.Zero64, 0
+	}
 	for _, tc := range []struct {
 		goarch         string
 		zero64, zeroHi uint64
 	}{
 		{"amd64", bid.Zero64, 0},
 		{"arm64", bid.Zero64, 0},
-		{"ppc64le", bid.DPDZero64, bid.DPDZero128Hi},
+		{"ppc64le", ppcZero64, ppcZeroHi},
 	} {
 		t.Run(tc.goarch, func(t *testing.T) {
 			exe := filepath.Join(dir, tc.goarch+".exe")

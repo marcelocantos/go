@@ -2,11 +2,14 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
+//go:build !goexperiment.decimalsoft
+
 package bid
 
 // On linux/ppc64le the native encoding is DPD, the encoding of POWER's
 // decimal floating-point unit, so that the compiler can lower the decimal
-// operators to its instructions with no conversion. See native.go.
+// operators to its instructions with no conversion, unless
+// GOEXPERIMENT=decimalsoft makes it a software target. See native.go.
 
 // NativeEncoding identifies the encoding before the zero mask is applied.
 const NativeEncoding = EncodingDPD

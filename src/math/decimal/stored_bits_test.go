@@ -8,10 +8,15 @@ package decimal_test
 
 import (
 	"internal/goarch"
+	"internal/goexperiment"
 	"runtime"
 	"testing"
 	"unsafe"
 )
+
+// dpdTarget reports whether decimals are stored as DPD: on linux/ppc64le,
+// unless GOEXPERIMENT=decimalsoft makes it a software target.
+var dpdTarget = runtime.GOARCH == "ppc64le" && !goexperiment.DecimalSoft
 
 // The stored form of a decimal is unspecified, but the zero value must be
 // all bits clear, and these tests pin the forms the implementation uses so
@@ -53,7 +58,7 @@ func TestStoredBitsFixed(t *testing.T) {
 	}
 	for _, c := range cases {
 		w := c.bid
-		if runtime.GOARCH == "ppc64le" {
+		if dpdTarget {
 			w = c.dpd
 		}
 		if got := *(*uint64)(unsafe.Pointer(&c.d64)); got != w.b64 {

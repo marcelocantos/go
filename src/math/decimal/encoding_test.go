@@ -9,7 +9,6 @@ package decimal_test
 import (
 	"math/decimal"
 	"math/rand/v2"
-	"runtime"
 	"testing"
 	"unsafe"
 )
@@ -68,7 +67,7 @@ func TestNativeEncodingPreservesEveryBit(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 10000 {
 		hi, lo := r.Uint64(), r.Uint64()
-		if runtime.GOARCH != "ppc64le" {
+		if !dpdTarget {
 			if b := decimal.BID64bits(decimal.BID64frombits(lo)); b != lo {
 				t.Fatal("native BID64 encoding changed")
 			}

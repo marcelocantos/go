@@ -7,6 +7,7 @@ package reflect
 import (
 	"internal/abi"
 	"internal/goarch"
+	"internal/goexperiment"
 	"unsafe"
 )
 
@@ -302,8 +303,9 @@ func (a *abiSeq) assignIntN(offset, size uintptr, n int, ptrMap uint8) bool {
 //
 // Returns whether assignment succeeded.
 // decimalInFPRs reports whether the compiler passes decimals in the
-// floating-point registers (cmd/compile/internal/types.DecimalInFPRs).
-const decimalInFPRs = goarch.IsPpc64le == 1
+// floating-point registers (cmd/compile/internal/types.DecimalInFPRs): on
+// linux/ppc64le, unless GOEXPERIMENT=decimalsoft.
+const decimalInFPRs = goarch.IsPpc64le == 1 && !goexperiment.DecimalSoft
 
 // assignDecimal128Pair assigns the decimal128 at offset to an even/odd
 // floating-point register pair as the compiler does: float register index

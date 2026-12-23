@@ -46,6 +46,10 @@ type intrinsicBuildConfig struct {
 	gomips64  string
 	goppc64   int
 	goriscv64 int
+
+	// decimalSoft is GOEXPERIMENT=decimalsoft: linux/ppc64le takes the
+	// UBD intrinsics of arm64 and amd64 instead of the DPD ones.
+	decimalSoft bool
 }
 
 type intrinsicBuilders map[intrinsicKey]intrinsicBuilder
@@ -108,6 +112,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 			gomips64:      buildcfg.GOMIPS64,
 			goppc64:       buildcfg.GOPPC64,
 			goriscv64:     buildcfg.GORISCV64,
+			decimalSoft:   buildcfg.Experiment.DecimalSoft,
 		}
 	}
 	intrinsics = intrinsicBuilders{}
@@ -137,15 +142,31 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		intrinsics.alias(pkg, fn, pkg2, fn2, archs...)
 	}
 
+	// The decimal intrinsics of the software targets, with their UBD fast
+	// paths, and of the DPD target, whose are POWER's decimal
+	// instructions. GOEXPERIMENT=decimalsoft moves linux/ppc64le from the
+	// second to the first (types.DecimalDFP).
+	addUBD := func(pkg, fn string, b intrinsicBuilder) {
+		addF(pkg, fn, b, sys.ARM64, sys.AMD64, sys.S390X)
+		if cfg.decimalSoft {
+			add(pkg, fn, b, sys.ArchPPC64LE)
+		}
+	}
+	addDPD := func(pkg, fn string, b intrinsicBuilder, archs ...*sys.Arch) {
+		if !cfg.decimalSoft {
+			add(pkg, fn, b, archs...)
+		}
+	}
+
 	// Decimal rounding uses typed entry points so generic wrappers expose
 	// constant modes and quanta before SSA lowering. The targets of
 	// ir.SoftwareDecimalFastPaths take these intrinsics; the others retain the
 	// portable implementations, as do calls with intrinsics disabled.
 	for _, name := range []string{"quantize64", "quantize128", "integral64", "integral128"} {
 		integral := strings.HasPrefix(name, "integral")
-		addF("internal/decimal", name, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		addUBD("internal/decimal", name, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.bidRounding(n, args, integral, callTargetLSym(n.Fun.(*ir.Name)))
-		}, sys.ARM64, sys.AMD64, sys.S390X)
+		})
 	}
 
 	// Recognize the public shape instantiations too. This makes the rounding
@@ -163,7 +184,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		{"RoundToEven", bid.RoundTiesToEven},
 	} {
 		for _, width := range []string{"64", "128"} {
-			addF("math/decimal", op.name+"[go.shape.decimal"+width+"]",
+			addUBD("math/decimal", op.name+"[go.shape.decimal"+width+"]",
 				func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 					// A shape call has its dictionary followed by the value.
 					// All arguments have already been evaluated. The fallback
@@ -172,7 +193,7 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 					mode := s.constInt8(types.Types[types.TUINT8], int8(op.mode))
 					fallback := base.PkgLinksym("internal/decimal", "integral"+width, s.f.ABIDefault.Which())
 					return s.bidRounding(n, []*ssa.Value{args[1], mode}, true, fallback)
-				}, sys.ARM64, sys.AMD64, sys.S390X)
+				})
 		}
 	}
 	// Quantize likewise, in the caller's rounding direction, which
@@ -180,21 +201,21 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	// RoundTiesToEven lets a UBD target call the kernel's ties-to-even
 	// entry, which takes no direction.
 	for _, width := range []string{"64", "128"} {
-		addF("math/decimal", "Quantize[go.shape.decimal"+width+"]",
+		addUBD("math/decimal", "Quantize[go.shape.decimal"+width+"]",
 			func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 				// The dictionary, then x, y and the direction, all evaluated.
 				fallback := base.PkgLinksym("internal/decimal", "quantize"+width, s.f.ABIDefault.Which())
 				return s.bidRounding(n, []*ssa.Value{args[1], args[2], args[3]}, false, fallback)
-			}, sys.ARM64, sys.AMD64, sys.S390X)
+			})
 	}
 
 	// On the DPD target (ir.DecimalDPD, linux/ppc64le), decimal128 integral rounding and quantize are one
 	// DRINTNQ or DQUAQ when the direction is a constant the instruction
 	// encodes (see dpdRounding), and the portable function otherwise.
-	add("internal/decimal", "integral128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/decimal", "integral128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdRounding(n, args, true, callTargetLSym(n.Fun.(*ir.Name)))
 	}, sys.ArchPPC64LE)
-	add("internal/decimal", "quantize128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/decimal", "quantize128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdRounding(n, args, false, callTargetLSym(n.Fun.(*ir.Name)))
 	}, sys.ArchPPC64LE)
 	for _, op := range []struct {
@@ -205,14 +226,14 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		{"Ceil", bid.RoundTowardPositive}, {"Round", bid.RoundTiesToAway},
 		{"RoundToEven", bid.RoundTiesToEven},
 	} {
-		add("math/decimal", op.name+"[go.shape.decimal128]",
+		addDPD("math/decimal", op.name+"[go.shape.decimal128]",
 			func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 				mode := s.constInt8(types.Types[types.TUINT8], int8(op.mode))
 				fallback := base.PkgLinksym("internal/decimal", "integral128", s.f.ABIDefault.Which())
 				return s.dpdRounding(n, []*ssa.Value{args[1], mode}, true, fallback)
 			}, sys.ArchPPC64LE)
 	}
-	add("math/decimal", "Quantize[go.shape.decimal128]",
+	addDPD("math/decimal", "Quantize[go.shape.decimal128]",
 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			fallback := base.PkgLinksym("internal/decimal", "quantize128", s.f.ABIDefault.Which())
 			return s.dpdRounding(n, []*ssa.Value{args[1], args[2], args[3]}, false, fallback)
@@ -226,48 +247,48 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		"DPDIsNaN128": 0x03, "DPDIsSignaling128": 0x01,
 		"DPDIsInf128": 0x04, "DPDIsFinite128": 0x38, "DPDIsNonzeroFinite128": 0x18,
 	} {
-		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		addDPD("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdTestDataClass(args[0], dcm)
 		}, sys.ArchPPC64LE)
 	}
-	add("internal/bid", "DPDSameQuantum128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "DPDSameQuantum128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdSameQuantum(args[0], args[1])
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "DPDSignbit128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "DPDSignbit128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdTestSign(args[0], 0x04) // IsInf's mask, so that IsInf(x, ±1) is one test
 	}, sys.ArchPPC64LE)
 	for fn, op := range map[string]ssaop.Op{
 		"dpdLess128": ssaop.OpDPDLess128, "dpdEqual128": ssaop.OpDPDEq128, "dpdExpLess128": ssaop.OpDPDExpLess128,
 	} {
-		add("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		addDPD("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdCompare2(op, args[0], args[1])
 		}, sys.ArchPPC64LE)
 	}
-	add("internal/bid", "dpdQuantumFinite128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "dpdQuantumFinite128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdQuantumFinite(n.Type(), args[0])
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "dpdBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "dpdBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDExtractExp128, n.Type(), s.dpdOfUint128(args[0]))
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "dpdWithBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "dpdWithBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, types.Types[types.TDECIMAL128], args[1], s.dpdOfUint128(args[0])))
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDAbsWord, n.Type(), args[0])
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "DPDCopysignWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "DPDCopysignWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue2(ssaop.OpDPDCopysignWord, n.Type(), args[0], args[1])
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "dpdBCD128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "dpdBCD128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDDecodeBCD128, s.dpdTupleType(), s.dpdOfUint128(args[0]))
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "dpdQuantizeExact128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "dpdQuantizeExact128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		// DQUAQ against 1 at the exponent, which DIEXQ builds.
 		d128 := types.Types[types.TDECIMAL128]
 		y := s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[1], s.dpdConst128(bid.DPDZero128Hi, 1))
 		return s.dpdUint128(n.Type(), s.newValue2I(ssaop.OpDPDQuantize128, d128, 0, s.dpdOfUint128(args[0]), y))
 	}, sys.ArchPPC64LE)
-	add("internal/bid", "DPDLogb128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+	addDPD("internal/bid", "DPDLogb128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDLogb128, n.Type(), s.dpdOfUint128(args[0]))
 	}, sys.ArchPPC64LE)
 
