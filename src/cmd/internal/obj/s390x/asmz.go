@@ -247,6 +247,8 @@ var optab = []Optab{
 	{i: 141, as: ACZDT, a1: C_SCON, a3: C_SCON, a4: C_FREG, a6: C_SOREG},
 	{i: 141, as: ACZDT, a1: C_SCON, a3: C_SCON, a4: C_FREG, a6: C_SAUTO},
 	{i: 142, as: ASRNMT, a1: C_SCON},
+	{i: 142, as: ASRNMT, a1: C_SOREG},
+	{i: 143, as: AXIHF, a1: C_LCON, a6: C_REG},
 
 	// load symbol address (plus offset)
 	{i: 19, as: AMOVD, a1: C_SYMADDR, a6: C_REG},
@@ -1204,7 +1206,7 @@ func buildop(ctxt *obj.Link) {
 			opset(ACZXT, r)
 			opset(ACPDT, r)
 			opset(ACPXT, r)
-		case ASRNMT:
+		case ASRNMT, AXIHF:
 		case AVL:
 			opset(AVLLEZB, r)
 			opset(AVLLEZH, r)
@@ -3649,6 +3651,13 @@ func (c *ctxtz) asmout(p *obj.Prog, asm *[]byte) {
 
 	case 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142:
 		c.asmoutDFP(p, o, asm)
+
+	case 143: // XIHF $I2, R1 (RIL-a)
+		v := c.vregoff(&p.From)
+		if v < 0 || v > 0xffffffff {
+			c.ctxt.Diag("immediate %#x not in range [0, 0xffffffff]: %v", v, p)
+		}
+		zRIL(_a, op_XIHF, uint32(p.To.Reg), uint32(v), asm)
 
 	case 62: // equivalent of Mul64 in math/bits
 		zRRE(op_MLGR, uint32(p.To.Reg), uint32(p.From.Reg), asm)

@@ -297,7 +297,12 @@ func (c *ctxtz) asmoutDFP(p *obj.Prog, o *Optab, asm *[]byte) {
 		b2, d2 := c.dfpStorageOperand(p, &p.To)
 		zRSLb(op, l2, b2, d2, reg(p.RestArgs[1].Addr.Reg), m3, asm)
 
-	case 142: // $mode (S)
+	case 142: // $mode or D2(B2) (S): the mode is bits 61-63 of the address
+		if p.From.Type == obj.TYPE_MEM {
+			b2, d2 := c.dfpStorageOperand(p, &p.From)
+			zS(op, b2, d2, asm)
+			break
+		}
 		d2 := c.dfpMask(p, &p.From, 7)
 		zS(op, 0, d2, asm)
 	}

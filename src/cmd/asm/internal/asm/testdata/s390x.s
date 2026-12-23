@@ -499,6 +499,10 @@ TEXT main·foo(SB),DUPOK|NOSPLIT,$16-0 // TEXT main.foo(SB), DUPOK|NOSPLIT, $16-
 	CPXT	$1, $18, F8, 7(R9)         // ed11900781ad
 	SRNMT	$7                        // b2b90007
 	SRNMT	$0                        // b2b90000
+	SRNMT	(R3)                      // b2b93000
+	SRNMT	7(R12)                    // b2b9c007
+	XIHF	$570949632, R1            // c01622080000
+	XIHF	$4294967295, R14          // c0e6ffffffff
 
 	UNDEF                          // 00000000
 	BRRK			       // 0001

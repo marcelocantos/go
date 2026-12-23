@@ -193,6 +193,7 @@ var Anames = []string{
 	"CPDT",
 	"CPXT",
 	"SRNMT",
+	"XIHF",
 	"LDGR",
 	"LGDR",
 	"CEFBRA",

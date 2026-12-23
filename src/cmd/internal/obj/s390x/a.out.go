@@ -429,6 +429,10 @@ const (
 	ACPXT
 	ASRNMT
 
+	// EXCLUSIVE OR IMMEDIATE (high): XOR a 32-bit immediate into the
+	// leftmost 32 bits of a register, as the decimal memory form needs.
+	AXIHF
+
 	// move from GPR to FPR and vice versa
 	ALDGR
 	ALGDR
