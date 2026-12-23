@@ -220,6 +220,19 @@ func init() {
 		// input register. For now we just force the output register to
 		// R0.
 		exchange = regInfo{inputs: []regMask{ptrsp, gpsp.minus(r0), regMask{}}, outputs: []regMask{r0, regMask{}}}
+
+		// Decimal floating point. A decimal128 is held whole in a pair
+		// register Pn = Fn:Fn+2 (see fprPairsS390X), which an extended
+		// DFP instruction names by Fn; a decimal64 is in an FPR.
+		pairReg  = buildReg("P0 P1 P4 P5 P8 P9 P12 P13")
+		dfpPP    = regInfo{inputs: []regMask{pairReg}, outputs: []regMask{pairReg}}
+		dfpPPP   = regInfo{inputs: []regMask{pairReg, pairReg}, outputs: []regMask{pairReg}}
+		dfpGPP   = regInfo{inputs: []regMask{gp, pairReg}, outputs: []regMask{pairReg}}
+		dfpFP    = regInfo{inputs: []regMask{fp}, outputs: []regMask{pairReg}}
+		dfpGP    = regInfo{inputs: []regMask{gp}, outputs: []regMask{pairReg}}
+		dfpPG    = regInfo{inputs: []regMask{pairReg}, outputs: []regMask{gp}}
+		dfpPflag = regInfo{inputs: []regMask{pairReg}}
+		dfpPPflg = regInfo{inputs: []regMask{pairReg, pairReg}}
 	)
 
 	var S390Xops = []opData{
@@ -423,7 +436,53 @@ func init() {
 		{name: "MOVDconst", reg: gp01, asm: "MOVD", typ: "UInt64", aux: "Int64", rematerializeable: true, earlyOk: true}, // auxint
 
 		{name: "LDGR", argLength: 1, reg: gpfp, asm: "LDGR", earlyOk: true}, // move int64 to float64 (no conversion)
-		{name: "LGDR", argLength: 1, reg: fpgp, asm: "LGDR", earlyOk: true}, // move float64 to int64 (no conversion)
+
+		// Decimal floating point on the DPD encoding (the DPD ops in
+		// genericOps.go). Each instruction that rounds is given its
+		// rounding method explicitly (8, ties to even, unless auxint
+		// says otherwise), never the FPC's DFP rounding mode, which Go
+		// leaves at ties to even.
+		{name: "ADTRA", argLength: 2, reg: fp21, asm: "ADTRA", clobberFlags: true, typ: "Float64"}, // decimal64 arg0 + arg1
+		{name: "SDTRA", argLength: 2, reg: fp21, asm: "SDTRA", clobberFlags: true, typ: "Float64"}, // decimal64 arg0 - arg1
+		{name: "MDTRA", argLength: 2, reg: fp21, asm: "MDTRA", typ: "Float64"},                     // decimal64 arg0 * arg1
+		{name: "DDTRA", argLength: 2, reg: fp21, asm: "DDTRA", typ: "Float64"},                     // decimal64 arg0 / arg1
+		{name: "CDTR", argLength: 2, reg: fp2flags, asm: "CDTR", typ: "Flags"},                     // compare decimal64 arg0 to arg1
+		{name: "CDGTRA", argLength: 1, reg: gpfp, asm: "CDGTRA", typ: "Float64"},                   // int64 arg0 to decimal64, ties to even
+		{name: "CGDTR", argLength: 1, reg: fpgp, asm: "CGDTR", clobberFlags: true},                 // decimal64 arg0 to int64, toward zero; saturating, NaN gives MinInt64
+
+		{name: "AXTRA", argLength: 2, reg: dfpPPP, asm: "AXTRA", clobberFlags: true},                                                              // decimal128 arg0 + arg1
+		{name: "SXTRA", argLength: 2, reg: dfpPPP, asm: "SXTRA", clobberFlags: true},                                                              // decimal128 arg0 - arg1
+		{name: "MXTRA", argLength: 2, reg: dfpPPP, asm: "MXTRA"},                                                                                  // decimal128 arg0 * arg1
+		{name: "DXTRA", argLength: 2, reg: dfpPPP, asm: "DXTRA"},                                                                                  // decimal128 arg0 / arg1
+		{name: "CXTR", argLength: 2, reg: dfpPPflg, asm: "CXTR", typ: "Flags"},                                                                    // compare decimal128 arg0 to arg1
+		{name: "LXDTR", argLength: 1, reg: dfpFP, asm: "LXDTR"},                                                                                   // decimal64 arg0 to decimal128, exactly
+		{name: "LDXTR", argLength: 1, reg: dfpPP, asm: "LDXTR"},                                                                                   // decimal128 arg0 to decimal64, ties to even, in the high register of the result
+		{name: "CXGTR", argLength: 1, reg: dfpGP, asm: "CXGTR"},                                                                                   // int64 arg0 to decimal128, exactly
+		{name: "CGXTR", argLength: 1, reg: dfpPG, asm: "CGXTR", clobberFlags: true},                                                               // decimal128 arg0 to int64, toward zero; saturating, NaN gives MinInt64
+		{name: "FIXTR", argLength: 1, reg: dfpPP, asm: "FIXTR", aux: "Int8"},                                                                      // arg0 rounded to an integral value with no inexact; auxint the M3 rounding method
+		{name: "QAXTR", argLength: 2, reg: dfpPPP, asm: "QAXTR", aux: "Int8"},                                                                     // arg0 quantized to the exponent of arg1; auxint the M4 rounding method
+		{name: "QAXTRVar", argLength: 3, reg: regInfo{inputs: []regMask{ptr, pairReg, pairReg}, outputs: []regMask{pairReg}}, unsafePoint: true},  // arg1 quantized to the exponent of arg2, rounding by the FPC DFP rounding mode in arg0 (SRNMT), which is 0 again after
+		{name: "TDCXT", argLength: 1, reg: dfpPflag, asm: "TDCXT", aux: "Int16", typ: "Flags"},                                                    // test arg0 for the classes and signs in auxint; CC1 on a match
+		{name: "CEXTR", argLength: 2, reg: dfpPPflg, asm: "CEXTR", typ: "Flags"},                                                                  // compare the biased exponents of arg0 and arg1
+		{name: "EEXTR", argLength: 1, reg: dfpPG, asm: "EEXTR"},                                                                                   // the biased exponent of arg0, or -1, -2, -3 for an infinity, a quiet or a signaling NaN
+		{name: "ESXTR", argLength: 1, reg: dfpPG, asm: "ESXTR"},                                                                                   // the number of significant digits of arg0, or -1, -2, -3 as EEXTR
+		{name: "IEXTR", argLength: 2, reg: dfpGPP, asm: "IEXTR"},                                                                                  // arg1 with the biased exponent arg0
+		{name: "CUXTR", argLength: 1, reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{r2, r3}}, asm: "CUXTR", typ: "(UInt64,UInt64)"}, // the rightmost 32 digits of arg0 in unsigned packed decimal, (high, low) in the pair R2:R3
+
+		{name: "XIHF", argLength: 1, reg: gp11, asm: "XIHF", aux: "Int64", resultInArg0: true, clobberFlags: true}, // arg0 ^ auxint<<32: XOR the leftmost word with auxint, a uint32
+
+		// A decimal128 in a pair register and its words.
+		{name: "PairMake", argLength: 2, reg: regInfo{inputs: []regMask{fp, fp}, outputs: []regMask{pairReg}}, earlyOk: true},                                           // decimal128 from its high word (arg0) and low word (arg1)
+		{name: "PairWord", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{fp}}, typ: "Float64", earlyOk: true},                  // word of the decimal128 arg0: auxint 0 the high word (Fn), 1 the low (Fn+2)
+		{name: "PairLGDR", argLength: 1, aux: "Int8", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{gp}}, typ: "Int64", earlyOk: true},                    // word of arg0 (auxint as PairWord) in a GPR
+		{name: "PairLDGR", argLength: 2, reg: regInfo{inputs: []regMask{gp, gp}, outputs: []regMask{pairReg}}, earlyOk: true},                                           // decimal128 from GPR words, high (arg0) and low (arg1)
+		{name: "PairZero", argLength: 0, reg: regInfo{outputs: []regMask{pairReg}}, rematerializeable: true, earlyOk: true},                                             // decimal128 with all zero bits
+		{name: "PairNEGHi", argLength: 1, reg: dfpPP, resultInArg0: true, earlyOk: true},                                                                                // arg0 with the sign of its high word flipped (LCDFR)
+		{name: "PairXORHi", argLength: 1, aux: "Int64", reg: regInfo{inputs: []regMask{pairReg}, outputs: []regMask{pairReg}}, resultInArg0: true, clobberFlags: true},  // arg0 with the leftmost word of its high word XORed with auxint, a uint32 (LGDR, XIHF, LDGR through REGTMP)
+		{name: "PairLoad", argLength: 2, reg: regInfo{inputs: []regMask{ptrspsb}, outputs: []regMask{pairReg}}, aux: "SymOff", faultOnNilArg0: true, symEffect: "Read"}, // decimal128 from arg0+auxint+aux, the high word first
+		{name: "PairStoreHi", argLength: 3, reg: regInfo{inputs: []regMask{ptrspsb, pairReg}}, aux: "SymOff", typ: "Mem", faultOnNilArg0: true, symEffect: "Write"},     // store the high word (Fn) of arg1 to arg0+auxint+aux
+		{name: "PairStoreLo", argLength: 3, reg: regInfo{inputs: []regMask{ptrspsb, pairReg}}, aux: "SymOff", typ: "Mem", faultOnNilArg0: true, symEffect: "Write"},     // store the low word (Fn+2) of arg1 to arg0+auxint+aux
+		{name: "LGDR", argLength: 1, reg: fpgp, asm: "LGDR", earlyOk: true},                                                                                             // move float64 to int64 (no conversion)
 
 		{name: "CFDBRA", argLength: 1, reg: fpgp, asm: "CFDBRA", clobberFlags: true, earlyOk: true}, // convert float64 to int32
 		{name: "CGDBRA", argLength: 1, reg: fpgp, asm: "CGDBRA", clobberFlags: true, earlyOk: true}, // convert float64 to int64

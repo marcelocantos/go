@@ -143,13 +143,13 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	}
 
 	// The decimal intrinsics of the software targets, with their UBD fast
-	// paths, and of the DPD target, whose are POWER's decimal
-	// instructions. GOEXPERIMENT=decimalsoft moves linux/ppc64le from the
-	// second to the first (types.DecimalDFP).
+	// paths, and of the DPD targets, whose are POWER's and IBM Z's decimal
+	// instructions. GOEXPERIMENT=decimalsoft moves linux/ppc64le and
+	// linux/s390x from the second to the first (types.DecimalDFP).
 	addUBD := func(pkg, fn string, b intrinsicBuilder) {
-		addF(pkg, fn, b, sys.ARM64, sys.AMD64, sys.S390X)
+		addF(pkg, fn, b, sys.ARM64, sys.AMD64)
 		if cfg.decimalSoft {
-			add(pkg, fn, b, sys.ArchPPC64LE)
+			add(pkg, fn, b, sys.ArchPPC64LE, sys.ArchS390X)
 		}
 	}
 	addDPD := func(pkg, fn string, b intrinsicBuilder, archs ...*sys.Arch) {
@@ -209,15 +209,17 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 			})
 	}
 
-	// On the DPD target (ir.DecimalDPD, linux/ppc64le), decimal128 integral rounding and quantize are one
-	// DRINTNQ or DQUAQ when the direction is a constant the instruction
-	// encodes (see dpdRounding), and the portable function otherwise.
+	// On the DPD targets (ir.DecimalDPD, linux/ppc64le and linux/s390x),
+	// decimal128 integral rounding and quantize are one instruction (POWER's
+	// DRINTNQ or DQUAQ, IBM Z's FIXTR or QAXTR) when the direction is a
+	// constant POWER's instruction encodes (see dpdRounding), and the
+	// portable function otherwise.
 	addDPD("internal/decimal", "integral128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdRounding(n, args, true, callTargetLSym(n.Fun.(*ir.Name)))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/decimal", "quantize128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdRounding(n, args, false, callTargetLSym(n.Fun.(*ir.Name)))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	for _, op := range []struct {
 		name string
 		mode bid.RoundingDirection
@@ -231,15 +233,15 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 				mode := s.constInt8(types.Types[types.TUINT8], int8(op.mode))
 				fallback := base.PkgLinksym("internal/decimal", "integral128", s.f.ABIDefault.Which())
 				return s.dpdRounding(n, []*ssa.Value{args[1], mode}, true, fallback)
-			}, sys.ArchPPC64LE)
+			}, sys.ArchPPC64LE, sys.ArchS390X)
 	}
 	addDPD("math/decimal", "Quantize[go.shape.decimal128]",
 		func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			fallback := base.PkgLinksym("internal/decimal", "quantize128", s.f.ABIDefault.Which())
 			return s.dpdRounding(n, []*ssa.Value{args[1], args[2], args[3]}, false, fallback)
-		}, sys.ArchPPC64LE)
+		}, sys.ArchPPC64LE, sys.ArchS390X)
 
-	// On the DPD target, the class predicates, sameQuantum and the finite
+	// On the DPD targets, the class predicates, sameQuantum and the finite
 	// quantum of internal/bid's DPD functions are DFP instructions (see
 	// dpdTestDataClass).
 	for fn, dcm := range map[string]int8{
@@ -249,48 +251,48 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 	} {
 		addDPD("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdTestDataClass(args[0], dcm)
-		}, sys.ArchPPC64LE)
+		}, sys.ArchPPC64LE, sys.ArchS390X)
 	}
 	addDPD("internal/bid", "DPDSameQuantum128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdSameQuantum(args[0], args[1])
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "DPDSignbit128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdTestSign(args[0], 0x04) // IsInf's mask, so that IsInf(x, ±1) is one test
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	for fn, op := range map[string]ssaop.Op{
 		"dpdLess128": ssaop.OpDPDLess128, "dpdEqual128": ssaop.OpDPDEq128, "dpdExpLess128": ssaop.OpDPDExpLess128,
 	} {
 		addDPD("internal/bid", fn, func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 			return s.dpdCompare2(op, args[0], args[1])
-		}, sys.ArchPPC64LE)
+		}, sys.ArchPPC64LE, sys.ArchS390X)
 	}
 	addDPD("internal/bid", "dpdQuantumFinite128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdQuantumFinite(n.Type(), args[0])
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "dpdBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDExtractExp128, n.Type(), s.dpdOfUint128(args[0]))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "dpdWithBiasedExp128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, types.Types[types.TDECIMAL128], args[1], s.dpdOfUint128(args[0])))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDAbsWord, n.Type(), args[0])
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "DPDCopysignWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue2(ssaop.OpDPDCopysignWord, n.Type(), args[0], args[1])
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "dpdBCD128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDDecodeBCD128, s.dpdTupleType(), s.dpdOfUint128(args[0]))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "dpdQuantizeExact128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		// DQUAQ against 1 at the exponent, which DIEXQ builds.
 		d128 := types.Types[types.TDECIMAL128]
 		y := s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[1], s.dpdConst128(bid.DPDZero128Hi, 1))
 		return s.dpdUint128(n.Type(), s.newValue2I(ssaop.OpDPDQuantize128, d128, 0, s.dpdOfUint128(args[0]), y))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 	addDPD("internal/bid", "DPDLogb128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDLogb128, n.Type(), s.dpdOfUint128(args[0]))
-	}, sys.ArchPPC64LE)
+	}, sys.ArchPPC64LE, sys.ArchS390X)
 
 	/******** runtime ********/
 	if !cfg.instrumenting {

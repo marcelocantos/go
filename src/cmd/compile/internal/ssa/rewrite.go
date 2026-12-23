@@ -1499,3 +1499,84 @@ func IsConstZero(v *Value) bool {
 	}
 	return false
 }
+
+// The DPD ops carry their rounding directions and data classes in the
+// encodings of POWER's decimal floating-point instructions, which ssagen
+// emits (see genericOps.go). S390XIntegralRounding, S390XQuantizeRounding
+// and S390XDataClassMask translate them to the fields of the s390x
+// instructions, -1 for an encoding that has no translation, so that a rule
+// does not apply and the op is left unlowered.
+
+// S390XIntegralRounding returns the M3 rounding method of LOAD FP INTEGER
+// for the R<<2 | RMC of POWER's Round To FP Integer (Power ISA v3.1C, Book
+// I, section 5.5.2, Figure 5.15; z/Architecture Principles of Operation,
+// SA22-7832-14, LOAD FP INTEGER).
+func S390XIntegralRounding(m int8) int8 {
+	switch m {
+	case 0<<2 | 0b00: // ties to even
+		return 8
+	case 0<<2 | 0b01: // toward zero
+		return 9
+	case 0<<2 | 0b10: // ties away from zero
+		return 12
+	case 0<<2 | 0b11: // FPSCR[DRN]: the FPC's DFP rounding mode
+		return 0
+	case 1<<2 | 0b00: // toward +infinity
+		return 10
+	case 1<<2 | 0b01: // toward -infinity
+		return 11
+	case 1<<2 | 0b10: // away from zero
+		return 14
+	}
+	return -1
+}
+
+// S390XQuantizeRounding returns the M4 rounding method of QUANTIZE for the
+// RMC of POWER's Quantize (Figure 5.16, the primary encoding).
+func S390XQuantizeRounding(rmc int8) int8 {
+	switch rmc {
+	case 0b00: // ties to even
+		return 8
+	case 0b01: // toward zero
+		return 9
+	case 0b10: // ties away from zero
+		return 12
+	case 0b11: // FPSCR[DRN]: the FPC's DFP rounding mode
+		return 0
+	}
+	return -1
+}
+
+// S390XDRNRounding returns the M4 rounding method of QUANTIZE for a
+// rounding direction encoded as FPSCR[DRN]. The FPC's DFP rounding mode
+// uses the same eight codes (Principles of Operation, Figure 9-7), and the
+// methods 8-15 are those modes in order (QUANTIZE, p. 20-49).
+func S390XDRNRounding(drn int8) int8 {
+	if drn < 0 || drn > 7 {
+		return -1
+	}
+	return 8 + drn
+}
+
+// S390XDataClassMask returns the mask of TEST DATA CLASS for the DCM of
+// POWER's DFP Test Data Class (Power ISA v3.1C, Book I, section 5.6.3):
+// the DCM bits 0x20 zero, 0x10 subnormal, 0x08 normal, 0x04 infinity, 0x02
+// quiet NaN and 0x01 signaling NaN each select both signs of their class,
+// which TEST DATA CLASS takes in the address bits 52+2c (+) and 53+2c (-)
+// for the class c in that order (Principles of Operation, Figure 20-30).
+func S390XDataClassMask(dcm int8) int16 {
+	if dcm&^0x3f != 0 {
+		return -1
+	}
+	var m int16
+	for c := 0; c < 6; c++ {
+		if dcm&(0x20>>c) != 0 {
+			m |= 3 << (10 - 2*c)
+		}
+	}
+	return m
+}
+
+// S390XNegativeClasses is the mask of TEST DATA CLASS that selects every
+// class with the minus sign.
+const S390XNegativeClasses = 0x555

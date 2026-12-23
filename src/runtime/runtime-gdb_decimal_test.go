@@ -491,13 +491,13 @@ func TestGdbDecimalDecoder(t *testing.T) {
 
 // TestGdbDecimalZeroConsts checks that the DWARF of a linux binary records
 // the encodings of 0E+0 that runtime-gdb.py reads, and that they are the
-// ones the memory forms are XORed with: DPD's on ppc64le; elsewhere BID's
+// ones the memory forms are XORed with: DPD's on ppc64le and s390x; elsewhere BID's
 // for decimal64 and, for decimal128, which is stored as UBD there, UBD's,
 // which is all bits clear (bid.NativeZero128Hi).
 func TestGdbDecimalZeroConsts(t *testing.T) {
 	testenv.MustHaveGoBuild(t)
 	if testing.Short() {
-		t.Skip("skipping in short mode: builds the runtime for three targets")
+		t.Skip("skipping in short mode: builds the runtime for four targets")
 	}
 	t.Parallel()
 	dir := t.TempDir()
@@ -505,11 +505,11 @@ func TestGdbDecimalZeroConsts(t *testing.T) {
 	if err := os.WriteFile(src, []byte("package main\n\nfunc main() { var d decimal64 = 1.50; println(d) }\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	// ppc64le stores DPD unless GOEXPERIMENT=decimalsoft, which the
-	// builds below inherit.
-	ppcZero64, ppcZeroHi := bid.DPDZero64, bid.DPDZero128Hi
+	// ppc64le and s390x store DPD unless GOEXPERIMENT=decimalsoft, which
+	// the builds below inherit.
+	dpdZero64, dpdZeroHi := bid.DPDZero64, bid.DPDZero128Hi
 	if goexperiment.DecimalSoft {
-		ppcZero64, ppcZeroHi = bid.Zero64, 0
+		dpdZero64, dpdZeroHi = bid.Zero64, 0
 	}
 	for _, tc := range []struct {
 		goarch         string
@@ -517,7 +517,8 @@ func TestGdbDecimalZeroConsts(t *testing.T) {
 	}{
 		{"amd64", bid.Zero64, 0},
 		{"arm64", bid.Zero64, 0},
-		{"ppc64le", ppcZero64, ppcZeroHi},
+		{"ppc64le", dpdZero64, dpdZeroHi},
+		{"s390x", dpdZero64, dpdZeroHi},
 	} {
 		t.Run(tc.goarch, func(t *testing.T) {
 			exe := filepath.Join(dir, tc.goarch+".exe")

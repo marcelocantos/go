@@ -776,13 +776,17 @@ func PtrDataSize(t *Type) int64 {
 }
 
 // DecimalDFP reports whether the compiler targets a decimal
-// floating-point unit: linux/ppc64le, unless GOEXPERIMENT=decimalsoft
-// makes it a software decimal target like arm64 and amd64. The
-// predicates below, and cmd/compile/internal/ir's DecimalDPD, follow it.
-// The standard library follows the same choice by build tag
-// (internal/bid's native files, reflect's decimalInFPRs).
+// floating-point unit: linux/ppc64le and linux/s390x, unless
+// GOEXPERIMENT=decimalsoft makes them software decimal targets like arm64
+// and amd64. The predicates below, and cmd/compile/internal/ir's
+// DecimalDPD, follow it. The standard library follows the same choice by
+// build tag (internal/bid's native files, reflect's decimalInFPRs).
 func DecimalDFP() bool {
-	return buildcfg.GOARCH == "ppc64le" && !buildcfg.Experiment.DecimalSoft
+	switch buildcfg.GOARCH {
+	case "ppc64le", "s390x":
+		return !buildcfg.Experiment.DecimalSoft
+	}
+	return false
 }
 
 // DecimalInFPRs reports whether ABIInternal passes decimals in the
@@ -791,12 +795,14 @@ func DecimalDFP() bool {
 // decimal64 takes one FPR; a decimal128 takes an even/odd pair, its high
 // word in the even register, skipping an odd register to align (see
 // cmd/compile/internal/abi). The registers carry the bits of the value's
-// memory form, as the integer registers do elsewhere.
-func DecimalInFPRs() bool { return DecimalDFP() }
+// memory form, as the integer registers do elsewhere. On linux/s390x
+// decimals are still passed in the integer registers.
+func DecimalInFPRs() bool { return DecimalDFP() && buildcfg.GOARCH == "ppc64le" }
 
 // Decimal128Whole reports whether a decimal128 stays one SSA value through
 // register allocation and code generation instead of being decomposed into
-// two uint64 words. On linux/ppc64le (DecimalDFP) it is held in a pair register
-// Pn = F2n:F2n+1, its high word in F2n and its low word in F2n+1, as the
-// decimal instructions take it (see the Pair rules in PPC64.rules).
+// two uint64 words. On a DecimalDFP target it is held in a pair register,
+// its high word in the register that names the pair, as the decimal
+// instructions take it: on linux/ppc64le Pn = F2n:F2n+1, and on linux/s390x
+// Pn = Fn:Fn+2 (see the Pair rules in PPC64.rules and S390X.rules).
 func Decimal128Whole() bool { return DecimalDFP() }

@@ -14,9 +14,10 @@ import (
 	"unsafe"
 )
 
-// dpdTarget reports whether decimals are stored as DPD: on linux/ppc64le,
-// unless GOEXPERIMENT=decimalsoft makes it a software target.
-var dpdTarget = runtime.GOARCH == "ppc64le" && !goexperiment.DecimalSoft
+// dpdTarget reports whether decimals are stored as DPD: on linux/ppc64le
+// and linux/s390x, unless GOEXPERIMENT=decimalsoft makes them software
+// targets.
+var dpdTarget = (runtime.GOARCH == "ppc64le" || runtime.GOARCH == "s390x") && !goexperiment.DecimalSoft
 
 // The stored form of a decimal is unspecified, but the zero value must be
 // all bits clear, and these tests pin the forms the implementation uses so

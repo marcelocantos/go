@@ -14,9 +14,9 @@ import (
 
 // DecimalDPD reports whether the target's native decimal encoding is DPD
 // rather than BID: whether a decimal value in memory is its DPD encoding
-// XORed with the DPD encoding of 0E+0. That is so on linux/ppc64le, whose
-// decimal floating-point unit works on DPD and to whose instructions the
-// compiler lowers the decimal operators, unless GOEXPERIMENT=decimalsoft
+// XORed with the DPD encoding of 0E+0. That is so on linux/ppc64le and
+// linux/s390x, whose decimal floating-point units work on DPD and to whose
+// instructions the compiler lowers the decimal operators, unless GOEXPERIMENT=decimalsoft
 // (types.DecimalDFP). It is the target's choice, so the
 // compiler decides it here and never through internal/bid's Native names,
 // which describe the target internal/bid itself was compiled for.
@@ -29,7 +29,7 @@ func DecimalDPD() bool { return types.DecimalDFP() }
 // the rest. On the other software targets a decimal operator is a runtime
 // call, except a comparison with a constant zero. It is false on a target
 // that lowers decimals to hardware instructions (DecimalDPD); linux/ppc64le
-// is a software target only with GOEXPERIMENT=decimalsoft.
+// and linux/s390x are software targets only with GOEXPERIMENT=decimalsoft.
 func SoftwareDecimalFastPaths() bool {
 	if DecimalDPD() {
 		return false

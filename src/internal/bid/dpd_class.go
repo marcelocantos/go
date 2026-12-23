@@ -9,7 +9,7 @@ import "math/bits"
 // The non-computational operations of IEEE 754-2019 clauses 5.3.2, 5.5.1,
 // 5.7.2 and 9.7 on the decimal128 DPD encoding, read from its bits as the
 // UBD versions (ubd_class.go, ubd_misc.go) read UBD's. On a DPD target, where
-// decimal128 is stored as DPD (native_ppc64le.go), they spare the conversion
+// decimal128 is stored as DPD (native_dpd.go), they spare the conversion
 // to UBD and back. Each takes the canonical encoding that every stored
 // decimal128 is, and returns, bit for bit, what the UBD version gives on
 // UBDFromDPD128(x), converted back with DPDFromUBD128. On ppc64le the

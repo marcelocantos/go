@@ -26,6 +26,7 @@ import (
 	"cmd/compile/internal/ssa/rewrite/riscv64"
 	"cmd/compile/internal/ssa/rewrite/riscv64latelower"
 	"cmd/compile/internal/ssa/rewrite/s390x"
+	"cmd/compile/internal/ssa/rewrite/s390xlatelower"
 	"cmd/compile/internal/ssa/rewrite/wasm"
 	"cmd/compile/internal/ssa/ssaop"
 	ctypes "cmd/compile/internal/types"
@@ -191,6 +192,16 @@ func newConfig(arch string, types ssa.Types, ctxt *obj.Link, optimize, softfloat
 		c.RegSize = 8
 		c.LowerBlock = s390x.RewriteBlock
 		c.LowerValue = s390x.RewriteValue
+		if ctypes.Decimal128Whole() {
+			// The late lower rules only fuse the moves of decimal128
+			// pairs; without pairs the pass is not run, as before.
+			c.LateLowerBlock = s390xlatelower.RewriteBlock
+			c.LateLowerValue = s390xlatelower.RewriteValue
+			// The pair registers P0, P1, P4, P5, P8, P9, P12, P13 (Fn:Fn+2).
+			for _, p := range regPairsS390X {
+				c.Decimal128RegMask = c.Decimal128RegMask.AddReg(ssaop.Register(p.Reg))
+			}
+		}
 		c.Registers = registersS390X[:]
 		c.RegPairs = regPairsS390X
 		c.GpRegMask = gpRegMaskS390X

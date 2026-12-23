@@ -338,6 +338,89 @@
 (Neq64F      x y) => (LOCGR {s390x.NotEqual} (MOVDconst [0]) (MOVDconst [1]) (FCMP x y))
 (Neq32F      x y) => (LOCGR {s390x.NotEqual} (MOVDconst [0]) (MOVDconst [1]) (FCMPS x y))
 
+// Decimal floating point on the DPD encoding (see the DPD ops in
+// genericOps.go). A decimal64 moves between a GPR and an FPR, and the moves
+// between two decimal64 operations cancel (LDGR (LGDR x)). Every rounding
+// method is explicit: 8 is ties to even, 9 toward zero. A comparison sets
+// the condition code as FCMP does, 3 if unordered.
+(DPDAdd64 x y) => (LGDR (ADTRA (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDSub64 x y) => (LGDR (SDTRA (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDMul64 x y) => (LGDR (MDTRA (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDDiv64 x y) => (LGDR (DDTRA (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDEq64 x y) => (LOCGR {s390x.Equal} (MOVDconst [0]) (MOVDconst [1]) (CDTR (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDLess64 x y) => (LOCGR {s390x.Less} (MOVDconst [0]) (MOVDconst [1]) (CDTR (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDLeq64 x y) => (LOCGR {s390x.LessOrEqual} (MOVDconst [0]) (MOVDconst [1]) (CDTR (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+(DPDFromInt64 x) => (LGDR (CDGTRA x))
+(DPDToInt64 x) => (CGDTR (LDGR <typ.Float64> x))
+// decimal128 ops on whole values, in pair registers. An integer, an
+// exponent or a significance is in a GPR; a decimal64 in an FPR.
+(DPDAdd128 x y) => (AXTRA x y)
+(DPDSub128 x y) => (SXTRA x y)
+(DPDMul128 x y) => (MXTRA x y)
+(DPDDiv128 x y) => (DXTRA x y)
+(DPDEq128 x y) => (LOCGR {s390x.Equal} (MOVDconst [0]) (MOVDconst [1]) (CXTR x y))
+(DPDLess128 x y) => (LOCGR {s390x.Less} (MOVDconst [0]) (MOVDconst [1]) (CXTR x y))
+(DPDLeq128 x y) => (LOCGR {s390x.LessOrEqual} (MOVDconst [0]) (MOVDconst [1]) (CXTR x y))
+(DPDWiden x) => (LXDTR (LDGR <typ.Float64> x))
+// LOAD ROUNDED leaves the long result in the high register of its pair.
+(DPDNarrow x) => (LGDR (PairWord <typ.Float64> [0] (LDXTR <x.Type> x)))
+(DPDFromInt64To128 x) => (CXGTR x)
+(DPDToInt64From128 x) => (CGXTR x)
+(DPDRoundToIntegral128 [m] x) && ssa.S390XIntegralRounding(m) >= 0 => (FIXTR [ssa.S390XIntegralRounding(m)] x)
+(DPDQuantize128 [m] x y) && ssa.S390XQuantizeRounding(m) >= 0 => (QAXTR [ssa.S390XQuantizeRounding(m)] x y)
+(DPDQuantizeDRN128 [m] x y) && ssa.S390XDRNRounding(m) >= 0 => (QAXTR [ssa.S390XDRNRounding(m)] x y)
+// The direction comes as FPSCR[DRN] shifted left 32, and the FPC's DFP
+// rounding mode has the same codes.
+(DPDQuantizeVarDRN128 r x y) => (QAXTRVar (SRDconst <typ.UInt64> [32] r) x y)
+(DPDTestDataClass128 [m] x) && ssa.S390XDataClassMask(m) >= 0 => (LOCGR {s390x.NotEqual} (MOVDconst [0]) (MOVDconst [1]) (TDCXT [ssa.S390XDataClassMask(m)] x))
+(DPDTestSign128 x) => (LOCGR {s390x.NotEqual} (MOVDconst [0]) (MOVDconst [1]) (TDCXT [ssa.S390XNegativeClasses] x))
+(DPDSameQuantum128 x y) => (LOCGR {s390x.Equal} (MOVDconst [0]) (MOVDconst [1]) (CEXTR x y))
+(DPDExpLess128 x y) => (LOCGR {s390x.Less} (MOVDconst [0]) (MOVDconst [1]) (CEXTR x y))
+(DPDInsertExp128 x y) => (IEXTR (EEXTR <typ.Int64> x) y)
+(DPDExtractExp128 x) => (EEXTR x)
+(DPDInsertBiasedExp128 e x) => (IEXTR e x)
+// The exponent of the most significant digit: the biased exponent less
+// the bias (6176, bid.Bias128), plus the number of digits less one.
+(DPDLogb128 x) => (ADDconst [-6176-1] (ADD <typ.Int64> (EEXTR <typ.Int64> x) (ESXTR <typ.Int64> x)))
+(DPDDecodeBCD128 x) => (CUXTR x)
+// The memory form of a decimal128 differs from its native encoding in
+// the high word, XORed with DPDZero128Hi, whose right half is zero; the
+// sign is in the high word.
+(DPD(Native|Memory)128 x) => (PairXORHi [0x22080000] x)
+(Neg128D x) => (PairNEGHi x)
+(DecimalBitsToFloat ...) => (LDGR ...)
+(DecimalFloatToBits ...) => (LGDR ...)
+(DPDAbsWord x) => (LGDR (LPDFR <typ.Float64> (LDGR <typ.Float64> x)))
+(DPDNegWord x) => (LGDR (FNEG <typ.Float64> (LDGR <typ.Float64> x)))
+(DPDCopysignWord x y) => (LGDR (CPSDR <typ.Float64> (LDGR <typ.Float64> x) (LDGR <typ.Float64> y)))
+// The memory form of a DPD decimal is its encoding XORed with the
+// encoding of 0E+0 (DPDZero64, DPDZero128Hi), whose right halves are
+// zero: XOR the left half in a GPR.
+(XOR x (MOVDconst [c])) && (c == 0x2238000000000000 || c == 0x2208000000000000) => (XIHF [c>>32] x)
+// A word on its way into a pair takes the XOR in the GPR it comes from.
+(PairXORHi [c] (PairMake (LDGR hi) lo)) => (PairMake (LDGR <typ.Float64> (XIHF <typ.UInt64> [c] hi)) lo)
+// A decimal128 is one value in a pair register Pn = Fn:Fn+2
+// (types.Decimal128Whole): high word in Fn, low word in Fn+2. Its words
+// move to and from other registers, and the moves cancel between two of
+// those. The decompose builtin pass splits loads and stores into word
+// accesses, the high word at the lower address; the Load and Store rules
+// only catch a whole access made later.
+(Decimal128Make lo hi) => (PairMake (LDGR <typ.Float64> hi) (LDGR <typ.Float64> lo))
+(Decimal128Hi x) => (LGDR (PairWord [0] x))
+(Decimal128Lo x) => (LGDR (PairWord [1] x))
+(PairWord [0] (PairMake hi _)) => hi
+(PairWord [1] (PairMake _ lo)) => lo
+(PairWord (PairZero)) => (FMOVDconst [0])
+(PairWord [1] (PairXORHi x)) => (PairWord [1] x)
+(PairMake (FMOVDconst [0]) (FMOVDconst [0])) => (PairZero)
+(PairMake (LDGR (MOVDconst [0])) (LDGR (MOVDconst [0]))) => (PairZero)
+(PairMake (PairWord [0] x) (PairWord [1] x)) => x
+(Load <t> ptr mem) && t.IsDecimal() && t.Size() == 16 => (PairMake (FMOVDload <typ.Float64> ptr mem) (FMOVDload <typ.Float64> [8] ptr mem))
+(Store {t} ptr val mem) && t.IsDecimal() && t.Size() == 16 => (FMOVDstore ptr (PairWord [0] val) (FMOVDstore <types.TypeMem> [8] ptr (PairWord [1] val) mem))
+// The two word loads of a decimal128 are one pair load, in the loads'
+// block, where their memory is current.
+(PairMake hi:(FMOVDload [off0] {sym} ptr mem) lo:(FMOVDload [off1] {sym} ptr mem)) && int64(off1) == int64(off0)+8 && hi.Block == lo.Block && hi.Uses == 1 && lo.Uses == 1 && ssa.Clobber(hi, lo) => @hi.Block (PairLoad <v.Type> [off0] {sym} ptr mem)
+
 // Lowering conditional selects. LOCGR replaces its first argument with its
 // second when the condition holds, so the value chosen for a true bool goes
 // second.

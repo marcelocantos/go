@@ -516,8 +516,26 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		p.To.Type = obj.TYPE_MEM
 		p.To.Reg = v.Args[0].Reg()
 		ssagen.AddAux2(&p.To, v, sc.Off64())
+	case ssaop.OpS390XADTRA, ssaop.OpS390XSDTRA, ssaop.OpS390XMDTRA, ssaop.OpS390XDDTRA,
+		ssaop.OpS390XCDTR, ssaop.OpS390XCDGTRA, ssaop.OpS390XCGDTR,
+		ssaop.OpS390XAXTRA, ssaop.OpS390XSXTRA, ssaop.OpS390XMXTRA, ssaop.OpS390XDXTRA,
+		ssaop.OpS390XCXTR, ssaop.OpS390XLXDTR, ssaop.OpS390XLDXTR, ssaop.OpS390XCXGTR,
+		ssaop.OpS390XCGXTR, ssaop.OpS390XFIXTR, ssaop.OpS390XQAXTR, ssaop.OpS390XQAXTRVar,
+		ssaop.OpS390XTDCXT, ssaop.OpS390XCEXTR, ssaop.OpS390XEEXTR, ssaop.OpS390XESXTR,
+		ssaop.OpS390XIEXTR, ssaop.OpS390XCUXTR, ssaop.OpS390XXIHF,
+		ssaop.OpS390XPairMake, ssaop.OpS390XPairWord, ssaop.OpS390XPairLGDR, ssaop.OpS390XPairLDGR,
+		ssaop.OpS390XPairZero, ssaop.OpS390XPairNEGHi, ssaop.OpS390XPairXORHi, ssaop.OpS390XPairLoad,
+		ssaop.OpS390XPairStoreHi, ssaop.OpS390XPairStoreLo:
+		dfpGenValue(s, v)
 	case ssaop.OpCopy:
 		if v.Type.IsMemory() {
+			return
+		}
+		if isDecimal128(v.Type) {
+			// Two different pair registers never overlap.
+			if x, y := high(v.Args[0]), high(v); x != y {
+				opregreg(s, s390x.ALXR, y, x)
+			}
 			return
 		}
 		x := v.Args[0].Reg()
@@ -530,6 +548,11 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 			v.Fatalf("load flags not implemented: %v", v.LongString())
 			return
 		}
+		if isDecimal128(v.Type) {
+			h, l := v.PairRegs()
+			decimal128Spill(s, false, v.Args[0], h, l)
+			break
+		}
 		p := s.Prog(loadByType(v.Type))
 		ssagen.AddrAuto(&p.From, v.Args[0])
 		p.To.Type = obj.TYPE_REG
@@ -538,6 +561,11 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		if v.Type.IsFlags() {
 			v.Fatalf("store flags not implemented: %v", v.LongString())
 			return
+		}
+		if isDecimal128(v.Type) {
+			h, l := v.Args[0].PairRegs()
+			decimal128Spill(s, true, v, h, l)
+			break
 		}
 		p := s.Prog(storeByType(v.Type))
 		p.From.Type = obj.TYPE_REG

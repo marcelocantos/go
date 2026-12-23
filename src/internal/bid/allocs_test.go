@@ -482,7 +482,7 @@ func allocCases() map[string]func() {
 			}
 		},
 
-		// dpd.go and native.go (native_ppc64le.go on linux/ppc64le).
+		// dpd.go and native.go (native_dpd.go on linux/ppc64le and linux/s390x).
 		"DPDFromBID64":      each(all64, func(x uint64) { asU64 = bid.DPDFromBID64(x) }),
 		"BIDFromDPD64":      each(all64, func(x uint64) { asU64 = bid.BIDFromDPD64(x) }),
 		"DPDFromBID128":     each(all128, func(x bid.Uint128) { asU128 = bid.DPDFromBID128(x) }),

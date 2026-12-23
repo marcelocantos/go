@@ -1,0 +1,11 @@
+// Copyright 2026 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// A word moving between a pair register and a GPR goes directly (LGDR,
+// LDGR on the pair's FPR), and a word stored from a pair is stored from
+// its FPR, once the moves of the lowering rules have cancelled.
+(LGDR (PairWord [i] x)) => (PairLGDR [i] x)
+(PairMake (LDGR hi) (LDGR lo)) => (PairLDGR hi lo)
+(FMOVDstore [off] {sym} ptr (PairWord [0] x) mem) => (PairStoreHi [off] {sym} ptr x mem)
+(FMOVDstore [off] {sym} ptr (PairWord [1] x) mem) => (PairStoreLo [off] {sym} ptr x mem)
