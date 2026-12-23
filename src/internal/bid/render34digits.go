@@ -168,34 +168,52 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, nonexponent
 	var n int
 	var last uint64
 	var wide bool
-	// The rightmost 32 digits as BCD, sixteen to a word, and the two
-	// before them: the first digit, from the combination field,
-	// and the high digit of the eleventh declet. The lanes are the
-	// words' halves, and ascii2DigitTable the two digits.
-	bh, bl := dpdBCD128(c)
-	first, _ := dpdSplitComb(c.Hi >> dpdCombShift & 0x1F)
-	top := first*10 + uint64(dpd2bin[c.Hi>>36&dpdDecletMask])/100
-	wide = top|bh != 0
-	if !wide {
-		n = (bits.Len64(bl) + 3) / 4
-	} else {
-		storeAscii8Digits(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[top&127])<<48)
-		storeAscii8Digits(&d, 8, ascii8BCDDigits(uint32(bh>>32)))
-		storeAscii8Digits(&d, 16, ascii8BCDDigits(uint32(bh)))
-		switch {
-		case first != 0:
-			n = 34
-		case top != 0:
-			n = 33
-		default:
-			n = 16 + (bits.Len64(bh)+3)/4
+	if dpdFormatZoned {
+		// The rightmost 32 digits as ASCII digits, stored by CZXT in
+		// the last four lanes, the two before them from the declets,
+		// and the count from ESXTR.
+		dpdToAscii32Digits128((*[32]byte)(d[8:40]), c)
+		n = dpdCoeffDigitLen128(c)
+		wide = n > 16
+		if n > 32 {
+			first, _ := dpdSplitComb(c.Hi >> dpdCombShift & 0x1F)
+			top := first*10 + uint64(dpd2bin[c.Hi>>36&dpdDecletMask])/100
+			storeAscii8Digits(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[top&127])<<48)
 		}
+		last = load8BytesAt(&d, 32)
+		goto layout
 	}
-	storeAscii8Digits(&d, 24, ascii8BCDDigits(uint32(bl>>32)))
-	last = ascii8BCDDigits(uint32(bl))
-	storeAscii8Digits(&d, 32, last)
+	{
+		// The rightmost 32 digits as BCD, sixteen to a word, and the two
+		// before them: the first digit, from the combination field,
+		// and the high digit of the eleventh declet. The lanes are the
+		// words' halves, and ascii2DigitTable the two digits.
+		bh, bl := dpdBCD128(c)
+		first, _ := dpdSplitComb(c.Hi >> dpdCombShift & 0x1F)
+		top := first*10 + uint64(dpd2bin[c.Hi>>36&dpdDecletMask])/100
+		wide = top|bh != 0
+		if !wide {
+			n = (bits.Len64(bl) + 3) / 4
+		} else {
+			storeAscii8Digits(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[top&127])<<48)
+			storeAscii8Digits(&d, 8, ascii8BCDDigits(uint32(bh>>32)))
+			storeAscii8Digits(&d, 16, ascii8BCDDigits(uint32(bh)))
+			switch {
+			case first != 0:
+				n = 34
+			case top != 0:
+				n = 33
+			default:
+				n = 16 + (bits.Len64(bh)+3)/4
+			}
+		}
+		storeAscii8Digits(&d, 24, ascii8BCDDigits(uint32(bl>>32)))
+		last = ascii8BCDDigits(uint32(bl))
+		storeAscii8Digits(&d, 32, last)
+	}
 
 	// The layout of d, n, last and wide.
+layout:
 	z := uint(40 - n) // where the digits start in d
 	e := exp + n - 1  // the exponent of the leading digit
 	if nonexponential && (e < canonicalMinExp || exp > 0) {

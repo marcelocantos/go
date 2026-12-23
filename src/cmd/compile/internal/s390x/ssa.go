@@ -522,7 +522,7 @@ func ssaGenValue(s *ssagen.State, v *ssa.Value) {
 		ssaop.OpS390XCXTR, ssaop.OpS390XLXDTR, ssaop.OpS390XLDXTR, ssaop.OpS390XCXGTR,
 		ssaop.OpS390XCGXTR, ssaop.OpS390XCXLGTR, ssaop.OpS390XCLGXTR, ssaop.OpS390XFIXTR, ssaop.OpS390XQAXTR, ssaop.OpS390XQAXTRVar,
 		ssaop.OpS390XTDCXT, ssaop.OpS390XCEXTR, ssaop.OpS390XEEXTR, ssaop.OpS390XESXTR,
-		ssaop.OpS390XIEXTR, ssaop.OpS390XCUXTR, ssaop.OpS390XCXUTR, ssaop.OpS390XCXZT, ssaop.OpS390XXIHF,
+		ssaop.OpS390XIEXTR, ssaop.OpS390XCUXTR, ssaop.OpS390XCXUTR, ssaop.OpS390XCXZT, ssaop.OpS390XCZXT, ssaop.OpS390XXIHF,
 		ssaop.OpS390XPairMake, ssaop.OpS390XPairWord, ssaop.OpS390XPairLGDR, ssaop.OpS390XPairLDGR,
 		ssaop.OpS390XPairZero, ssaop.OpS390XPairNEGHi, ssaop.OpS390XPairXORHi, ssaop.OpS390XPairLoad,
 		ssaop.OpS390XVXF, ssaop.OpS390XPairXORWord,

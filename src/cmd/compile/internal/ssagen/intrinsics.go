@@ -291,6 +291,14 @@ func initIntrinsics(cfg *intrinsicBuildConfig) {
 		c := s.newValue2(ssaop.OpDPDFromZoned128, d128, args[0], s.mem())
 		return s.dpdUint128(n.Type(), s.newValue2(ssaop.OpDPDInsertBiasedExp128, d128, args[1], c))
 	}, sys.ArchS390X)
+	// DPD coefficient digits to ASCII digits in memory (zoned, s390x).
+	addDPD("internal/bid", "dpdToAscii32Digits128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		s.vars[memVar] = s.newValue3(ssaop.OpDPDToZoned128, types.TypeMem, args[0], s.dpdOfUint128(args[1]), s.mem())
+		return nil
+	}, sys.ArchS390X)
+	addDPD("internal/bid", "dpdCoeffDigitLen128", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
+		return s.newValue1(ssaop.OpDPDCoeffDigitLen128, n.Type(), s.dpdOfUint128(args[0]))
+	}, sys.ArchS390X)
 	addDPD("internal/bid", "DPDAbsWord", func(s *state, n *ir.CallExpr, args []*ssa.Value) *ssa.Value {
 		return s.newValue1(ssaop.OpDPDAbsWord, n.Type(), args[0])
 	}, sys.ArchPPC64LE, sys.ArchS390X)

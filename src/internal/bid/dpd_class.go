@@ -401,6 +401,41 @@ func dpdBCD128(x Uint128) (hi, lo uint64) {
 	return hi, lo
 }
 
+// dpdToAscii32Digits128 stores the rightmost 32 digits of the coefficient
+// of the finite x as ASCII digits in z, the first in z[0], as CONVERT TO
+// ZONED (CZXT) stores them with the zone control set (zone 0011) and no
+// sign (Principles of Operation, SA22-7832-14, page 20-36), as which the
+// compiler lowers it on s390x; elsewhere only the tests call it. The
+// leading digit and the eleventh declet's high digit are not in it; when
+// either is not zero CZXT ends with condition code 3, and a program
+// interruption for decimal overflow if the PSW program mask enables it,
+// which Go never does.
+func dpdToAscii32Digits128(z *[32]byte, x Uint128) {
+	hi, lo := dpdBCD128(x)
+	store8Bytes(z[0:8], ascii8BCDDigits(uint32(hi>>32)))
+	store8Bytes(z[8:16], ascii8BCDDigits(uint32(hi)))
+	store8Bytes(z[16:24], ascii8BCDDigits(uint32(lo>>32)))
+	store8Bytes(z[24:32], ascii8BCDDigits(uint32(lo)))
+}
+
+// dpdCoeffDigitLen128 returns the number of digits of the coefficient of
+// the finite x, 0 for a zero coefficient, as EXTRACT SIGNIFICANCE (ESXTR)
+// gives it, as which the compiler lowers it on s390x; elsewhere only the
+// tests call it.
+func dpdCoeffDigitLen128(x Uint128) int {
+	first, _ := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
+	hi, lo := dpdBCD128(x)
+	switch {
+	case first != 0:
+		return 34
+	case dpd2bin[x.Hi>>36&dpdDecletMask] >= 100:
+		return 33
+	case hi != 0:
+		return 16 + (bits.Len64(hi)+3)/4
+	}
+	return (bits.Len64(lo) + 3) / 4
+}
+
 // DPDUnpackDigits128 is UBDUnpackDigits128 for the DPD encoding x: for a
 // finite x, the digits of its coefficient as ASCII digits, right-aligned in
 // buf with no leading zeros, their number (zero for a zero coefficient) and
@@ -414,6 +449,18 @@ func DPDUnpackDigits128(buf *[Precision128]byte, x Uint128) (kind Kind, neg bool
 			return KindNaN, neg, 0, 0
 		}
 		return KindInf, neg, 0, 0
+	}
+	if dpdFormatZoned {
+		// The rightmost 32 digits as ASCII digits, stored by CZXT, the
+		// two before them from the declets, and the count from ESXTR.
+		n = dpdCoeffDigitLen128(x)
+		dpdToAscii32Digits128((*[32]byte)(buf[2:]), x)
+		if n > 32 {
+			first, _ := dpdSplitComb(x.Hi >> dpdCombShift & 0x1F)
+			buf[0] = byte('0' + first)
+			buf[1] = byte('0' + dpd2bin[x.Hi>>36&dpdDecletMask]/100)
+		}
+		return KindFinite, neg, n, be - Bias128
 	}
 	// The rightmost 32 digits as BCD, sixteen to a word, and the two
 	// before them: the first digit, from the combination field, and the

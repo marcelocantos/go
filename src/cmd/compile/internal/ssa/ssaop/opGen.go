@@ -6520,6 +6520,7 @@ const (
 	OpS390XCUXTR
 	OpS390XCXUTR
 	OpS390XCXZT
+	OpS390XCZXT
 	OpS390XXIHF
 	OpS390XVXF
 	OpS390XPairMake
@@ -7348,6 +7349,8 @@ const (
 	OpDPDDecodeBCD128
 	OpDPDEncodeBCD128
 	OpDPDFromZoned128
+	OpDPDToZoned128
+	OpDPDCoeffDigitLen128
 	OpDPDFromInt64
 	OpDPDToInt64
 	OpDPDFromUint64
@@ -108090,6 +108093,19 @@ var OpcodeTable = [...]OpInfo{
 		},
 	},
 	{
+		Name:           "CZXT",
+		ArgLen:         3,
+		ClobberFlags:   true,
+		FaultOnNilArg0: true,
+		asm:            s390x.ACZXT,
+		Reg: RegInfo{
+			Inputs: []InputInfo{
+				{1, RegMask{V1: 2190433320960, V2: 0}}, // P0 P1 P4 P5 P8 P9 P12 P13
+				{0, RegMask{V1: 23550, V2: 0}},         // R1 R2 R3 R4 R5 R6 R7 R8 R9 R11 R12 R14
+			},
+		},
+	},
+	{
 		Name:         "XIHF",
 		AuxType:      AuxTypeInt64,
 		ArgLen:       1,
@@ -116719,6 +116735,16 @@ var OpcodeTable = [...]OpInfo{
 	{
 		Name:    "DPDFromZoned128",
 		ArgLen:  2,
+		Generic: true,
+	},
+	{
+		Name:    "DPDToZoned128",
+		ArgLen:  3,
+		Generic: true,
+	},
+	{
+		Name:    "DPDCoeffDigitLen128",
+		ArgLen:  1,
 		Generic: true,
 	},
 	{

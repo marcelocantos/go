@@ -227,6 +227,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDAdd128(v)
 	case ssaop.OpDPDAdd64:
 		return rewriteValue_OpDPDAdd64(v)
+	case ssaop.OpDPDCoeffDigitLen128:
+		return rewriteValue_OpDPDCoeffDigitLen128(v)
 	case ssaop.OpDPDCopysignWord:
 		return rewriteValue_OpDPDCopysignWord(v)
 	case ssaop.OpDPDDecodeBCD128:
@@ -307,6 +309,8 @@ func RewriteValue(v *ssa.Value) bool {
 		return rewriteValue_OpDPDToUint64(v)
 	case ssaop.OpDPDToUint64From128:
 		return rewriteValue_OpDPDToUint64From128(v)
+	case ssaop.OpDPDToZoned128:
+		return rewriteValue_OpDPDToZoned128(v)
 	case ssaop.OpDPDWiden:
 		return rewriteValue_OpDPDWiden(v)
 	case ssaop.OpDecimal128Hi:
@@ -1762,6 +1766,17 @@ func rewriteValue_OpDPDAdd64(v *ssa.Value) bool {
 		return true
 	}
 }
+func rewriteValue_OpDPDCoeffDigitLen128(v *ssa.Value) bool {
+	v_0 := v.Args[0]
+	// match: (DPDCoeffDigitLen128 x)
+	// result: (ESXTR x)
+	for {
+		x := v_0
+		v.Reset(ssaop.OpS390XESXTR)
+		v.AddArg(x)
+		return true
+	}
+}
 func rewriteValue_OpDPDCopysignWord(v *ssa.Value) bool {
 	v_1 := v.Args[1]
 	v_0 := v.Args[0]
@@ -2463,6 +2478,21 @@ func rewriteValue_OpDPDToUint64From128(v *ssa.Value) bool {
 		x := v_0
 		v.Reset(ssaop.OpS390XCLGXTR)
 		v.AddArg(x)
+		return true
+	}
+}
+func rewriteValue_OpDPDToZoned128(v *ssa.Value) bool {
+	v_2 := v.Args[2]
+	v_1 := v.Args[1]
+	v_0 := v.Args[0]
+	// match: (DPDToZoned128 ptr x mem)
+	// result: (CZXT ptr x mem)
+	for {
+		ptr := v_0
+		x := v_1
+		mem := v_2
+		v.Reset(ssaop.OpS390XCZXT)
+		v.AddArg3(ptr, x, mem)
 		return true
 	}
 }

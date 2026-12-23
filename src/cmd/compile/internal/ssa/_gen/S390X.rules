@@ -389,6 +389,8 @@
 (DPDDecodeBCD128 x) => (CUXTR x)
 (DPDEncodeBCD128 hi lo) => (CXUTR hi lo)
 (DPDFromZoned128 ptr mem) => (CXZT ptr mem)
+(DPDToZoned128 ptr x mem) => (CZXT ptr x mem)
+(DPDCoeffDigitLen128 x) => (ESXTR x)
 // The memory form of a decimal128 differs from its native encoding in
 // the high word, XORed with DPDZero128Hi; the sign is in the high word.
 (DPD(Native|Memory)128 x) => (PairXORHi x (FMOVDconst <typ.Float64> [math.Float64frombits(0x2208000000000000)]))

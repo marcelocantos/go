@@ -317,3 +317,9 @@ var (
 	UBDKernelInt64  = ubdInt64From128
 	UBDKernelUint64 = ubdUint64From128
 )
+
+// DPDToAscii32Digits128 and DPDCoeffDigitLen128
+// call the functions rather than name them as values, so that on s390x the
+// tests run the instructions the compiler lowers them to (CZXT, ESXTR).
+func DPDToAscii32Digits128(z *[32]byte, x Uint128) { dpdToAscii32Digits128(z, x) }
+func DPDCoeffDigitLen128(x Uint128) int            { return dpdCoeffDigitLen128(x) }

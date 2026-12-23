@@ -307,3 +307,50 @@ func TestDPDUnpackDigits128(t *testing.T) {
 		}
 	}
 }
+
+// TestDPDToAsciiDigits128 checks dpdToAscii32Digits128 and
+// dpdCoeffDigitLen128 (CZXT and ESXTR on s390x)
+// against UBDUnpackDigits128: coefficients of every length, all nines and
+// a one with zeros, and the cases of the generator, at their own exponents.
+func TestDPDToAsciiDigits128(t *testing.T) {
+	g := newGen(dec128, "dpdtoasciidigits")
+	var xs []bid.Uint128
+	for i := range numCases() {
+		x := g.next(i)
+		xs = append(xs, bid.DPDFromBID128(bid.Uint128{Hi: x.Hi, Lo: x.Lo}))
+	}
+	for k := 0; k <= bid.Precision128; k++ {
+		for _, e := range []int{bid.MinExp128, -k, 0, bid.MaxExp128} {
+			for _, c := range []bid.Uint128{pow10u128(k), sub1(pow10u128(k))} {
+				if !less128(c, pow10u128(bid.Precision128)) {
+					continue
+				}
+				for _, neg := range []bool{false, true} {
+					b, _ := bid.Pack128(neg, c, e)
+					xs = append(xs, bid.DPDFromBID128(b))
+				}
+			}
+		}
+	}
+	for _, x := range xs {
+		u := bid.UBDFromDPD128(x)
+		var digits [bid.Precision128]byte
+		k, _, wn, _ := bid.UBDUnpackDigits128(&digits, bid.UBD128{Lo: u.Lo, Hi: u.Hi})
+		if k != bid.KindFinite {
+			continue
+		}
+		want := [bid.Precision128]byte{}
+		for i := range want {
+			want[i] = '0'
+		}
+		copy(want[len(want)-wn:], digits[len(digits)-wn:])
+		if n := bid.DPDCoeffDigitLen128(x); n != wn {
+			t.Fatalf("dpdCoeffDigitLen128(%s) = %d, want %d", hex128(x), n, wn)
+		}
+		var z32 [32]byte
+		bid.DPDToAscii32Digits128(&z32, x)
+		if string(z32[:]) != string(want[2:]) {
+			t.Fatalf("dpdToAscii32Digits128(%s) = %q, want %q", hex128(x), z32[:], want[2:])
+		}
+	}
+}

@@ -195,6 +195,12 @@ func dfpGenValue(s *ssagen.State, v *ssa.Value) {
 		p.From = constant(0)
 		p.AddRestSourceArgs([]obj.Addr{constant(32), {Type: obj.TYPE_MEM, Reg: v.Args[0].Reg()}})
 		p.To = reg(high(v))
+	case ssaop.OpS390XCZXT:
+		// CZXT $4 (Z: zone 0011, ASCII; unsigned), $32, Fpair, 0(arg0).
+		p := s.Prog(v.Op.Asm())
+		p.From = constant(4)
+		p.AddRestSourceArgs([]obj.Addr{constant(32), reg(high(v.Args[1]))})
+		p.To = obj.Addr{Type: obj.TYPE_MEM, Reg: v.Args[0].Reg()}
 	case ssaop.OpS390XXIHF:
 		p := s.Prog(v.Op.Asm())
 		p.From = constant(v.AuxInt)

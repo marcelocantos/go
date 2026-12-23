@@ -1292,6 +1292,8 @@ var wantIntrinsics = map[testIntrinsicKey]struct{}{
 	{"s390x", "internal/bid", "dpdFromInt64Exp128"}:                    struct{}{},
 	{"s390x", "internal/bid", "dpdFromBCDExp128"}:                      struct{}{},
 	{"s390x", "internal/bid", "dpdFromZonedExp128"}:                    struct{}{},
+	{"s390x", "internal/bid", "dpdToAscii32Digits128"}:                 struct{}{},
+	{"s390x", "internal/bid", "dpdCoeffDigitLen128"}:                   struct{}{},
 	{"s390x", "internal/bid", "DPDAbsWord"}:                            struct{}{},
 	{"s390x", "internal/bid", "DPDCopysignWord"}:                       struct{}{},
 	{"s390x", "internal/bid", "dpdQuantizeExact128"}:                   struct{}{},

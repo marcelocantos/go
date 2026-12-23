@@ -669,6 +669,13 @@ var genericOps = []opData{
 	// arg0 (zoned, s390x only), arg1 the memory. Used to parse numerals.
 	{name: "DPDEncodeBCD128", argLength: 2},
 	{name: "DPDFromZoned128", argLength: 2},
+	// Store the rightmost 32 digits of the coefficient of the finite arg1
+	// as ASCII digits (unsigned zoned, s390x only) at arg0; arg2 the
+	// memory. Used to format.
+	{name: "DPDToZoned128", argLength: 3, typ: "Mem"},
+	// The number of digits of the coefficient of the finite arg0, 0 for a
+	// zero coefficient, as EXTRACT SIGNIFICANCE gives it (s390x only).
+	{name: "DPDCoeffDigitLen128", argLength: 1, typ: "Int64"},
 
 	{name: "DPDFromInt64", argLength: 1, typ: "UInt64"}, // int64 arg0 to decimal64
 	{name: "DPDToInt64", argLength: 1, typ: "Int64"},    // decimal64 arg0 to int64, toward zero; saturating; NaN gives MinInt64

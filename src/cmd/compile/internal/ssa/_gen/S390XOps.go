@@ -476,6 +476,8 @@ func init() {
 		{name: "CXUTR", argLength: 2, reg: regInfo{inputs: []regMask{r2, r3}, outputs: []regMask{pairReg}}, asm: "CXUTR"},                  // decimal128, quantum one, from the 32 unsigned packed decimal digits in R2:R3 (arg0 high, arg1 low)
 		{name: "CXZT", argLength: 2, reg: regInfo{inputs: []regMask{ptr}, outputs: []regMask{pairReg}}, asm: "CXZT", faultOnNilArg0: true}, // decimal128, quantum one, from the 32 unsigned zoned (ASCII) digits at arg0; arg1 = mem
 
+		{name: "CZXT", argLength: 3, reg: regInfo{inputs: []regMask{ptr, pairReg}}, asm: "CZXT", typ: "Mem", clobberFlags: true, faultOnNilArg0: true}, // store the rightmost 32 digits of arg1 as unsigned zoned (ASCII) digits at arg0; arg2 = mem
+
 		{name: "XIHF", argLength: 1, reg: gp11, asm: "XIHF", aux: "Int64", resultInArg0: true, clobberFlags: true}, // arg0 ^ auxint<<32: XOR the leftmost word with auxint, a uint32
 		// The bits of arg0 ^ arg1, the left doublewords of their vector
 		// registers, in which the FPRs are (the decimals' memory-form mask).
