@@ -28,7 +28,7 @@ import "math/bits"
 // false, and the caller parses s another way.
 func DPDParse128(s string) (Uint128, bool) {
 	if len(s) > 0 && len(s) <= 9 && s[0] <= '9' {
-		// The short form of UBDParse128: up to eight digits and a point,
+		// The 8-digit path of UBDParse128: up to eight digits and a point,
 		// as eight ASCII digits in a word, first lowest, '0' on the left.
 		i := 0
 		if s[0] == '+' || s[0] == '-' {
@@ -61,8 +61,8 @@ func DPDParse128(s string) (Uint128, bool) {
 					w = (w&below)<<8 | w&^(uint64(1)<<(8*(k+1))-1) | '0'
 					exp = -int(7 - k)
 				}
-				if eightDigits(w) {
-					x := dpdFromEightASCII(w, exp+Bias128)
+				if isAscii8Digits(w) {
+					x := dpdFromAscii8Digits(w, exp+Bias128)
 					if s[0] == '-' {
 						x.Hi |= SignMask128Hi
 					}
@@ -71,23 +71,24 @@ func DPDParse128(s string) (Uint128, bool) {
 			}
 		}
 	}
-	return dpdParseLong128(s)
+	return dpdParseGeneral128(s)
 }
 
 // dpdParseBase is where the digits start in the scanner's buffer: 40
 // bytes of '0' before them cover the 34-digit window of any count.
 const dpdParseBase = 40
 
-// dpdParseLong128 is DPDParse128 for the numerals its short form leaves:
-// the digits, leading zeros skipped, are copied to a buffer after 40
-// bytes of '0', eight at a time where they run, and converted from there.
-func dpdParseLong128(s string) (Uint128, bool) {
+// dpdParseGeneral128 is DPDParse128 for the numerals its 8-digit path
+// rejects: the digits, leading zeros skipped, are copied to a buffer after
+// 40 bytes of '0', eight at a time where they run, and converted from
+// there.
+func dpdParseGeneral128(s string) (Uint128, bool) {
 	var buf [dpdParseBase + 40]byte
-	putLE64(buf[0:8], asciiZeros)
-	putLE64(buf[8:16], asciiZeros)
-	putLE64(buf[16:24], asciiZeros)
-	putLE64(buf[24:32], asciiZeros)
-	putLE64(buf[32:40], asciiZeros)
+	store8Bytes(buf[0:8], asciiZeros)
+	store8Bytes(buf[8:16], asciiZeros)
+	store8Bytes(buf[16:24], asciiZeros)
+	store8Bytes(buf[24:32], asciiZeros)
+	store8Bytes(buf[32:40], asciiZeros)
 
 	i := 0
 	neg := false
@@ -100,8 +101,8 @@ func dpdParseLong128(s string) (Uint128, bool) {
 	for i < len(s) {
 		if n > 0 && i+8 <= len(s) && n+8 <= Precision128 {
 			// Eight digits at once where they run.
-			if w := le64(s[i:]); eightDigits(w) {
-				putLE64(buf[dpdParseBase+n:dpdParseBase+n+8], w)
+			if w := loadString8Bytes(s, i); isAscii8Digits(w) {
+				store8Bytes(buf[dpdParseBase+n:dpdParseBase+n+8], w)
 				n += 8
 				if point {
 					frac += 8
@@ -174,15 +175,15 @@ func dpdParseLong128(s string) (Uint128, bool) {
 	return x, true
 }
 
-// dpdFromEightASCII is the encoding, positive, of the eight ASCII digits
+// dpdFromAscii8Digits is the encoding, positive, of the eight ASCII digits
 // of w (first lowest) at the biased exponent be.
-func dpdFromEightASCII(w uint64, be int) Uint128 {
+func dpdFromAscii8Digits(w uint64, be int) Uint128 {
 	if dpdParseZoned {
 		var z [32]byte
-		putLE64(z[0:8], asciiZeros)
-		putLE64(z[8:16], asciiZeros)
-		putLE64(z[16:24], asciiZeros)
-		putLE64(z[24:32], w)
+		store8Bytes(z[0:8], asciiZeros)
+		store8Bytes(z[8:16], asciiZeros)
+		store8Bytes(z[16:24], asciiZeros)
+		store8Bytes(z[24:32], w)
 		return dpdFromZonedExp128(&z, be)
 	}
 	return dpdFromBCDExp128(0, uint64(asciiBCD8(w)), be)
@@ -197,8 +198,8 @@ func dpdFromDigits(buf *[dpdParseBase + 40]byte, n, be int) Uint128 {
 		x = dpdFromZonedExp128((*[32]byte)(buf[end-32:end]), be)
 	} else {
 		g := buf[end-32 : end]
-		hi := uint64(asciiBCD8(le64b(g[0:])))<<32 | uint64(asciiBCD8(le64b(g[8:])))
-		lo := uint64(asciiBCD8(le64b(g[16:])))<<32 | uint64(asciiBCD8(le64b(g[24:])))
+		hi := uint64(asciiBCD8(load8Bytes(g[0:])))<<32 | uint64(asciiBCD8(load8Bytes(g[8:])))
+		lo := uint64(asciiBCD8(load8Bytes(g[16:])))<<32 | uint64(asciiBCD8(load8Bytes(g[24:])))
 		x = dpdFromBCDExp128(hi, lo, be)
 	}
 	if n > 32 {
@@ -246,22 +247,4 @@ func dpdFromZonedExp128(z *[32]byte, be int) Uint128 {
 		lo = lo<<4 | uint64(z[16+k]&0xF)
 	}
 	return dpdFromBCDExp128(hi, lo, be)
-}
-
-func le64(s string) uint64 {
-	_ = s[7]
-	return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
-		uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
-}
-
-func le64b(s []byte) uint64 {
-	_ = s[7]
-	return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
-		uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
-}
-
-func putLE64(b []byte, v uint64) {
-	_ = b[7]
-	b[0], b[1], b[2], b[3] = byte(v), byte(v>>8), byte(v>>16), byte(v>>24)
-	b[4], b[5], b[6], b[7] = byte(v>>32), byte(v>>40), byte(v>>48), byte(v>>56)
 }
