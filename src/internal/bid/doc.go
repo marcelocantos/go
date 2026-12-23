@@ -2494,24 +2494,25 @@
 // 4 apart went from 7.1 to 4.8 ns, drawn ones from 18.9 to 8.4, and the
 // far pair from 4.0 to 3.5; decimal128's rows did not move.
 //
-// # Short numerals
+// # The 8-digit parse path
 //
 // A numeral of at most eight characters after its sign, digits and at most
 // one point (money and quantity literals as they are usually written), is
 // parsed whole by parse64 and UBDParse128: the bytes are loaded into one
 // word, a point is found by the zero-byte test and removed by a shift, and
 // the eight digits are proved and read by the same lane arithmetic the
-// digit-run scanner uses (eightDigits, eightDigitsValue). The result still
+// digit-run scanner uses (isAscii8Digits, ascii8DigitsValue). The result still
 // reaches the rounding routine as the general scanner's would, so no new
 // encoder is involved. The path is written out in parse64 and UBDParse128
 // rather than called: its pieces exceed the inliner's budget, and as a call
 // it cost the strings it turns away (an exponent form of nine bytes) two
-// nanoseconds. TestParseShort checks it against the general scanner alone,
+// nanoseconds. TestParse8Digits checks it against the general scanner alone,
 // bit for bit, on every string of up to six characters over a small
 // alphabet and on random longer ones. Measured 2026-11-10 (Apple M4 Max,
 // interleaved, n=8): Parse/128/short 12.2 → 4.9 ns, Parse/64/short 11.5 →
-// 4.6; a word and a long numeral pay a length and first-byte check, a short
-// exponent form the loads and the digit test.
+// 4.6; a word and a numeral of more than eight bytes after its sign pay a
+// length and first-byte check, an exponent form of at most eight bytes the
+// loads and the digit test.
 //
 // # Digit conversion
 //

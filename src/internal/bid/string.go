@@ -198,9 +198,9 @@ func renderDecimal8Digits128(buf *[Decimal8DigitsLen128]byte, sign, frac uint, c
 	var w uint64
 	var n uint
 	if NativeDPD && isDPD {
-		w, n = ascii8BCDDigits(uint32(c)), eightBCDCount(uint32(c))
+		w, n = ascii8BCDDigits(uint32(c)), ascii8BCDDigitRenderWidth(uint32(c))
 	} else {
-		w, n = ascii8Digits(c), eightDigitsCount(c)
+		w, n = ascii8Digits(c), ascii8DigitRenderWidth(c)
 	}
 	// Digits shown: the significant ones, and zeros up to the units place
 	// when the point is to the left of them (0.05, 0.00).
@@ -232,9 +232,9 @@ func renderDecimal8Digits128(buf *[Decimal8DigitsLen128]byte, sign, frac uint, c
 		q = &scratch
 	}
 	t := (total - 4) & 7
-	storeFour(q, sign, uint32(head))
-	storeFour(q, sign+t/2, uint32(head>>(8*(t/2))))
-	storeFour(q, sign+t, uint32(tail>>32))
+	store4Bytes(q, sign, uint32(head))
+	store4Bytes(q, sign+t/2, uint32(head>>(8*(t/2))))
+	store4Bytes(q, sign+t, uint32(tail>>32))
 	return int(sign + total)
 }
 
@@ -299,9 +299,9 @@ func asciiDecimal8Digits128(frac uint, c uint64, isDPD bool) (head, tail uint64,
 	var w uint64
 	var n uint
 	if NativeDPD && isDPD {
-		w, n = ascii8BCDDigits(uint32(c)), eightBCDCount(uint32(c))
+		w, n = ascii8BCDDigits(uint32(c)), ascii8BCDDigitRenderWidth(uint32(c))
 	} else {
-		w, n = ascii8Digits(c), eightDigitsCount(c)
+		w, n = ascii8Digits(c), ascii8DigitRenderWidth(c)
 	}
 	shown := max(n, frac+1)
 	dot := (frac + 7) >> 3
@@ -318,10 +318,10 @@ func asciiDecimal8Digits128(frac uint, c uint64, isDPD bool) (head, tail uint64,
 
 // ascii8Digits returns the eight digits of the coefficient c, below 10^8,
 // as ascii8DigitsByTable packs them: zeros on the left, the last digit in
-// the top byte. eightDigitsCount gives the count of its significant digits.
+// the top byte. ascii8DigitRenderWidth gives the count of its significant digits.
 //
 // The two are the digit generator of the 8-digit path for a binary
-// coefficient (UBD and BID); ascii8BCDDigits and eightBCDCount are the one
+// coefficient (UBD and BID); ascii8BCDDigits and ascii8BCDDigitRenderWidth are the one
 // for BCD, which a target that stores decimal128 as DPD (NativeDPD) has
 // from DFP Decode DPD To BCD. RenderDecimal8Digits128,
 // AsciiDecimal8Digits128 and AsciiNonexponential8Digits128, and their DPD
@@ -334,24 +334,24 @@ func asciiDecimal8Digits128(frac uint, c uint64, isDPD bool) (head, tail uint64,
 //
 // ascii8DigitsBySWAR and ascii8DigitsByTable convert a binary value;
 // ascii8Digits is the generator. It is the inverse of the parser's
-// eightDigitsValue.
+// ascii8DigitsValue.
 func ascii8Digits(c uint64) uint64 {
 	return ascii8DigitsByTable(c)
 }
 
-// eightDigitsCount returns the count of the significant digits of the
+// ascii8DigitRenderWidth returns the count of the significant digits of the
 // coefficient c, below 10^8, one for a zero coefficient: c|1 has the digit
 // count of c, because an even c is not one below a power of ten. The count
 // comes from the coefficient, not from the zero bytes of ascii8Digits,
 // which would cost nothing more to read: every store address of the layout
 // depends on it, and the addresses must not wait for the digits.
-func eightDigitsCount(c uint64) uint {
+func ascii8DigitRenderWidth(c uint64) uint {
 	return uint(cDigits64(c | 1))
 }
 
-// eightBCDCount is eightDigitsCount for eight BCD digits: the nibbles up to
+// ascii8BCDDigitRenderWidth is ascii8DigitRenderWidth for eight BCD digits: the nibbles up to
 // the highest nonzero one, and one for zero.
-func eightBCDCount(c uint32) uint {
+func ascii8BCDDigitRenderWidth(c uint32) uint {
 	return uint(bits.Len32(c|1)+3) / 4
 }
 
@@ -397,9 +397,9 @@ func DPDDecimal8DigitsParts128(x Uint128, nonexponential bool) (sign, frac uint,
 	return sign, frac, c, ok
 }
 
-// storeFour stores w little-endian in buf[i:i+4]; the caller bounds i so
+// store4Bytes stores w little-endian in buf[i:i+4]; the caller bounds i so
 // that the compiler proves the four indexes and emits one store.
-func storeFour(buf *[Decimal8DigitsLen128]byte, i uint, w uint32) {
+func store4Bytes(buf *[Decimal8DigitsLen128]byte, i uint, w uint32) {
 	i &= 7
 	buf[i] = byte(w)
 	buf[i+1] = byte(w >> 8)
@@ -495,8 +495,8 @@ func writeDigits(buf []byte, hi, lo uint64) int {
 	i := len(buf)
 	q1 := lo / chunk
 	q2 := lo / (chunk * chunk) // below 1000: the top three digits of the word
-	storeEight(buf[i-8:], ascii8DigitsBySWAR(lo-q1*chunk))
-	storeEight(buf[i-16:], ascii8DigitsBySWAR(q1-q2*chunk))
+	store8Bytes(buf[i-8:], ascii8DigitsBySWAR(lo-q1*chunk))
+	store8Bytes(buf[i-16:], ascii8DigitsBySWAR(q1-q2*chunk))
 	i -= 16
 	for range 3 {
 		i--
@@ -509,8 +509,8 @@ func writeDigits(buf []byte, hi, lo uint64) int {
 // writeWordDigits writes a word backwards into the end of buf without a
 // temporary buffer or a digit-counting pass. It returns the digit count.
 // cSplit64 and cSplit128 establish lo < 10^19, so u64Digits bytes suffice
-// even for zero. A digit at a time is the right shape here: the word is
-// usually short (money has six digits), and a conversion in chunks of eight
+// even for zero. A digit at a time is the right shape here: the word
+// usually has few digits (money has six), and a conversion in chunks of eight
 // costs its three multiplications whatever the length and a branch on the
 // length that mixed operands mispredict (see "Digit conversion" in the
 // package documentation).
@@ -529,7 +529,7 @@ func writeWordDigits(buf []byte, lo uint64) int {
 
 // ascii8DigitsBySWAR returns the eight decimal digits of v, which is below
 // 10^8, as ASCII bytes packed in a word with the most significant digit in
-// the lowest byte, so that storeEight, which stores the word little-endian,
+// the lowest byte, so that store8Bytes, which stores the word little-endian,
 // lays them out in reading order. Leading zeros are kept.
 //
 // It is three multiplications instead of seven divisions: the value is
@@ -576,9 +576,9 @@ func ascii8DigitsBySWAR(v uint64) uint64 {
 	return tens | (y-tens*10)<<8 | 0x3030_3030_3030_3030
 }
 
-// storeEight stores w little-endian in b[0:8]: the compiler emits one
+// store8Bytes stores w little-endian in b[0:8]: the compiler emits one
 // store.
-func storeEight(b []byte, w uint64) {
+func store8Bytes(b []byte, w uint64) {
 	_ = b[7]
 	b[0] = byte(w)
 	b[1] = byte(w >> 8)
@@ -763,18 +763,18 @@ func scanDecimal(s string, keep int) numeral {
 	var mant Uint128
 	point, sticky := false, false
 	wordKeep := min(keep, u64Digits)
-	// Runs of eight digits go to scanEights, at the three places where a
-	// long run can start: the first digit, the digit after the point, and a
+	// Runs of eight digits go to scanAscii8Digits, at the three places where a
+	// run of eight digits can start: the first digit, the digit after the point, and a
 	// digit beyond keep, and only when eight digits follow, which costs a
 	// load and is checked before the call. The byte loop leaves itself to
 	// make the call (run) and is entered again after it, so that it holds
-	// no call and keeps its state in registers: short numerals pay only the
-	// checks.
-	run := i+8 <= len(s) && eightDigits(load8(s, i))
+	// no call and keeps its state in registers: numerals without a run of
+	// eight digits pay only the checks.
+	run := i+8 <= len(s) && isAscii8Digits(loadString8Bytes(s, i))
 	for {
 		if run {
 			j := i
-			j, kept, mant, dropped, sticky = scanEights(s, j, kept, keep, wordKeep, mant, dropped, sticky)
+			j, kept, mant, dropped, sticky = scanAscii8Digits(s, j, kept, keep, wordKeep, mant, dropped, sticky)
 			digits += j - i
 			if point {
 				fraction += j - i
@@ -789,7 +789,7 @@ func scanDecimal(s string, keep int) numeral {
 					return numeral{}
 				}
 				point = true
-				if i+9 <= len(s) && eightDigits(load8(s, i+1)) {
+				if i+9 <= len(s) && isAscii8Digits(loadString8Bytes(s, i+1)) {
 					i, run = i+1, true
 					break
 				}
@@ -818,7 +818,7 @@ func scanDecimal(s string, keep int) numeral {
 			default:
 				dropped++
 				sticky = sticky || d != 0
-				if i+9 <= len(s) && eightDigits(load8(s, i+1)) {
+				if i+9 <= len(s) && isAscii8Digits(loadString8Bytes(s, i+1)) {
 					i, run = i+1, true
 					break bytes
 				}
@@ -878,7 +878,7 @@ func scanDecimal(s string, keep int) numeral {
 	return r
 }
 
-// scanEights is the eight-digit step of scanDecimal's significand loop. It
+// scanAscii8Digits is the eight-digit step of scanDecimal's significand loop. It
 // takes digits from s[i:] eight at a time while all eight fall in one phase
 // of that loop, whose counts and value it reproduces exactly: leading zeros
 // (which it skips whatever their number, up to the first significant digit
@@ -890,14 +890,14 @@ func scanDecimal(s string, keep int) numeral {
 // the first of eight that straddle keep. Every byte from i to that index is
 // a digit, so the caller adds their number to its digit counts.
 //
-// It is a call and not part of the byte loop so that the loop, which short
-// numerals never leave, keeps its registers.
+// It is a call and not part of the byte loop so that the loop, which numerals
+// without a run of eight digits never leave, keeps its registers.
 //
 //go:noinline
-func scanEights(s string, i, kept, keep, wordKeep int, mant Uint128, dropped int, sticky bool) (int, int, Uint128, int, bool) {
+func scanAscii8Digits(s string, i, kept, keep, wordKeep int, mant Uint128, dropped int, sticky bool) (int, int, Uint128, int, bool) {
 	for i+8 <= len(s) {
-		u := load8(s, i)
-		if !eightDigits(u) {
+		u := loadString8Bytes(s, i)
+		if !isAscii8Digits(u) {
 			break
 		}
 		switch {
@@ -915,11 +915,11 @@ func scanEights(s string, i, kept, keep, wordKeep int, mant Uint128, dropped int
 		case kept < keep && kept+8 > keep:
 			return i, kept, mant, dropped, sticky
 		case kept+8 <= wordKeep:
-			mant.Lo = mant.Lo*1e8 + eightDigitsValue(u)
+			mant.Lo = mant.Lo*1e8 + ascii8DigitsValue(u)
 			kept += 8
 		case kept < keep:
 			mant, _ = u128Mul64(mant, 1e8)
-			mant, _ = u128Add(mant, Uint128{Lo: eightDigitsValue(u)})
+			mant, _ = u128Add(mant, Uint128{Lo: ascii8DigitsValue(u)})
 			kept += 8
 		default:
 			dropped += 8
@@ -930,9 +930,9 @@ func scanEights(s string, i, kept, keep, wordKeep int, mant Uint128, dropped int
 	return i, kept, mant, dropped, sticky
 }
 
-// load8 returns s[i:i+8] as a word, s[i] in the low byte, on every
+// loadString8Bytes returns s[i:i+8] as a word, s[i] in the low byte, on every
 // platform; the compiler makes it one load where it can.
-func load8(s string, i int) uint64 {
+func loadString8Bytes(s string, i int) uint64 {
 	s = s[i : i+8]
 	return uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
 		uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
@@ -941,22 +941,22 @@ func load8(s string, i int) uint64 {
 // asciiZeros is eight '0' bytes in one word.
 const asciiZeros = 0x3030303030303030
 
-// eightDigits reports whether each byte of u is an ASCII digit (Lemire,
+// isAscii8Digits reports whether each byte of u is an ASCII digit (Lemire,
 // "Fast number parsing", is_made_of_eight_digits_fast): a byte is a digit
 // exactly when its high nibble is 3 and adding 6 to it leaves the high
 // nibble 3, that is, when its low nibble is at most 9. The first term puts
 // the high nibble of every byte of u in the high nibble of the result,
 // unchanged by the or, so equality needs every byte below 0x40; for such
 // bytes adding 6 carries out of none of them.
-func eightDigits(u uint64) bool {
+func isAscii8Digits(u uint64) bool {
 	return u&0xF0F0F0F0F0F0F0F0|(u+0x0606060606060606)&0xF0F0F0F0F0F0F0F0>>4 == 0x3333333333333333
 }
 
-// eightDigitsValue returns the value of the eight ASCII digits in u, the
+// ascii8DigitsValue returns the value of the eight ASCII digits in u, the
 // first digit in the low byte, as Lemire's parse_eight_digits_unrolled:
 // three multiply-and-shift steps combine pairs of digits, then pairs of
 // pairs, then the two halves. Each product of a step stays within its lane.
-func eightDigitsValue(u uint64) uint64 {
+func ascii8DigitsValue(u uint64) uint64 {
 	u = (u & 0x0F0F0F0F0F0F0F0F) * (10<<8 + 1) >> 8
 	u = (u & 0x00FF00FF00FF00FF) * (100<<16 + 1) >> 16
 	return uint64(uint32((u & 0x0000FFFF0000FFFF) * (10000<<32 + 1) >> 32))

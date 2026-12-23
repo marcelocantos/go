@@ -241,13 +241,13 @@ var (
 	CDivExactPow1064  = cDivExactPow1064
 )
 
-// ParseLong64 and ParseLong128 are the general paths of parse64 and
+// ParseGeneral64 and ParseGeneral128 are the general paths of parse64 and
 // UBDParse128 alone: the scanner and the rounding routine, as their tails
-// have them, without the short-numeral path. TestParseShort compares
+// have them, without the 8-digit path. TestParse8Digits compares
 // Parse64 and Parse128 with them. Kept in step with those tails by hand;
-// the comparison on words, syntax errors and long numerals would show a
+// the comparison on words, syntax errors and numerals of more than eight digits would show a
 // drift.
-func ParseLong64(s string, mode RoundingDirection) (uint64, Status) {
+func ParseGeneral64(s string, mode RoundingDirection) (uint64, Status) {
 	n := scanDecimal(s, Precision64+1)
 	switch n.kind {
 	case scanSyntax:
@@ -264,7 +264,7 @@ func ParseLong64(s string, mode RoundingDirection) (uint64, Status) {
 	return round64(n.neg, cWide64(n.mant), n.exp, class, mode, MinExp64)
 }
 
-func ParseLong128(s string, mode RoundingDirection) (Uint128, Status) {
+func ParseGeneral128(s string, mode RoundingDirection) (Uint128, Status) {
 	n := scanDecimal(s, Precision128+1)
 	switch n.kind {
 	case scanSyntax:

@@ -469,7 +469,7 @@ func FuzzRoundTrip(f *testing.F) {
 	})
 }
 
-// TestParseEightDigits checks the eight-digit step of scanDecimal against
+// TestIsAscii8Digits checks the eight-digit step of scanDecimal against
 // the reference at its bounds: digit runs of every length from 1 to 48, so
 // that a run of eight starts at every offset and crosses the word bound (19
 // kept digits) and the bound of kept digits (Precision+1) at every offset,
@@ -478,7 +478,7 @@ func FuzzRoundTrip(f *testing.F) {
 // byte replaced by each of the bytes next to the digits in ASCII and by
 // bytes whose low nibble is a digit (which the digit test must refuse), so
 // that every chunk position sees a non-digit.
-func TestParseEightDigits(t *testing.T) {
+func TestIsAscii8Digits(t *testing.T) {
 	digitsOf := func(n int, salt int) string {
 		var b strings.Builder
 		for i := range n {

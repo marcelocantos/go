@@ -81,11 +81,11 @@ func UBDQuantizeMode128(x, y UBD128, mode RoundingDirection) UBD128 {
 }
 
 // UBDParse128 follows parse64 on UBD, and Parse128 converts its result to
-// BID: the short path written out here as in parse64 (see parse64 for why
-// it is not a call), the short numeral packed as UBD fields, since it is
+// BID: the 8-digit path written out here as in parse64 (see parse64 for why
+// it is not a call), its numeral packed as UBD fields, since it is
 // exact and inside the format, and every other numeral scanned by
-// scanDecimal and rounded by ubdRoundStatus128. TestParseShort checks it,
-// through Parse128, against the general path alone (ParseLong128).
+// scanDecimal and rounded by ubdRoundStatus128. TestParse8Digits checks it,
+// through Parse128, against the general path alone (ParseGeneral128).
 func UBDParse128(s string, mode RoundingDirection) (UBD128, Status) {
 	if len(s) > 0 && len(s) <= 9 && s[0] <= '9' { // a sign, a point or a digit first
 		i := 0
@@ -135,13 +135,13 @@ func UBDParse128(s string, mode RoundingDirection) (UBD128, Status) {
 				}
 				// All eight bytes digits proves the form: a second point or
 				// a '/' fails here.
-				if eightDigits(w) {
+				if isAscii8Digits(w) {
 					// Exact, and inside the format: the fields as they are.
 					sign := uint64(0)
 					if s[0] == '-' {
 						sign = UBDSignHi
 					}
-					return UBD128{Lo: eightDigitsValue(w), Hi: uint64(int64(exp))<<UBDExpShift | sign}, Exact
+					return UBD128{Lo: ascii8DigitsValue(w), Hi: uint64(int64(exp))<<UBDExpShift | sign}, Exact
 				}
 			}
 		}

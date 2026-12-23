@@ -128,8 +128,8 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 						head, tail, total := bid.DPDAsciiNonexponential8Digits128(frac, c)
 						p := unsafe.Pointer(out)
 						*(*byte)(p) = '-'
-						put8(p, sign, head)
-						put8(p, sign+total-8, tail)
+						store8Bytes(p, sign, head)
+						store8Bytes(p, sign+total-8, tail)
 						return dst[:i+int(sign+total)]
 					}
 					return dst[:i+bid.DPDRenderDecimal8Digits128(out, sign, frac, c)]
@@ -189,8 +189,8 @@ func AppendDecimal(dst []byte, d decimal128, fmt byte, prec, bitSize int) []byte
 			head, tail, total := bid.AsciiNonexponential8Digits128(frac, x.Lo)
 			p := unsafe.Pointer(out)
 			*(*byte)(p) = '-'
-			put8(p, sign, head)
-			put8(p, sign+total-8, tail)
+			store8Bytes(p, sign, head)
+			store8Bytes(p, sign+total-8, tail)
 			return dst[:i+int(sign+total)]
 		}
 		return dst[:i+bid.RenderDecimal8Digits128(out, sign, frac, x.Lo)]
@@ -219,8 +219,8 @@ func appendDecimal8Digits(dst []byte, x bid.Uint128) []byte {
 		head, tail, total := bid.AsciiNonexponential8Digits128(frac, x.Lo)
 		p := unsafe.Pointer(out)
 		*(*byte)(p) = '-'
-		put8(p, sign, head)
-		put8(p, sign+total-8, tail)
+		store8Bytes(p, sign, head)
+		store8Bytes(p, sign+total-8, tail)
 		return dst[:i+int(sign+total)]
 	}
 	return dst[:i+bid.RenderDecimal8Digits128(out, sign, frac, x.Lo)]
@@ -834,8 +834,8 @@ func stringifyDecimal8Digits(sign, frac uint, c uint64, isDPD bool) string {
 		b := bytealg.MakeNoZero(int(n))
 		p := unsafe.Pointer(unsafe.SliceData(b))
 		*(*byte)(p) = '-'
-		put8(p, sign, head)
-		put8(p, n-8, tail)
+		store8Bytes(p, sign, head)
+		store8Bytes(p, n-8, tail)
 		return unsafe.String((*byte)(p), n)
 	}
 	var head, tail uint64
@@ -874,9 +874,9 @@ func stringifyDecimal8Digits(sign, frac uint, c uint64, isDPD bool) string {
 		q = unsafe.Pointer(&scratch)
 	}
 	t := (total - 4) & 7
-	put4(q, sign, uint32(head))
-	put4(q, sign+t/2, uint32(head>>(8*(t/2))))
-	put4(q, sign+t, uint32(tail>>32))
+	store4Bytes(q, sign, uint32(head))
+	store4Bytes(q, sign+t/2, uint32(head>>(8*(t/2))))
+	store4Bytes(q, sign+t, uint32(tail>>32))
 	return unsafe.String((*byte)(p), n)
 }
 
@@ -888,16 +888,16 @@ const (
 	pairStrings       = "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
 )
 
-// put4 stores w little-endian at p+i.
-func put4(p unsafe.Pointer, i uint, w uint32) {
+// store4Bytes stores w little-endian at p+i.
+func store4Bytes(p unsafe.Pointer, i uint, w uint32) {
 	if goarch.BigEndian {
 		w = bits.ReverseBytes32(w)
 	}
 	*(*uint32)(unsafe.Add(p, i)) = w
 }
 
-// put8 is put4 for eight bytes.
-func put8(p unsafe.Pointer, i uint, w uint64) {
+// store8Bytes is store4Bytes for eight bytes.
+func store8Bytes(p unsafe.Pointer, i uint, w uint64) {
 	if goarch.BigEndian {
 		w = bits.ReverseBytes64(w)
 	}

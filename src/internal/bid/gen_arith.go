@@ -195,7 +195,7 @@ package bid
 
 	// The four ASCII digits of each number below 10^4, the thousands in the
 	// low byte, as ascii8DigitsByTable reads them (render34digits.go).
-	sb.WriteString("\n// ascii4DigitTable[n] is the four ASCII digits of n, below 10^4, with\n// leading zeros, the thousands in the low byte: four digits as storeEight\n// stores them.\nvar ascii4DigitTable = [10000]uint32{")
+	sb.WriteString("\n// ascii4DigitTable[n] is the four ASCII digits of n, below 10^4, with\n// leading zeros, the thousands in the low byte: four digits as store8Bytes\n// stores them.\nvar ascii4DigitTable = [10000]uint32{")
 	for n := 0; n < 10000; n++ {
 		if n%8 == 0 {
 			sb.WriteString("\n\t")

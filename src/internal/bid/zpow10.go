@@ -390,7 +390,7 @@ var prodTab64 = [75]prodRound64{
 }
 
 // ascii4DigitTable[n] is the four ASCII digits of n, below 10^4, with
-// leading zeros, the thousands in the low byte: four digits as storeEight
+// leading zeros, the thousands in the low byte: four digits as store8Bytes
 // stores them.
 var ascii4DigitTable = [10000]uint32{
 	0x30303030, 0x31303030, 0x32303030, 0x33303030, 0x34303030, 0x35303030, 0x36303030, 0x37303030,

@@ -98,13 +98,13 @@ func append64(dst []byte, x coef64, sci bool) []byte {
 // parse64 is Parse64. A numeral of at most eight characters
 // after its sign, digits with at most one point (money and quantity
 // literals as they are usually written), is read whole here, in the word
-// arithmetic of the digit-run scanner. The short path is written out
+// arithmetic of the digit-run scanner. The 8-digit path is written out
 // rather than called because its
 // pieces exceed the inliner's budget, and a call cost the strings it turns
-// away (an exponent form of nine bytes) two nanoseconds; TestParseShort
+// away (an exponent form of nine bytes) two nanoseconds; TestParse8Digits
 // checks it against the general scanner on every string of up to six characters
-// over a small alphabet and on random longer ones. See "Short numerals" in
-// the package documentation.
+// over a small alphabet and on random longer ones. See "The 8-digit parse path"
+// in the package documentation.
 //
 // Every other string is scanned once by scanDecimal, keeping the
 // first Precision64+1 significant digits; the digits beyond them become a
@@ -163,8 +163,8 @@ func parse64(s string, mode RoundingDirection) (coef64, Status) {
 				}
 				// All eight bytes digits proves the form: a second point or
 				// a '/' fails here.
-				if eightDigits(w) {
-					return round64(s[0] == '-', cWide64(Uint128{Lo: eightDigitsValue(w)}), exp, classZero, mode, MinExp64)
+				if isAscii8Digits(w) {
+					return round64(s[0] == '-', cWide64(Uint128{Lo: ascii8DigitsValue(w)}), exp, classZero, mode, MinExp64)
 				}
 			}
 		}

@@ -179,9 +179,9 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, nonexponent
 	if !wide {
 		n = (bits.Len64(bl) + 3) / 4
 	} else {
-		storeLane(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[top&127])<<48)
-		storeLane(&d, 8, ascii8BCDDigits(uint32(bh>>32)))
-		storeLane(&d, 16, ascii8BCDDigits(uint32(bh)))
+		storeAscii8Digits(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[top&127])<<48)
+		storeAscii8Digits(&d, 8, ascii8BCDDigits(uint32(bh>>32)))
+		storeAscii8Digits(&d, 16, ascii8BCDDigits(uint32(bh)))
 		switch {
 		case first != 0:
 			n = 34
@@ -191,9 +191,9 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, nonexponent
 			n = 16 + (bits.Len64(bh)+3)/4
 		}
 	}
-	storeLane(&d, 24, ascii8BCDDigits(uint32(bl>>32)))
+	storeAscii8Digits(&d, 24, ascii8BCDDigits(uint32(bl>>32)))
 	last = ascii8BCDDigits(uint32(bl))
-	storeLane(&d, 32, last)
+	storeAscii8Digits(&d, 32, last)
 
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
@@ -213,35 +213,35 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, nonexponent
 		// more.
 		f := uint(n - 1)
 		s1 := 2 + f
-		storeTwoAt(b, 0, uint16(d[z&63])|'.'<<8)
+		store2BytesAt(b, 0, uint16(d[z&63])|'.'<<8)
 		// The eight characters after the first, from the two lanes
 		// they lie in: each is loaded as it was stored, and so
 		// forwarded from its store, where one load across both would
 		// wait for them to reach the cache.
 		o := z + 1
 		sh := 8 * (o & 7)
-		g := loadEightAt(&d, o&^7)>>(sh&63) | loadEightAt(&d, o&^7+8)<<1<<((63-sh)&63)
-		storeEightAt(b, 2, g)
+		g := load8BytesAt(&d, o&^7)>>(sh&63) | load8BytesAt(&d, o&^7+8)<<1<<((63-sh)&63)
+		store8BytesAt(b, 2, g)
 		if wide {
-			storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-			storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+			store8BytesAt(pick(b, &scratch, f >= 32), s1-32, load8BytesAt(&d, 8))
+			store8BytesAt(pick(b, &scratch, f >= 24), s1-24, load8BytesAt(&d, 16))
 		}
-		storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-		storeEightAt(b, s1-8, last)
+		store8BytesAt(pick(b, &scratch, f >= 16), s1-16, load8BytesAt(&d, 24))
+		store8BytesAt(b, s1-8, last)
 		neg := uint(e) >> intSign
 		ae := (uint(e) ^ -neg) + neg
 		if ae < 100 {
 			// Two digits, which is every exponent a coefficient
 			// meets unless its value is far from one: a pair.
-			storeFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(ascii2DigitTable[ae&127])<<16)
+			store4BytesAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(ascii2DigitTable[ae&127])<<16)
 			return int(sign + s1 + 4)
 		}
 		k := 3 + (999-ae)>>intSign // its digits, three or four
 		eh := ae * 5243 >> 19      // ae / 100: ae is below 43699
 		sfx := uint64('e') | uint64('+'+2*neg)<<8 |
 			(uint64(ascii2DigitTable[eh&127])|uint64(ascii2DigitTable[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
-		storeFourAt(b, s1, uint32(sfx))
-		storeTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
+		store4BytesAt(b, s1, uint32(sfx))
+		store2BytesAt(b, s1+k, uint16(sfx>>(8*k&63)))
 		return int(sign + s1 + 2 + k)
 	}
 
@@ -257,21 +257,21 @@ func dpdRenderGeneral128(buf *[DecimalGeneralLen128]byte, x Uint128, nonexponent
 	// The final eight bytes: the lane where it lies after the point,
 	// and the lane a byte on where it lies before.
 	hi := ^uint64(0) << ((64 - 8*min(f, 8)) & 63)
-	storeEightAt(b, 0, 0x3030_3030_3030_2E30)
-	storeEightAt(b, lead, loadEightAt(&d, z))
-	storeEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
+	store8BytesAt(b, 0, 0x3030_3030_3030_2E30)
+	store8BytesAt(b, lead, load8BytesAt(&d, z))
+	store8BytesAt(pick(b, &scratch, m >= 16), lead+8, load8BytesAt(&d, z+8))
 	if wide {
-		storeEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
+		store8BytesAt(pick(b, &scratch, m >= 24), lead+16, load8BytesAt(&d, z+16))
 		// The nonexponential form puts the point as far as 33 digits in:
 		// the digits before it reach here, unless the last word holds them.
-		storeEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
-		storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-		storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+		store8BytesAt(pick(b, &scratch, m >= 32), lead+24, load8BytesAt(&d, z+24))
+		store8BytesAt(pick(b, &scratch, f >= 32), s1-32, load8BytesAt(&d, 8))
+		store8BytesAt(pick(b, &scratch, f >= 24), s1-24, load8BytesAt(&d, 16))
 	}
 	// After every word stored from the left, which it overlaps.
-	storeEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
-	storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-	storeEightAt(b, s1-8, last&hi|last>>8&^hi)
+	store8BytesAt(pick(b, &scratch, f >= 8), lead+p+inside, load8BytesAt(&d, z+p))
+	store8BytesAt(pick(b, &scratch, f >= 16), s1-16, load8BytesAt(&d, 24))
+	store8BytesAt(b, s1-8, last&hi|last>>8&^hi)
 	pick(b, &scratch, inside != 0)[min(lead+p, generalBodyLen-1)] = '.'
 	return int(sign + s1)
 }
@@ -339,15 +339,15 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 		// h, below 10^18, is two digits and two lanes.
 		hq := q1 / e8
 		h2 := hq / e8
-		storeLane(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[h2&127])<<48)
-		storeLane(&d, 8, ascii8DigitsByTable(hq-h2*e8))
-		storeLane(&d, 16, ascii8DigitsByTable(q1-hq*e8))
+		storeAscii8Digits(&d, 0, 0x3030_3030_3030|uint64(ascii2DigitTable[h2&127])<<48)
+		storeAscii8Digits(&d, 8, ascii8DigitsByTable(hq-h2*e8))
+		storeAscii8Digits(&d, 16, ascii8DigitsByTable(q1-hq*e8))
 		n = cDigits128(c)
 	}
 	l1 := l / e8
-	storeLane(&d, 24, ascii8DigitsByTable(l1))
+	storeAscii8Digits(&d, 24, ascii8DigitsByTable(l1))
 	last := ascii8DigitsByTable(l - l1*e8)
-	storeLane(&d, 32, last)
+	storeAscii8Digits(&d, 32, last)
 
 	// The layout of d, n, last and wide.
 	z := uint(40 - n) // where the digits start in d
@@ -367,35 +367,35 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 		// more.
 		f := uint(n - 1)
 		s1 := 2 + f
-		storeTwoAt(b, 0, uint16(d[z&63])|'.'<<8)
+		store2BytesAt(b, 0, uint16(d[z&63])|'.'<<8)
 		// The eight characters after the first, from the two lanes
 		// they lie in: each is loaded as it was stored, and so
 		// forwarded from its store, where one load across both would
 		// wait for them to reach the cache.
 		o := z + 1
 		sh := 8 * (o & 7)
-		g := loadEightAt(&d, o&^7)>>(sh&63) | loadEightAt(&d, o&^7+8)<<1<<((63-sh)&63)
-		storeEightAt(b, 2, g)
+		g := load8BytesAt(&d, o&^7)>>(sh&63) | load8BytesAt(&d, o&^7+8)<<1<<((63-sh)&63)
+		store8BytesAt(b, 2, g)
 		if wide {
-			storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-			storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+			store8BytesAt(pick(b, &scratch, f >= 32), s1-32, load8BytesAt(&d, 8))
+			store8BytesAt(pick(b, &scratch, f >= 24), s1-24, load8BytesAt(&d, 16))
 		}
-		storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-		storeEightAt(b, s1-8, last)
+		store8BytesAt(pick(b, &scratch, f >= 16), s1-16, load8BytesAt(&d, 24))
+		store8BytesAt(b, s1-8, last)
 		neg := uint(e) >> intSign
 		ae := (uint(e) ^ -neg) + neg
 		if ae < 100 {
 			// Two digits, which is every exponent a coefficient
 			// meets unless its value is far from one: a pair.
-			storeFourAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(ascii2DigitTable[ae&127])<<16)
+			store4BytesAt(b, s1, 'e'|uint32('+'+2*neg)<<8|uint32(ascii2DigitTable[ae&127])<<16)
 			return int(sign + s1 + 4)
 		}
 		k := 3 + (999-ae)>>intSign // its digits, three or four
 		eh := ae * 5243 >> 19      // ae / 100: ae is below 43699
 		sfx := uint64('e') | uint64('+'+2*neg)<<8 |
 			(uint64(ascii2DigitTable[eh&127])|uint64(ascii2DigitTable[(ae-eh*100)&127])<<16)>>(8*(4-k)&63)<<16
-		storeFourAt(b, s1, uint32(sfx))
-		storeTwoAt(b, s1+k, uint16(sfx>>(8*k&63)))
+		store4BytesAt(b, s1, uint32(sfx))
+		store2BytesAt(b, s1+k, uint16(sfx>>(8*k&63)))
 		return int(sign + s1 + 2 + k)
 	}
 
@@ -411,21 +411,21 @@ func renderGeneral128(buf *[DecimalGeneralLen128]byte, sign uint, exp int, c Uin
 	// The final eight bytes: the lane where it lies after the point,
 	// and the lane a byte on where it lies before.
 	hi := ^uint64(0) << ((64 - 8*min(f, 8)) & 63)
-	storeEightAt(b, 0, 0x3030_3030_3030_2E30)
-	storeEightAt(b, lead, loadEightAt(&d, z))
-	storeEightAt(pick(b, &scratch, m >= 16), lead+8, loadEightAt(&d, z+8))
+	store8BytesAt(b, 0, 0x3030_3030_3030_2E30)
+	store8BytesAt(b, lead, load8BytesAt(&d, z))
+	store8BytesAt(pick(b, &scratch, m >= 16), lead+8, load8BytesAt(&d, z+8))
 	if wide {
-		storeEightAt(pick(b, &scratch, m >= 24), lead+16, loadEightAt(&d, z+16))
+		store8BytesAt(pick(b, &scratch, m >= 24), lead+16, load8BytesAt(&d, z+16))
 		// The nonexponential form puts the point as far as 33 digits in:
 		// the digits before it reach here, unless the last word holds them.
-		storeEightAt(pick(b, &scratch, m >= 32), lead+24, loadEightAt(&d, z+24))
-		storeEightAt(pick(b, &scratch, f >= 32), s1-32, loadEightAt(&d, 8))
-		storeEightAt(pick(b, &scratch, f >= 24), s1-24, loadEightAt(&d, 16))
+		store8BytesAt(pick(b, &scratch, m >= 32), lead+24, load8BytesAt(&d, z+24))
+		store8BytesAt(pick(b, &scratch, f >= 32), s1-32, load8BytesAt(&d, 8))
+		store8BytesAt(pick(b, &scratch, f >= 24), s1-24, load8BytesAt(&d, 16))
 	}
 	// After every word stored from the left, which it overlaps.
-	storeEightAt(pick(b, &scratch, f >= 8), lead+p+inside, loadEightAt(&d, z+p))
-	storeEightAt(pick(b, &scratch, f >= 16), s1-16, loadEightAt(&d, 24))
-	storeEightAt(b, s1-8, last&hi|last>>8&^hi)
+	store8BytesAt(pick(b, &scratch, f >= 8), lead+p+inside, load8BytesAt(&d, z+p))
+	store8BytesAt(pick(b, &scratch, f >= 16), s1-16, load8BytesAt(&d, 24))
+	store8BytesAt(b, s1-8, last&hi|last>>8&^hi)
 	pick(b, &scratch, inside != 0)[min(lead+p, generalBodyLen-1)] = '.'
 	return int(sign + s1)
 }
@@ -444,7 +444,7 @@ func ascii8BCDDigits(v uint32) uint64 {
 }
 
 // ascii2DigitTable[p] is the two ASCII digits of p, below 100, the tens in
-// the low byte: a pair as storeEightAt stores it, for the two leading
+// the low byte: a pair as store8BytesAt stores it, for the two leading
 // digits of a coefficient on the general path and for an exponent. The
 // entries from 100 are never read; they make an index of seven bits a
 // proof. It is a literal, not computed, so that it is data in the binary:
@@ -485,15 +485,15 @@ func ascii8DigitsByTable(v uint64) uint64 {
 	return uint64(ascii4DigitTable[a]) | uint64(ascii4DigitTable[v-a*10000])<<32
 }
 
-// loadEightAt returns the word storeEightAt stores at d[o:o+8].
-func loadEightAt(d *[generalDigitsLen]byte, o uint) uint64 {
+// load8BytesAt returns the word store8BytesAt stores at d[o:o+8].
+func load8BytesAt(d *[generalDigitsLen]byte, o uint) uint64 {
 	o &= 63
-	return loadEight(d[o : o+8])
+	return load8Bytes(d[o : o+8])
 }
 
-// loadEight returns the first eight bytes of b as storeEight stores them:
+// load8Bytes returns the first eight bytes of b as store8Bytes stores them:
 // the compiler emits one load.
-func loadEight(b []byte) uint64 {
+func load8Bytes(b []byte) uint64 {
 	_ = b[7]
 	return uint64(b[0]) | uint64(b[1])<<8 | uint64(b[2])<<16 | uint64(b[3])<<24 |
 		uint64(b[4])<<32 | uint64(b[5])<<40 | uint64(b[6])<<48 | uint64(b[7])<<56
@@ -508,23 +508,23 @@ func pick(a, b *[generalBodyLen]byte, c bool) *[generalBodyLen]byte {
 	return b
 }
 
-// storeLane stores w, eight ASCII digits, at d[i:i+8].
-func storeLane(d *[generalDigitsLen]byte, i uint, w uint64) {
+// storeAscii8Digits stores w, eight ASCII digits, at d[i:i+8].
+func storeAscii8Digits(d *[generalDigitsLen]byte, i uint, w uint64) {
 	i &= 63
-	storeEight(d[i:i+8], w)
+	store8Bytes(d[i:i+8], w)
 }
 
-// storeEightAt stores w little-endian in b[i:i+8]. The mask changes no
+// store8BytesAt stores w little-endian in b[i:i+8]. The mask changes no
 // index of a store inside the result, which is at most 31; it gives the
-// compiler the proof of the slice, and storeEight one store.
-func storeEightAt(b *[generalBodyLen]byte, i uint, w uint64) {
+// compiler the proof of the slice, and store8Bytes one store.
+func store8BytesAt(b *[generalBodyLen]byte, i uint, w uint64) {
 	i &= 31
-	storeEight(b[i:i+8], w)
+	store8Bytes(b[i:i+8], w)
 }
 
-// storeFourAt and storeTwoAt are storeEightAt for four bytes and two, at an
+// store4BytesAt and store2BytesAt are store8BytesAt for four bytes and two, at an
 // index of at most 35 and 39: the exponent, which follows the digits.
-func storeFourAt(b *[generalBodyLen]byte, i uint, w uint32) {
+func store4BytesAt(b *[generalBodyLen]byte, i uint, w uint32) {
 	i = min(i, generalBodyLen-4)
 	b[i] = byte(w)
 	b[i+1] = byte(w >> 8)
@@ -532,7 +532,7 @@ func storeFourAt(b *[generalBodyLen]byte, i uint, w uint32) {
 	b[i+3] = byte(w >> 24)
 }
 
-func storeTwoAt(b *[generalBodyLen]byte, i uint, w uint16) {
+func store2BytesAt(b *[generalBodyLen]byte, i uint, w uint16) {
 	i = min(i, generalBodyLen-2)
 	b[i] = byte(w)
 	b[i+1] = byte(w >> 8)

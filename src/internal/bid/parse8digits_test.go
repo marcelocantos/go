@@ -11,13 +11,14 @@ import (
 	"testing"
 )
 
-// TestParseShort checks the short-numeral path of Parse64 and Parse128
-// against the general scanner (parseLong64, parseLong128): the same bits
+// TestParse8Digits checks the 8-digit path of Parse64 and Parse128
+// against the general scanner (ParseGeneral64, ParseGeneral128): the same bits
 // and status for every string of up to six characters over a small
 // alphabet, for random longer ones over a wider alphabet, and at the
 // boundaries of the form. It also checks that the path, not the scanner,
-// decides every short numeral of digits and one point, by counting them.
-func TestParseShort(t *testing.T) {
+// decides every numeral of at most eight bytes of digits and one point after
+// its sign, by counting them.
+func TestParse8Digits(t *testing.T) {
 	alphabet := []byte("019.-+_")
 	var corpus []string
 	var gen func(prefix []byte, n int)
@@ -59,29 +60,29 @@ func TestParseShort(t *testing.T) {
 			}
 		}
 	}
-	short := 0
+	on8DigitPath := 0
 	for _, s := range corpus {
 		for _, mode := range []bid.RoundingDirection{bid.RoundTiesToEven, bid.RoundTowardZero, bid.RoundTowardNegative} {
 			x, st := bid.Parse128(s, mode)
-			if y, st2 := bid.ParseLong128(s, mode); x != y || st != st2 {
+			if y, st2 := bid.ParseGeneral128(s, mode); x != y || st != st2 {
 				t.Fatalf("Parse128(%q, %v) = %#x, %v; the general scanner gives %#x, %v", s, mode, x, st, y, st2)
 			}
 			if u, st2 := bid.UBDParse128(s, mode); (bid.Uint128{Hi: u.Hi, Lo: u.Lo}) != bid.UBDFromBID128(x) || st != st2 {
 				t.Fatalf("UBDParse128(%q, %v) = %#x, %v; Parse128 gives %#x (UBD %#x), %v", s, mode, u, st2, x, bid.UBDFromBID128(x), st)
 			}
 			x64, st := bid.Parse64(s, mode)
-			if y, st2 := bid.ParseLong64(s, mode); x64 != y || st != st2 {
+			if y, st2 := bid.ParseGeneral64(s, mode); x64 != y || st != st2 {
 				t.Fatalf("Parse64(%q, %v) = %#x, %v; the general scanner gives %#x, %v", s, mode, x64, st, y, st2)
 			}
 		}
 		body := strings.TrimLeft(s, "+-")
 		if len(s)-len(body) <= 1 && len(body) >= 1 && len(body) <= 8 && body != "." &&
 			strings.Count(body, ".") <= 1 && strings.Trim(body, "0123456789.") == "" {
-			short++
+			on8DigitPath++
 		}
 	}
-	if short < 1000 {
-		t.Fatalf("corpus too thin: %d short numerals", short)
+	if on8DigitPath < 1000 {
+		t.Fatalf("corpus too thin: %d numerals on the 8-digit path", on8DigitPath)
 	}
-	t.Logf("%d strings, %d short numerals", len(corpus), short)
+	t.Logf("%d strings, %d numerals on the 8-digit path", len(corpus), on8DigitPath)
 }
